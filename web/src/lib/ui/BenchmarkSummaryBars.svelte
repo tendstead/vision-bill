@@ -2,8 +2,10 @@
 	import {
 		formatMs,
 		formatPercent,
+		groupSeries,
 		labelColumnWidth,
 		linearScale,
+		runName,
 		truncateMiddle,
 		type Comparison,
 		type Series
@@ -15,7 +17,21 @@
 		comparison.runs
 			.find((r) => r.run.id === s.runId)
 			?.summaries.find((m) => m.model_id === s.modelId);
-	const rows = $derived(series.map((s) => ({ s, m: summary(s) })));
+	const runLabels = $derived(new Map(comparison.runs.map(({ run }) => [run.id, runName(run)])));
+	const rows = $derived(
+		groupSeries(series).flatMap(([model, entries]) =>
+			entries.map((s, index) => {
+				const run = runLabels.get(s.runId) ?? s.label;
+				const label =
+					index === 0
+						? entries.length === 1 && comparison.runs.length === 1
+							? model
+							: `${model} · ${run}`
+						: run;
+				return { s, m: summary(s), label };
+			})
+		)
+	);
 
 	// One row per series, three panels share the labels.
 	const W = 760,
@@ -26,7 +42,7 @@
 	const maxChars = 40;
 	const left = $derived(
 		labelColumnWidth(
-			series.map((s) => truncateMiddle(s.label, maxChars)),
+			rows.map(({ label }) => truncateMiddle(label, maxChars)),
 			6.4,
 			120,
 			300
@@ -77,10 +93,10 @@
 				>{panel.title}</text
 			>
 		{/each}
-		{#each rows as { s, m }, i (s.key)}
+		{#each rows as { s, m, label }, i (s.key)}
 			{@const cy = top + i * rowH}
 			<text x={left - 8} y={cy + 16} text-anchor="end" font-size="12" fill="currentColor"
-				>{truncateMiddle(s.label, maxChars)}<title>{s.label}</title></text
+				>{truncateMiddle(label, maxChars)}<title>{s.label}</title></text
 			>
 			{#each panels as panel, p (panel.title)}
 				{@const v = panel.value(m)}

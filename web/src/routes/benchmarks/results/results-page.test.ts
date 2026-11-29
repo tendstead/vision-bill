@@ -87,6 +87,23 @@ async function runPicker() {
 	return within(await screen.findByTestId('run-picker')).getByRole('combobox');
 }
 
+it('keeps history behind a searchable picker and groups the selected runs by model', async () => {
+	renderResults(`?run=${first.id}&with=${second.id}`);
+	const picker = within(await screen.findByTestId('run-picker'));
+	const summary = within(await screen.findByTestId('summary-table'));
+	expect(summary.getAllByText('test model')).toHaveLength(1);
+	expect(summary.getByRole('row', { name: /Benchmark 1\b/ })).toBeDefined();
+	expect(summary.getByRole('row', { name: /Benchmark 2\b/ })).toBeDefined();
+	expect(picker.getByText('Add a run').parentElement?.hasAttribute('open')).toBe(false);
+	await fireEvent.click(picker.getByText('Add a run'));
+	const search = picker.getByRole('searchbox', { name: 'Search runs' });
+	await fireEvent.input(search, { target: { value: 'benchmark 12' } });
+	expect(picker.queryByRole('checkbox', { name: /^Benchmark 11 / })).toBeNull();
+	expect(picker.getByRole('checkbox', { name: /^Benchmark 12 / })).toBeDefined();
+	await fireEvent.input(search, { target: { value: 'test model' } });
+	expect(picker.getByRole('checkbox', { name: /^Benchmark 11 / })).toBeDefined();
+});
+
 it('normalizes the URL and caps the comparison at nine additional runs', async () => {
 	const unknown = '00000000-0000-0000-0000-000000000000';
 	const extra = [
@@ -107,6 +124,7 @@ it('normalizes the URL and caps the comparison at nine additional runs', async (
 			runs.slice(1, 10).map((run) => run.id)
 		);
 	});
+	await fireEvent.click(picker.getByText('Add a run'));
 	expect(picker.getByRole('checkbox', { name: /^Benchmark 11 / })).toHaveProperty('disabled', true);
 	expect(picker.getByRole('checkbox', { name: /^Benchmark 10 / })).toHaveProperty(
 		'disabled',

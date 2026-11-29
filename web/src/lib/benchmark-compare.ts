@@ -80,7 +80,18 @@ export const PALETTE = [
 	'#B8A400',
 	'#777777'
 ];
-export const SHAPES = ['circle', 'square', 'diamond', 'triangle'] as const;
+export const SHAPES = [
+	'circle',
+	'square',
+	'diamond',
+	'triangle',
+	'triangle-down',
+	'pentagon',
+	'hexagon',
+	'star',
+	'plus',
+	'cross'
+] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export type Series = {
@@ -95,17 +106,20 @@ export type Series = {
 export const seriesKey = (runId: string, modelId: string) => `${runId}|${modelId}`;
 export const shortId = (id: string) => id.slice(0, 8);
 export const runName = (run: CompareRunInfo) =>
-	run.label ?? run.comparison_arm ?? `#${shortId(run.id)}`;
+	run.label ??
+	run.comparison_arm ??
+	(run.experiment?.options?.numbers_only
+		? `Numbers only · #${shortId(run.id)}`
+		: `#${shortId(run.id)}`);
 
-/** One series per run and model; shapes repeat after four, so colour and shape together identify a series. */
+/** Model colors and run markers are shared across charts. */
 export function buildSeries(cmp: Comparison): Series[] {
-	const models = new Set(cmp.runs.flatMap((r) => r.run.model_ids));
+	const models = [...new Set(cmp.runs.flatMap((r) => r.run.model_ids))];
 	const out: Series[] = [];
-	for (const r of cmp.runs) {
+	for (const [runIndex, r] of cmp.runs.entries()) {
 		for (const model of r.run.model_ids) {
-			const i = out.length;
 			const label =
-				models.size === 1
+				models.length === 1
 					? runName(r.run)
 					: cmp.runs.length === 1
 						? model
@@ -115,12 +129,22 @@ export function buildSeries(cmp: Comparison): Series[] {
 				runId: r.run.id,
 				modelId: model,
 				label,
-				color: PALETTE[i % PALETTE.length],
-				shape: SHAPES[i % SHAPES.length]
+				color: PALETTE[models.indexOf(model) % PALETTE.length],
+				shape: SHAPES[runIndex % SHAPES.length]
 			});
 		}
 	}
 	return out;
+}
+
+export function groupSeries(series: Series[]) {
+	const groups = new Map<string, Series[]>();
+	for (const entry of series) {
+		const group = groups.get(entry.modelId);
+		if (group) group.push(entry);
+		else groups.set(entry.modelId, [entry]);
+	}
+	return [...groups.entries()];
 }
 
 export function cellFor(

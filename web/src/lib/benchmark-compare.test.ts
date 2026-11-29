@@ -112,7 +112,9 @@ describe('series and differences', () => {
 	it('names series by run and model only as far as needed', () => {
 		const s = buildSeries(cmp);
 		expect(s.map((x) => x.label)).toEqual(['m1 · before', 'm2 · before', 'm1 · #b']);
-		expect(new Set(s.map((x) => x.color)).size).toBe(3);
+		expect(s[0].color).toBe(s[2].color);
+		expect(s[0].shape).not.toBe(s[2].shape);
+		expect(s[0].color).not.toBe(s[1].color);
 		const single = { ...cmp, runs: [run('a', ['m1', 'm2'], null)] };
 		expect(buildSeries(single).map((x) => x.label)).toEqual(['m1', 'm2']);
 		const oneModel = {

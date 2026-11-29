@@ -6,7 +6,9 @@
 		formatMs,
 		formatPercent,
 		formatPoints,
+		groupSeries,
 		linearScale,
+		runName,
 		shortId,
 		type CompareCell,
 		type Comparison,
@@ -17,6 +19,8 @@
 
 	let { comparison, series }: { comparison: Comparison; series: Series[] } = $props();
 	const uid = $props.id();
+	const groups = $derived(groupSeries(series));
+	const runLabels = $derived(new Map(comparison.runs.map(({ run }) => [run.id, runName(run)])));
 
 	const W = 720,
 		left = 96,
@@ -127,12 +131,20 @@
 			{/each}
 		{/each}
 	</svg>
-	<ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
-		{#each series as s (s.key)}
-			<li class="inline-flex max-w-[22rem] items-center gap-1.5" title={s.label}>
-				<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" class="shrink-0"
-					><ChartMarker x={7} y={7} r={4} shape={s.shape} color={s.color} /></svg
-				><span class="truncate">{s.label}</span>
+	<ul class="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs" aria-label="Legend">
+		{#each groups as [model, entries] (model)}
+			<li class="max-w-full">
+				<p class="break-words font-medium">{model}</p>
+				<ul class="flex flex-wrap gap-x-3 gap-y-1">
+					{#each entries as s (s.key)}
+						<li class="inline-flex items-center gap-1.5" title={s.label}>
+							<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" class="shrink-0">
+								<ChartMarker x={7} y={7} r={4} shape={s.shape} color={s.color} />
+							</svg>
+							{runLabels.get(s.runId) ?? s.label}
+						</li>
+					{/each}
+				</ul>
 			</li>
 		{/each}
 		<li class="text-on-surface-variant">Hollow marker = failed</li>

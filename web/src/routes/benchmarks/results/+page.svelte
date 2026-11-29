@@ -25,6 +25,7 @@
 		formatPercent,
 		formatPoints,
 		formatSignedMs,
+		groupSeries,
 		orderForCompare,
 		reasonTitle,
 		runName,
@@ -83,7 +84,36 @@
 		comparison ? comparisonWithMetric(comparison, scoreMetric) : null
 	);
 	const series = $derived(comparison ? buildSeries(comparison) : []);
+	const modelGroups = $derived(groupSeries(series));
+	const seriesByModel = $derived(modelGroups.flatMap(([, entries]) => entries));
+	const comparedRunNames = $derived(
+		new Map(comparison?.runs.map(({ run }) => [run.id, runName(run)]))
+	);
 	const selection = $derived(main ? orderForCompare(runs, [...others, main]) : []);
+	const activeRun = $derived(runs.find((r) => r.id === main));
+	const originalRun = $derived(
+		runs.find((r) => r.id === activeRun?.parent_run_id && candidates[r.id]?.selectable)
+	);
+	const selectedRuns = $derived(
+		selection
+			.filter((id) => id !== main)
+			.flatMap((id) => {
+				const run = runs.find((item) => item.id === id);
+				return run ? [run] : [];
+			})
+	);
+	let runSearch = $state('');
+	const availableRuns = $derived(
+		runs.filter((run) => {
+			if (run.id === main || run.id === originalRun?.id || others.includes(run.id)) return false;
+			const text = [runName(run), run.id, ...run.model_ids].join(' ').toLowerCase();
+			return runSearch
+				.trim()
+				.toLowerCase()
+				.split(/\s+/)
+				.every((word) => text.includes(word));
+		})
+	);
 	const failures = $derived(
 		comparison
 			? comparison.receipts.flatMap((receipt) =>
@@ -371,8 +401,9 @@
 		metricComparison?.runs
 			.find((r) => r.run.id === runId)
 			?.deltas.find((d) => d.model_id === model);
-	const runOption = (run: Run) =>
-		`${runName(run)} · ${run.model_ids.join(', ')} · ${new Date(run.created_at).toLocaleString()} · ${run.status}`;
+	const runDate = (run: Pick<CompareRunInfo, 'created_at'>) =>
+		new Date(run.created_at).toLocaleString();
+	const runOption = (run: Run) => `${runName(run)} · ${runDate(run)} · ${run.status}`;
 </script>
 
 <svelte:head><title>Benchmarks · Vision Bill</title></svelte:head>
@@ -408,61 +439,85 @@
 						>{/each}</select
 				></label
 			>
+			{#if activeRun}
+				<p class="mt-2 text-xs text-on-surface-variant">{activeRun.model_ids.join(', ')}</p>
+			{/if}
+			{#snippet comparisonRun(run: Run, selected: boolean)}
+				{@const c = candidates[run.id]}
+				{@const blocked = !c?.selectable}
+				{@const disabled = blocked || (!selected && others.length === maxOtherRuns)}
+				{@const differentModels =
+					run.model_ids.length !== activeRun?.model_ids.length ||
+					run.model_ids.some((model) => !activeRun?.model_ids.includes(model))}
+				<label
+					class="flex items-start gap-2 text-sm {disabled ? 'opacity-60' : ''}"
+					title={c && c.reasons.length ? candidateTooltip(c) : ''}
+					data-blocked={blocked}
+				>
+					<input type="checkbox" {disabled} checked={selected} onchange={() => toggle(run.id)} />
+					<span>
+						<span class="font-medium">{runName(run)}</span>
+						<span class="text-on-surface-variant">
+							· {runDate(run)} · {run.receipt_ids.length} receipts
+							{#if run.id === comparison?.baseline_run_id}
+								· Baseline{/if}
+							{#if differentModels}
+								· {run.model_ids.join(', ')}{/if}
+						</span>
+						{#if c?.reasons.length}
+							<span class="ml-1 text-xs {blocked ? 'text-error' : 'text-on-surface-variant'}">
+								{candidateHint(c)}
+							</span>
+						{/if}
+					</span>
+				</label>
+			{/snippet}
+			{#if selectedRuns.length}
+				<fieldset class="mt-4 space-y-1">
+					<legend class="text-sm font-medium">Comparing with</legend>
+					{#each selectedRuns as run (run.id)}
+						{@render comparisonRun(run, true)}
+					{/each}
+				</fieldset>
+			{/if}
+			{#if originalRun && !others.includes(originalRun.id)}
+				<button
+					class="mt-3 text-sm underline"
+					disabled={others.length === maxOtherRuns}
+					onclick={() => toggle(originalRun.id)}>Compare with original run</button
+				>
+			{/if}
 			{#if runs.length > 1}
-				<fieldset class="mt-4">
-					<legend class="text-sm font-medium">Compare with</legend>
-					<p class="text-xs text-on-surface-variant">
-						Up to {maxComparisonRuns} runs, including the selected run. The oldest selected run is the
-						baseline.
+				<details class="mt-4">
+					<summary class="cursor-pointer text-sm font-medium">Add a run</summary>
+					<label class="mt-2 block max-w-sm text-sm">
+						<span class="sr-only">Search runs</span>
+						<input
+							type="search"
+							class="w-full rounded-lg border border-outline-variant bg-surface p-2"
+							placeholder="Search by model or run"
+							bind:value={runSearch}
+						/>
+					</label>
+					<p class="mt-2 text-xs text-on-surface-variant">
+						Up to {maxComparisonRuns} runs, including the selected run.
+						{#if others.length === maxOtherRuns}
+							Deselect a run to add another.{/if}
 					</p>
-					{#if others.length === maxOtherRuns}
-						<p class="mt-1 text-xs text-on-surface-variant">
-							Comparison limit reached. Deselect a run to add another.
-						</p>
-					{/if}
 					<div class="mt-2 max-h-56 space-y-1 overflow-y-auto">
-						{#each runs.filter((r) => r.id !== main) as run (run.id)}
-							{@const c = candidates[run.id]}
-							{@const blocked = !c || !c.selectable}
-							{@const selected = others.includes(run.id)}
-							{@const disabled = blocked || (!selected && others.length === maxOtherRuns)}
-							<label
-								class="flex items-start gap-2 text-sm {disabled ? 'opacity-60' : ''}"
-								title={c && c.reasons.length ? candidateTooltip(c) : ''}
-								data-blocked={blocked}
-							>
-								<input
-									type="checkbox"
-									{disabled}
-									checked={selected}
-									onchange={() => toggle(run.id)}
-								/>
-								<span
-									><span class="font-medium">{runName(run)}</span>
-									<span class="text-on-surface-variant"
-										>· {run.model_ids.join(', ')} · {run.receipt_ids.length} receipts ·
-										{new Date(run.created_at).toLocaleString()}{run.parent_run_id
-											? ` · rerun of #${shortId(run.parent_run_id)}`
-											: ''}</span
-									>
-									{#if c && c.reasons.length}<span
-											class="ml-1 rounded bg-surface-container px-1.5 py-0.5 text-xs {blocked
-												? 'text-error'
-												: 'text-on-surface-variant'}"
-											>{blocked ? 'not comparable: ' : ''}{candidateHint(c)}</span
-										>{/if}</span
-								>
-							</label>
+						{#each availableRuns as run (run.id)}
+							{@render comparisonRun(run, false)}
+						{:else}
+							<p class="text-sm text-on-surface-variant">No matching runs to add.</p>
 						{/each}
 					</div>
-				</fieldset>
+				</details>
 			{/if}
 		</div>
 	{/if}
 
 	{#if status}
 		{@const numbersOnly = status.run.experiment?.options?.numbers_only === true}
-		{@const parent = status.run.parent_run_id}
 		<div class="mt-4 rounded-xl bg-surface-container p-4 text-sm">
 			<p>
 				Scoring version: {status.run.scoring_version}. {status.run.experiment
@@ -497,13 +552,6 @@
 						>{numbersOnly
 							? 'Rerun with standard extraction'
 							: 'Rerun with Numbers-only extraction'}</button
-					>
-				{/if}
-				{#if parent && candidates[parent]?.selectable && runs.some((run) => run.id === parent) && !others.includes(parent)}
-					<button
-						class="text-sm underline"
-						disabled={others.length === maxOtherRuns}
-						onclick={() => toggle(parent)}>Compare with original run</button
 					>
 				{/if}
 				<a
@@ -685,7 +733,7 @@
 				>
 				<thead class="text-xs text-on-surface-variant"
 					><tr
-						><th class="p-2">Model / run</th><th class="p-2">Digest</th><th class="p-2"
+						><th class="p-2">Run</th><th class="p-2">Digest</th><th class="p-2"
 							>{scoreLabels[scoreMetric]}</th
 						>{#if comparison.runs.length > 1}<th class="p-2">Δ</th>{/if}<th class="p-2"
 							>Confidence</th
@@ -695,42 +743,54 @@
 							>{/if}<th class="p-2">Council</th></tr
 					></thead
 				>
-				<tbody>
-					{#each series as s (s.key)}
-						{@const run = metricComparison.runs.find((r) => r.run.id === s.runId)}
-						{@const sum = run?.summaries.find((m) => m.model_id === s.modelId)}
-						{@const d = delta(s.runId, s.modelId)}
-						<tr class="border-t border-outline-variant">
-							<td class="p-2 font-medium"
-								><span
-									class="mr-2 inline-block h-2.5 w-2.5 rounded-full"
-									style="background:{s.color}"
-								></span>{s.label}</td
-							>
-							<td class="p-2 font-mono text-xs"
-								>{run?.model_digests[s.modelId]?.slice(0, 12) ?? '—'}</td
-							>
-							<td class="p-2">{formatPercent(sum?.average_score)}</td>
-							{#if comparison.runs.length > 1}<td
-									class="p-2 {tone[deltaTone(d?.average_score, true)]}"
-									>{formatPoints(d?.average_score)}</td
-								>{/if}
-							<td class="p-2"
-								>{sum?.average_confidence == null ? '—' : `${fmt(sum.average_confidence)}%`}</td
-							>
-							<td class="p-2">{formatMs(sum?.average_latency_ms)}</td>
-							{#if comparison.runs.length > 1}<td
-									class="p-2 {tone[deltaTone(d?.average_latency_ms, false)]}"
-									>{formatSignedMs(d?.average_latency_ms)}</td
-								>{/if}
-							<td class="p-2">{sum ? `${sum.succeeded} / ${sum.failed}` : '—'}</td>
-							{#if comparison.runs.length > 1}<td class="p-2 {tone[deltaTone(d?.failed, false)]}"
-									>{d ? (d.failed > 0 ? `+${d.failed}` : d.failed) : '—'}</td
-								>{/if}
-							<td class="p-2">{sum?.council_findings ?? 0} findings</td>
+				{#each modelGroups as [model, modelSeries] (model)}
+					<tbody>
+						<tr class="bg-surface-container">
+							<th scope="rowgroup" colspan={comparison.runs.length > 1 ? 10 : 7} class="p-2">
+								{model}
+							</th>
 						</tr>
-					{/each}
-				</tbody>
+						{#each modelSeries as s (s.key)}
+							{@const run = metricComparison.runs.find((r) => r.run.id === s.runId)}
+							{@const sum = run?.summaries.find((m) => m.model_id === s.modelId)}
+							{@const d = delta(s.runId, s.modelId)}
+							<tr class="border-t border-outline-variant">
+								<th scope="row" class="p-2 font-medium">
+									{run ? runName(run.run) : s.label}
+									{#if s.runId === comparison.baseline_run_id && comparison.runs.length > 1}
+										<span class="ml-1 text-xs font-normal text-on-surface-variant">Baseline</span>
+									{/if}
+									{#if run}
+										<span class="block text-xs font-normal text-on-surface-variant"
+											>{runDate(run.run)}</span
+										>
+									{/if}
+								</th>
+								<td class="p-2 font-mono text-xs"
+									>{run?.model_digests[s.modelId]?.slice(0, 12) ?? '—'}</td
+								>
+								<td class="p-2">{formatPercent(sum?.average_score)}</td>
+								{#if comparison.runs.length > 1}<td
+										class="p-2 {tone[deltaTone(d?.average_score, true)]}"
+										>{formatPoints(d?.average_score)}</td
+									>{/if}
+								<td class="p-2"
+									>{sum?.average_confidence == null ? '—' : `${fmt(sum.average_confidence)}%`}</td
+								>
+								<td class="p-2">{formatMs(sum?.average_latency_ms)}</td>
+								{#if comparison.runs.length > 1}<td
+										class="p-2 {tone[deltaTone(d?.average_latency_ms, false)]}"
+										>{formatSignedMs(d?.average_latency_ms)}</td
+									>{/if}
+								<td class="p-2">{sum ? `${sum.succeeded} / ${sum.failed}` : '—'}</td>
+								{#if comparison.runs.length > 1}<td class="p-2 {tone[deltaTone(d?.failed, false)]}"
+										>{d ? (d.failed > 0 ? `+${d.failed}` : d.failed) : '—'}</td
+									>{/if}
+								<td class="p-2">{sum?.council_findings ?? 0} findings</td>
+							</tr>
+						{/each}
+					</tbody>
+				{/each}
 			</table>
 		</div>
 
@@ -792,14 +852,27 @@
 				<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant"
 					>{scoreLabels[scoreMetric]} per receipt</caption
 				>
-				<thead class="text-xs text-on-surface-variant"
-					><tr
-						><th class="p-2">Receipt</th>{#each series as s (s.key)}<th
-								class="max-w-40 break-words p-2 align-bottom"
-								title={s.label}>{truncateMiddle(s.label, 36)}</th
-							>{/each}</tr
-					></thead
-				>
+				<colgroup span="1"></colgroup>
+				{#each modelGroups as [model, entries] (model)}
+					<colgroup span={entries.length}></colgroup>
+				{/each}
+				<thead class="text-xs text-on-surface-variant">
+					<tr>
+						<th class="p-2" rowspan="2" scope="col">Receipt</th>
+						{#each modelGroups as [model, entries] (model)}
+							<th class="max-w-40 break-words p-2" colspan={entries.length} scope="colgroup">
+								{model}
+							</th>
+						{/each}
+					</tr>
+					<tr>
+						{#each seriesByModel as s (s.key)}
+							<th class="max-w-40 break-words p-2 font-normal" scope="col" title={s.label}>
+								{truncateMiddle(comparedRunNames.get(s.runId) ?? s.label, 36)}
+							</th>
+						{/each}
+					</tr>
+				</thead>
 				<tbody>
 					{#each metricComparison.receipts as receipt (receipt.receipt_id)}
 						<tr class="border-t border-outline-variant">
@@ -810,7 +883,7 @@
 									exists={receiptInfo(receipt.receipt_id)?.exists ?? true}
 								/></td
 							>
-							{#each series as s (s.key)}
+							{#each seriesByModel as s (s.key)}
 								{@const cell = cellFor(receipt, s.runId, s.modelId)}
 								<td class="p-2">
 									{#if !cell}—{:else if !cell.success}<span

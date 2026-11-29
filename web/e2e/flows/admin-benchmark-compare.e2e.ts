@@ -37,6 +37,7 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		// The newest run is selected; a run on other receipts is not selectable and says why.
 		await page.goto('/benchmarks/results');
 		await expect(page.getByTestId('run-picker')).toContainText('other receipts');
+		await page.getByText('Add a run', { exact: true }).click();
 		const blocked = page.locator('label[data-blocked="true"]').filter({ hasText: 'baseline' });
 		await expect(blocked.getByRole('checkbox')).toBeDisabled();
 		await expect(blocked).toHaveAttribute('title', /Different receipt inputs/);
