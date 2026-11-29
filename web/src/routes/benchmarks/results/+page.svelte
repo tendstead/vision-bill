@@ -16,6 +16,7 @@
 		candidateHint,
 		candidateTooltip,
 		cellFor,
+		comparisonWithMetric,
 		deltaTone,
 		failureHelp,
 		failureLabel,
@@ -32,12 +33,12 @@
 		type Candidate,
 		type CompareRunInfo,
 		type Comparison,
-		type Issue
+		type Issue,
+		type ScoreMetric
 	} from '$lib/benchmark-compare';
 
 	type Run = CompareRunInfo & {
 		scoring_version: string;
-		experiment?: Record<string, unknown> | null;
 	};
 	type Status = {
 		run: Run;
@@ -66,6 +67,21 @@
 	});
 
 	const tone = { good: 'text-green-700 dark:text-green-400', bad: 'text-error', neutral: '' };
+	const scoreLabels: Record<ScoreMetric, string> = {
+		overall: 'Overall correctness',
+		numbers: 'Numbers-only accuracy',
+		merchant: 'Merchant accuracy'
+	};
+	let preferredMetric = $state<ScoreMetric>('overall');
+	const hasFocusedRun = $derived(
+		comparison?.runs.some((r) => r.run.experiment?.options?.numbers_only === true) ?? false
+	);
+	const scoreMetric = $derived(
+		hasFocusedRun && preferredMetric === 'overall' ? 'numbers' : preferredMetric
+	);
+	const metricComparison = $derived(
+		comparison ? comparisonWithMetric(comparison, scoreMetric) : null
+	);
 	const series = $derived(comparison ? buildSeries(comparison) : []);
 	const selection = $derived(main ? orderForCompare(runs, [...others, main]) : []);
 	const failures = $derived(
@@ -93,85 +109,166 @@
 		}
 		return (await response.json()) as T;
 	}
+	const maxComparisonRuns = 10;
+	const maxOtherRuns = maxComparisonRuns - 1;
+	let mounted = false;
+	let mainVersion = 0,
+		resultsVersion = 0,
+		runListVersion = 0,
+		loadingResults = false;
+	let candidateSignature: string | null = null;
+	let requestedOthers: string[] | null = null;
+	const runsSignature = () => runs.map((run) => `${run.id}:${run.status}`).join(',');
+
 	function syncUrl() {
 		const query = main ? `?run=${main}${others.length ? `&with=${others.join(',')}` : ''}` : '';
+		if (query === window.location.search) return;
 		// resolve() is applied to the route; only the query string is appended.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		replaceState(`${resolve('/benchmarks/results')}${query}`, {});
 	}
-	async function loadCandidates() {
-		if (!main) return;
+	function setOthers(ids: string[]) {
+		if (ids.join(',') === others.join(',')) return;
+		others = ids;
+		comparison = null;
+		if (detailsRun && detailsRun !== main && !others.includes(detailsRun)) {
+			selectDetailsRun(main);
+		}
+		syncUrl();
+	}
+	async function loadCandidates(id: string, signature: string, current: () => boolean) {
 		const list = await getJson<Candidate[]>(
-			`/api/v1/benchmarks/${main}/candidates`,
+			`/api/v1/benchmarks/${id}/candidates`,
 			'comparable runs'
 		);
-		candidates = Object.fromEntries(list.map((c) => [c.run_id, c]));
-		// A run that stopped being selectable (for example it was reset) leaves the selection.
-		others = others.filter((id) => candidates[id]?.selectable);
+		if (!current()) return;
+		candidates = Object.fromEntries(list.map((candidate) => [candidate.run_id, candidate]));
+		candidateSignature = signature;
+		const known = new Set(runs.map((run) => run.id));
+		const valid = [...new Set(requestedOthers ?? others)]
+			.filter((other) => other !== id && known.has(other) && candidates[other]?.selectable)
+			.slice(0, maxOtherRuns);
+		requestedOthers = null;
+		setOthers(valid);
 	}
-	async function loadMain() {
-		if (!main) return;
-		status = await getJson<Status>(`/api/v1/benchmarks/${main}`, 'the benchmark run');
-		comparison = await getJson<Comparison>(
+	async function loadStatus(id: string, current: () => boolean) {
+		const next = await getJson<Status>(`/api/v1/benchmarks/${id}`, 'the benchmark run');
+		if (current() && next.run.id === id) status = next;
+	}
+	async function loadComparison(id: string, current: () => boolean) {
+		const signature = runsSignature();
+		let candidateError: unknown;
+		if (candidateSignature !== signature) {
+			try {
+				await loadCandidates(id, signature, current);
+			} catch (cause) {
+				candidateError = cause;
+			}
+		}
+		if (!current()) return;
+		const next = await getJson<Comparison>(
 			`/api/v1/benchmarks/compare?runs=${selection.join(',')}`,
 			'the comparison'
 		);
-		// New results arrived: keep the in-depth view current.
-		if (status.terminal !== lastTerminal) {
-			lastTerminal = status.terminal;
-			if (detailsRun && loadedDetails) void loadDetails(detailsOffset);
+		if (!current()) return;
+		comparison = next;
+		// Keep the detailed output for the displayed run up to date as its tasks finish.
+		const completed = next.runs
+			.find((run) => run.run.id === detailsRun)
+			?.summaries.reduce((sum, model) => sum + model.completed, 0);
+		if (completed !== undefined && completed !== detailsCompleted && !loadingDetails) {
+			detailsCompleted = completed;
+			if (loadedDetails) void loadDetails(detailsOffset);
 		}
+		if (candidateError) throw candidateError;
 	}
-	async function refreshRuns() {
-		runs = await getJson<Run[]>('/api/v1/benchmarks?limit=200', 'benchmark runs');
+	async function reload() {
+		if (!main) return;
+		const version = ++resultsVersion;
+		const current = () => mounted && version === resultsVersion;
+		loadingResults = true;
+		const outcomes = await Promise.allSettled([
+			loadStatus(main, current),
+			loadComparison(main, current)
+		]);
+		if (!current()) return;
+		const failed = outcomes.find((outcome) => outcome.status === 'rejected');
+		error = failed
+			? failed.reason instanceof Error
+				? failed.reason.message
+				: 'Unable to load the results.'
+			: '';
+		loadingResults = false;
 	}
-	async function reload(withCandidates = false) {
-		try {
-			if (withCandidates) await loadCandidates();
-			await loadMain();
-			error = '';
-		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'Unable to load the results.';
-		}
-	}
-	async function chooseMain(id: string) {
+	function chooseMain(id: string, compareWith: string[] = []) {
+		if (!runs.some((run) => run.id === id)) return;
+		mainVersion++;
 		main = id;
 		others = [];
-		details = [];
-		detailsOffset = 0;
-		detailsRun = id;
+		candidates = {};
+		candidateSignature = null;
+		requestedOthers = compareWith;
+		status = null;
+		comparison = null;
+		error = '';
+		rerunLabel = '';
+		rerunNotice = '';
+		rerunError = '';
+		changes = [];
+		selectDetailsRun(id);
 		syncUrl();
-		await reload(true);
-		void loadDetails(0);
+		void reload();
 	}
-	async function toggle(id: string) {
-		others = others.includes(id) ? others.filter((o) => o !== id) : [...others, id];
-		if (detailsRun && !selection.includes(detailsRun)) detailsRun = main;
-		syncUrl();
-		await reload();
+	function toggle(id: string) {
+		if (others.includes(id)) {
+			setOthers(others.filter((other) => other !== id));
+		} else if (id !== main && candidates[id]?.selectable && others.length < maxOtherRuns) {
+			setOthers([...others, id]);
+		} else {
+			return;
+		}
+		void reload();
 	}
 
 	// In-depth results of one run.
-	let lastTerminal = -1,
+	let detailsVersion = 0,
+		detailsCompleted: number | undefined,
 		loadedDetails = false;
 	let details = $state<IndividualResult[]>([]),
 		detailsOffset = $state(0),
 		detailsRun = $state<string | null>(null),
-		loadingDetails = $state(false);
+		loadingDetails = $state(false),
+		detailsError = $state('');
+	function selectDetailsRun(id: string | null) {
+		detailsRun = id;
+		details = [];
+		detailsOffset = 0;
+		detailsCompleted = undefined;
+		loadedDetails = false;
+		if (id) void loadDetails(0);
+	}
 	async function loadDetails(offset = 0) {
 		if (!detailsRun) return;
+		const version = ++detailsVersion;
+		const current = () => mounted && version === detailsVersion;
 		loadingDetails = true;
+		detailsError = '';
 		try {
-			details = await getJson<IndividualResult[]>(
+			const next = await getJson<IndividualResult[]>(
 				`/api/v1/benchmarks/${detailsRun}/results?limit=50&offset=${offset}`,
 				'individual results'
 			);
+			if (!current()) return;
+			details = next;
 			detailsOffset = offset;
 			loadedDetails = true;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'Unable to load individual results.';
+			if (current()) {
+				detailsError =
+					cause instanceof Error ? cause.message : 'Unable to load individual results.';
+			}
 		} finally {
-			loadingDetails = false;
+			if (current()) loadingDetails = false;
 		}
 	}
 
@@ -180,73 +277,88 @@
 	let rerunLabel = $state(''),
 		rerunning = $state(false),
 		changes = $state<Change[]>([]),
-		rerunNotice = $state('');
-	async function rerun() {
-		if (!status) return;
+		rerunNotice = $state(''),
+		rerunError = $state('');
+	async function rerun(numbersOnly?: boolean) {
+		const id = main;
+		if (!id || status?.run.id !== id || !status.run.experiment || rerunning) return;
+		const version = mainVersion;
+		const current = () => mounted && version === mainVersion;
+		const label = rerunLabel.trim();
 		rerunning = true;
 		rerunNotice = '';
+		rerunError = '';
 		changes = [];
 		try {
-			const response = await fetch(`/api/v1/benchmarks/${status.run.id}/rerun`, {
+			const response = await fetch(`/api/v1/benchmarks/${id}/rerun`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(rerunLabel.trim() ? { label: rerunLabel.trim() } : {})
+				body: JSON.stringify({
+					...(label ? { label } : {}),
+					...(numbersOnly === undefined ? {} : { experiment: { numbers_only: numbersOnly } })
+				})
 			});
-			const body = await response.json().catch(() => null);
-			if (!response.ok)
+			const body = (await response.json().catch(() => null)) as
+				(Run & { changes?: Change[]; detail?: unknown }) | null;
+			if (!response.ok || !body?.id) {
 				throw new Error(typeof body?.detail === 'string' ? body.detail : 'Unable to rerun.');
-			changes = (body.changes ?? []) as Change[];
-			rerunNotice = `Queued rerun #${body.id}.`;
-			rerunLabel = '';
-			await refreshRuns();
-			await chooseMain(body.id as string);
+			}
+			if (!current()) return;
+			// The POST returns the created run. An older list request must not replace it.
+			const { changes: receiptChanges, ...run } = body;
+			runListVersion++;
+			runs = [run, ...runs.filter((other) => other.id !== run.id)];
+			chooseMain(run.id, [id]);
+			changes = receiptChanges ?? [];
+			rerunNotice = `Queued rerun #${run.id}.`;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'Unable to rerun.';
+			if (current()) rerunError = cause instanceof Error ? cause.message : 'Unable to rerun.';
 		} finally {
-			rerunning = false;
+			if (mounted) rerunning = false;
 		}
 	}
 
+	async function refreshRuns() {
+		const version = ++runListVersion;
+		const next = await getJson<Run[]>('/api/v1/benchmarks?limit=200', 'benchmark runs');
+		if (!mounted || version !== runListVersion) return;
+		runs = next;
+		if (!main && runs.length) {
+			const query = new URLSearchParams(window.location.search);
+			const wanted = query.get('run')?.trim().toLowerCase();
+			const start = runs.find((run) => run.id === wanted)?.id ?? runs[0].id;
+			const withRuns = (query.get('with') ?? '').split(',').map((id) => id.trim().toLowerCase());
+			chooseMain(start, withRuns);
+		}
+	}
 	onMount(() => {
-		void (async () => {
+		mounted = true;
+		let polling = false;
+		void refreshRuns()
+			.catch((cause) => {
+				if (mounted) {
+					error = cause instanceof Error ? cause.message : 'Unable to load benchmark runs.';
+				}
+			})
+			.finally(() => {
+				if (mounted) loaded = true;
+			});
+		const timer = window.setInterval(async () => {
+			if (!loaded || polling) return;
+			polling = true;
 			try {
 				await refreshRuns();
-				const q = new URLSearchParams(window.location.search);
-				const wanted = q.get('run');
-				const start = runs.find((r) => r.id === wanted)?.id ?? runs[0]?.id ?? null;
-				if (start) {
-					main = start;
-					others = (q.get('with') ?? '').split(',').filter(Boolean);
-					detailsRun = start;
-					await loadCandidates().catch(() => undefined);
-					await loadMain();
-					syncUrl();
-					void loadDetails(0);
-				}
-			} catch (cause) {
-				error = cause instanceof Error ? cause.message : 'Unable to load benchmark runs.';
+				if (mounted && !loadingResults) void reload();
+			} catch {
+				/* keep the last values; the next tick retries */
 			} finally {
-				loaded = true;
+				polling = false;
 			}
-		})();
-		const timer = window.setInterval(() => {
-			void (async () => {
-				try {
-					const before = runs.map((r) => `${r.id}:${r.status}`).join();
-					await refreshRuns();
-					if (!main) {
-						// The first run was created while this page was open.
-						if (runs[0]) await chooseMain(runs[0].id);
-						return;
-					}
-					const changed = before !== runs.map((r) => `${r.id}:${r.status}`).join();
-					await reload(changed);
-				} catch {
-					/* keep the last values; the next tick retries */
-				}
-			})();
 		}, 3000);
-		return () => window.clearInterval(timer);
+		return () => {
+			mounted = false;
+			window.clearInterval(timer);
+		};
 	});
 
 	const show = (value: unknown) =>
@@ -256,7 +368,9 @@
 				? JSON.stringify(value)
 				: String(value);
 	const delta = (runId: string, model: string) =>
-		comparison?.runs.find((r) => r.run.id === runId)?.deltas.find((d) => d.model_id === model);
+		metricComparison?.runs
+			.find((r) => r.run.id === runId)
+			?.deltas.find((d) => d.model_id === model);
 	const runOption = (run: Run) =>
 		`${runName(run)} · ${run.model_ids.join(', ')} · ${new Date(run.created_at).toLocaleString()} · ${run.status}`;
 </script>
@@ -289,7 +403,7 @@
 				<select
 					class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2"
 					value={main}
-					onchange={(event) => void chooseMain(event.currentTarget.value)}
+					onchange={(event) => chooseMain(event.currentTarget.value)}
 					>{#each runs as run (run.id)}<option value={run.id}>{runOption(run)}</option
 						>{/each}</select
 				></label
@@ -298,23 +412,30 @@
 				<fieldset class="mt-4">
 					<legend class="text-sm font-medium">Compare with</legend>
 					<p class="text-xs text-on-surface-variant">
-						Only runs that can be compared with the selected run are available; hover a greyed-out
-						run to see why not. The oldest selected run is the baseline.
+						Up to {maxComparisonRuns} runs, including the selected run. The oldest selected run is the
+						baseline.
 					</p>
+					{#if others.length === maxOtherRuns}
+						<p class="mt-1 text-xs text-on-surface-variant">
+							Comparison limit reached. Deselect a run to add another.
+						</p>
+					{/if}
 					<div class="mt-2 max-h-56 space-y-1 overflow-y-auto">
 						{#each runs.filter((r) => r.id !== main) as run (run.id)}
 							{@const c = candidates[run.id]}
 							{@const blocked = !c || !c.selectable}
+							{@const selected = others.includes(run.id)}
+							{@const disabled = blocked || (!selected && others.length === maxOtherRuns)}
 							<label
-								class="flex items-start gap-2 text-sm {blocked ? 'opacity-60' : ''}"
+								class="flex items-start gap-2 text-sm {disabled ? 'opacity-60' : ''}"
 								title={c && c.reasons.length ? candidateTooltip(c) : ''}
 								data-blocked={blocked}
 							>
 								<input
 									type="checkbox"
-									disabled={blocked}
-									checked={others.includes(run.id)}
-									onchange={() => void toggle(run.id)}
+									{disabled}
+									checked={selected}
+									onchange={() => toggle(run.id)}
 								/>
 								<span
 									><span class="font-medium">{runName(run)}</span>
@@ -340,10 +461,14 @@
 	{/if}
 
 	{#if status}
+		{@const numbersOnly = status.run.experiment?.options?.numbers_only === true}
+		{@const parent = status.run.parent_run_id}
 		<div class="mt-4 rounded-xl bg-surface-container p-4 text-sm">
 			<p>
 				Scoring version: {status.run.scoring_version}. {status.run.experiment
-					? 'Extraction and classification are evaluated separately.'
+					? numbersOnly
+						? 'Numbers-only extraction.'
+						: 'Standard extraction.'
 					: 'Historical scoring; no stored individual outputs.'}
 			</p>
 			<div class="mt-3 flex flex-wrap items-end gap-3">
@@ -361,14 +486,32 @@
 					title={status.run.experiment
 						? 'Same receipts and expected values, new run'
 						: 'Runs without stored inputs cannot be rerun'}
-					onclick={rerun}>Rerun with the same inputs</button
+					onclick={() => rerun()}>Rerun with the same inputs</button
 				>
+				{#if status.run.experiment}
+					<button
+						class="rounded-lg border border-outline-variant px-3 py-2 text-sm"
+						disabled={rerunning}
+						title="Reuse the same receipts and expected values with a different extraction mode"
+						onclick={() => rerun(!numbersOnly)}
+						>{numbersOnly
+							? 'Rerun with standard extraction'
+							: 'Rerun with Numbers-only extraction'}</button
+					>
+				{/if}
+				{#if parent && candidates[parent]?.selectable && runs.some((run) => run.id === parent) && !others.includes(parent)}
+					<button
+						class="text-sm underline"
+						disabled={others.length === maxOtherRuns}
+						onclick={() => toggle(parent)}>Compare with original run</button
+					>
+				{/if}
 				<a
 					class="text-sm underline"
 					href={resolve('/benchmarks')}
 					onclick={(event) => {
 						event.preventDefault();
-						if (!status) return;
+						if (!status || status.run.id !== main) return;
 						window.sessionStorage.setItem(
 							'benchmark-reuse-receipts',
 							status.run.receipt_ids.join(',')
@@ -378,6 +521,7 @@
 				>
 			</div>
 			{#if rerunNotice}<p class="mt-2 text-xs" role="status">{rerunNotice}</p>{/if}
+			{#if rerunError}<p class="mt-2 text-xs text-error" role="alert">{rerunError}</p>{/if}
 			{#if changes.length}<div class="mt-2 text-xs" data-testid="rerun-changes">
 					<p class="font-medium">
 						Receipts changed since the original run (the frozen values are still used):
@@ -451,7 +595,7 @@
 		{/if}
 	{/if}
 
-	{#if comparison}
+	{#if comparison && metricComparison}
 		{#if comparison.runs.length > 1}
 			<div
 				class="mt-5 rounded-xl border p-4 text-sm {comparison.comparable.comparable
@@ -462,8 +606,8 @@
 				{#if comparison.comparable.comparable}
 					<p class="font-medium">Directly comparable</p>
 					<p class="mt-1">
-						Same receipts and expected values, model digests, prompt and schema, scoring version and
-						council policy.
+						Same receipt inputs, model digests, prompt and schema, scoring version and council
+						policy.
 					</p>
 				{:else}
 					<p class="font-medium">Not directly comparable</p>
@@ -509,6 +653,29 @@
 			</div>
 		{/if}
 
+		<div class="mt-5">
+			<label class="text-sm font-medium">
+				Score to compare
+				<select
+					class="ml-1 rounded-lg border border-outline-variant bg-surface p-2"
+					value={scoreMetric}
+					onchange={(event) => (preferredMetric = event.currentTarget.value as ScoreMetric)}
+				>
+					{#if !hasFocusedRun}<option value="overall">{scoreLabels.overall}</option>{/if}
+					<option value="numbers">{scoreLabels.numbers}</option>
+					<option value="merchant">{scoreLabels.merchant}</option>
+				</select>
+			</label>
+			{#if scoreMetric !== 'overall'}
+				<p class="mt-1 text-xs text-on-surface-variant">
+					{scoreMetric === 'numbers'
+						? 'Scores amounts, tax rates, and line-item quantities and prices.'
+						: 'Scores the extracted merchant name.'}
+					Averages use successful results with a recorded score.
+				</p>
+			{/if}
+		</div>
+
 		<div class="mt-5 overflow-x-auto rounded-xl border border-outline-variant">
 			<table class="w-full text-left text-sm" data-testid="summary-table">
 				<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant"
@@ -519,7 +686,7 @@
 				<thead class="text-xs text-on-surface-variant"
 					><tr
 						><th class="p-2">Model / run</th><th class="p-2">Digest</th><th class="p-2"
-							>Correctness</th
+							>{scoreLabels[scoreMetric]}</th
 						>{#if comparison.runs.length > 1}<th class="p-2">Δ</th>{/if}<th class="p-2"
 							>Confidence</th
 						><th class="p-2">Latency</th>{#if comparison.runs.length > 1}<th class="p-2">Δ</th
@@ -530,7 +697,7 @@
 				>
 				<tbody>
 					{#each series as s (s.key)}
-						{@const run = comparison.runs.find((r) => r.run.id === s.runId)}
+						{@const run = metricComparison.runs.find((r) => r.run.id === s.runId)}
 						{@const sum = run?.summaries.find((m) => m.model_id === s.modelId)}
 						{@const d = delta(s.runId, s.modelId)}
 						<tr class="border-t border-outline-variant">
@@ -569,9 +736,12 @@
 
 		{#if comparison.receipts.some((r) => r.cells.length)}
 			<div class="mt-5 space-y-5">
-				<BenchmarkSummaryBars {comparison} {series} />
-				<BenchmarkScoreDots {comparison} {series} />
-				{#if comparison.runs.length > 1}<BenchmarkDumbbell {comparison} {series} />{/if}
+				<BenchmarkSummaryBars comparison={metricComparison} {series} />
+				<BenchmarkScoreDots comparison={metricComparison} {series} />
+				{#if comparison.runs.length > 1}<BenchmarkDumbbell
+						comparison={metricComparison}
+						{series}
+					/>{/if}
 				<BenchmarkLatencyStrip {comparison} {series} />
 			</div>
 		{:else}
@@ -620,7 +790,7 @@
 		<div class="mt-6 overflow-x-auto rounded-xl border border-outline-variant">
 			<table class="w-full text-left text-sm" data-testid="receipt-table">
 				<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant"
-					>Score per receipt (the same values as the charts)</caption
+					>{scoreLabels[scoreMetric]} per receipt</caption
 				>
 				<thead class="text-xs text-on-surface-variant"
 					><tr
@@ -631,7 +801,7 @@
 					></thead
 				>
 				<tbody>
-					{#each comparison.receipts as receipt (receipt.receipt_id)}
+					{#each metricComparison.receipts as receipt (receipt.receipt_id)}
 						<tr class="border-t border-outline-variant">
 							<td class="p-2"
 								><ReceiptLink
@@ -671,11 +841,7 @@
 							<select
 								class="ml-1 rounded-lg border border-outline-variant bg-surface p-1.5"
 								value={detailsRun}
-								onchange={(event) => {
-									detailsRun = event.currentTarget.value;
-									details = [];
-									void loadDetails(0);
-								}}
+								onchange={(event) => selectDetailsRun(event.currentTarget.value)}
 								>{#each comparison.runs as r (r.run.id)}<option value={r.run.id}
 										>{runName(r.run)}</option
 									>{/each}</select
@@ -698,6 +864,7 @@
 						onclick={() => loadDetails(detailsOffset + 50)}>Next 50</button
 					>
 				</div>
+				{#if detailsError}<p class="mt-2 text-sm text-error" role="alert">{detailsError}</p>{/if}
 				<BenchmarkResultDetails results={details} />
 			</div>
 		{/if}

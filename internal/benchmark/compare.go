@@ -1,6 +1,7 @@
 package benchmark
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -23,6 +24,7 @@ type ExperimentOverride struct {
 	Think                 *bool
 	ThinkSet              bool // an explicit null clears the parent's override
 	IncludeClassification *bool
+	NumbersOnly           *bool
 	AllowOCRFallback      *bool
 	ProviderOptions       map[string]any
 	ProviderOptionsSet    bool // replaces the parent's options; null or {} clears them
@@ -41,6 +43,9 @@ func (o ExperimentOverride) Apply(base ExperimentOptions) ExperimentOptions {
 	}
 	if o.IncludeClassification != nil {
 		base.IncludeClassification = *o.IncludeClassification
+	}
+	if o.NumbersOnly != nil {
+		base.NumbersOnly = *o.NumbersOnly
 	}
 	if o.AllowOCRFallback != nil {
 		base.AllowOCRFallback = *o.AllowOCRFallback
@@ -172,9 +177,9 @@ type CompareReason struct {
 	ModelID *string  `json:"model_id,omitempty"`
 }
 
-// Comparability is the result of the strict comparison rule: same dataset
-// fingerprint, same model digest per model, same prompt/schema version, same
-// scoring version and same council policy.
+// Comparability is the result of the strict comparison rule: same frozen
+// receipts and photos, consistent model digests, same prompt and schema,
+// same scoring version and same council policy.
 type Comparability struct {
 	Comparable bool            `json:"comparable"`
 	Reasons    []CompareReason `json:"reasons"`
@@ -364,6 +369,45 @@ func diffPtr(a, b *float64) *float64 {
 	return &d
 }
 
+func sameFrozenDataset(a, b *compareInput) bool {
+	if a.manifest == nil || b.manifest == nil {
+		return a.run.DatasetFingerprint == b.run.DatasetFingerprint
+	}
+	if len(a.manifest.Inputs) != len(b.manifest.Inputs) {
+		return false
+	}
+	byReceipt := make(map[string]manifestInput, len(a.manifest.Inputs))
+	for _, in := range a.manifest.Inputs {
+		byReceipt[in.ReceiptID] = in
+	}
+	for _, in := range b.manifest.Inputs {
+		other, ok := byReceipt[in.ReceiptID]
+		if !ok || len(in.Images) != len(other.Images) {
+			return false
+		}
+		delete(byReceipt, in.ReceiptID)
+		for i, img := range in.Images {
+			if img.SHA256 == "" || img.SHA256 != other.Images[i].SHA256 {
+				return false
+			}
+		}
+		if !bytes.Equal(in.Expected, other.Expected) {
+			expected, issues := domain.ParseReceipt(in.Expected, domain.Options{})
+			otherExpected, otherIssues := domain.ParseReceipt(other.Expected, domain.Options{})
+			if issues != nil || otherIssues != nil ||
+				DatasetFingerprint([]*domain.Receipt{expected}) != DatasetFingerprint([]*domain.Receipt{otherExpected}) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func sameModelEndpoint(a, b *manifest) bool {
+	return a != nil && b != nil && a.Provider == b.Provider &&
+		digestValue(a.EndpointFingerprint) != "" && digestValue(a.EndpointFingerprint) == digestValue(b.EndpointFingerprint)
+}
+
 func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInput) *compareInput) Comparability {
 	type key struct{ code, model string }
 	reasons := map[key]*CompareReason{}
@@ -380,7 +424,9 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 			reasons[k] = r
 			keys = append(keys, k)
 		}
-		r.RunIDs = append(r.RunIDs, runID)
+		if !contains(r.RunIDs, runID) {
+			r.RunIDs = append(r.RunIDs, runID)
+		}
 	}
 	for _, in := range ins {
 		id := in.run.ID
@@ -394,8 +440,8 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 		if b == nil {
 			continue
 		}
-		if in.run.DatasetFingerprint != b.run.DatasetFingerprint {
-			add("dataset_changed", "", "The expected receipts differ (other receipts, or the expected values were edited)", id)
+		if !sameFrozenDataset(in, b) {
+			add("dataset_changed", "", "The frozen receipt set, expected values or ordered photos differ", id)
 		}
 		if in.run.ScoringVersion != b.run.ScoringVersion {
 			add("scoring_changed", "", "The scoring version differs", id)
@@ -408,6 +454,10 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 		if in.run.PromptVersion != b.run.PromptVersion {
 			add("prompt_changed", "", "The prompt version differs", id)
 		} else if in.manifest != nil && b.manifest != nil {
+			if in.manifest.Options.NumbersOnly != b.manifest.Options.NumbersOnly {
+				add("prompt_variant_changed", "", "The extraction modes use different prompts and validation schemas. Compare numeric and merchant accuracy where available", id)
+				continue
+			}
 			for k, h := range in.manifest.PromptHashes {
 				if bh, ok := b.manifest.PromptHashes[k]; ok && bh != h {
 					add("prompt_changed", "", "The extraction prompt differs (different instructions or category list)", id)
@@ -418,10 +468,24 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 				add("schema_changed", "", "The receipt validation schema differs", id)
 			}
 		}
-		for model, d := range in.digests {
-			bd, ok := b.digests[model]
-			if ok && digestValue(d) != digestValue(bd) {
-				add("model_digest_changed", model, "The model was updated: its digest differs from the baseline", id)
+	}
+	// A shared model may be absent from the selected baseline. Check it
+	// wherever it occurs, independently of the baseline used for deltas.
+	for i, in := range ins {
+		for _, earlier := range ins[:i] {
+			for _, model := range in.run.ModelIDs {
+				if !contains(earlier.run.ModelIDs, model) {
+					continue
+				}
+				d, other := digestValue(in.digests[model]), digestValue(earlier.digests[model])
+				switch {
+				case d != "" && other != "":
+					if d != other {
+						add("model_digest_changed", model, "The model digest differs between selected runs", in.run.ID)
+					}
+				case d != other || !sameModelEndpoint(in.manifest, earlier.manifest):
+					add("model_digest_unverified", model, "The stored digests do not establish that these runs used the same model version", in.run.ID)
+				}
 			}
 		}
 	}
@@ -435,12 +499,13 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 // variedFields lists the settings that are not identical across the runs; they
 // are what the comparison measures, not a reason for incomparability.
 func variedFields(ins []*compareInput) []VariedField {
-	fields := []string{"label", "pipeline", "temperature", "think", "include_classification", "allow_ocr_fallback", "provider_options", "provider", "endpoint_fingerprint"}
+	fields := []string{"label", "pipeline", "temperature", "think", "include_classification", "numbers_only", "allow_ocr_fallback", "provider_options", "provider", "endpoint_fingerprint"}
 	values := func(in *compareInput) map[string]any {
 		v := map[string]any{"label": in.run.Label}
 		if m := in.manifest; m != nil {
 			v["pipeline"], v["temperature"], v["think"] = m.Options.Pipeline, m.Options.Temperature, m.Options.Think
 			v["include_classification"], v["allow_ocr_fallback"] = m.Options.IncludeClassification, m.Options.AllowOCRFallback
+			v["numbers_only"] = m.Options.NumbersOnly
 			if len(m.Options.ProviderOptions) > 0 {
 				v["provider_options"] = m.Options.ProviderOptions
 			}
@@ -528,12 +593,23 @@ func loadCompareInput(ctx context.Context, st *store.Store, id string, withCells
 	if in.sums, err = st.BenchmarkSummaries(ctx, id); err != nil {
 		return nil, err
 	}
+	hideFocusedOverallSummaries(run, in.sums)
 	if withCells {
 		cells, err := st.BenchmarkCells(ctx, id)
 		if err != nil {
 			return nil, err
 		}
 		for _, c := range cells {
+			if scores := storedNumericScores(c.UnscoredSnapshots); scores != nil {
+				if c.Scores == nil {
+					c.Scores = scores
+				} else {
+					for metric, score := range scores {
+						c.Scores[metric] = score
+					}
+				}
+				c.UnscoredSnapshots = nil
+			}
 			in.cells[cellKey(c.ModelID, c.ReceiptID)] = c
 		}
 	}
@@ -543,15 +619,19 @@ func loadCompareInput(ctx context.Context, st *store.Store, id string, withCells
 // Candidate tells whether another run can be selected next to a main run.
 type Candidate struct {
 	RunID string `json:"run_id"`
-	// Comparable is the strict rule; Selectable also allows a model update
-	// (changed digest), which is the main reason to compare a rerun.
+	// Comparable uses the strict rule. Selectable allows certain differences
+	// that are meaningful to compare, including a model update.
 	Comparable bool            `json:"comparable"`
 	Selectable bool            `json:"selectable"`
 	Reasons    []CompareReason `json:"reasons"`
 }
 
 // nonBlocking reasons keep a run selectable; they are still reported.
-var nonBlocking = map[string]bool{"model_digest_changed": true}
+var nonBlocking = map[string]bool{
+	"model_digest_changed":    true,
+	"model_digest_unverified": true,
+	"prompt_variant_changed":  true,
+}
 
 // CompareCandidates evaluates every other run against the main run, with the
 // same rule the compare endpoint uses.

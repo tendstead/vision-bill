@@ -249,3 +249,31 @@ func TestIsTimeout(t *testing.T) {
 		t.Fatalf("not a timeout: %v", err)
 	}
 }
+
+func TestFocusedAnalysisUsesReducedSchema(t *testing.T) {
+	const focusedReply = `{"merchant_name":"Shop","subtotal":"1.00","total":"1.000000000000000001","taxes":[{"rate":0.19,"amount":"0.16"}],"line_items":[{"quantity":1,"unit_price":"1.00","total_price":"1.00"}]}`
+	stub := &ollamaStub{replies: []string{goodReceipt, focusedReply}}
+	server := httptest.NewServer(stub.handler())
+	defer server.Close()
+
+	result, err := Analyse(context.Background(), NewOllama(server.URL, 0, time.Second), "vis:1",
+		testImages("receipt.png"), []string{"private-tag"}, PromptOptions{NumbersOnly: true}, ChatOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Attempts != 2 || result.Receipt != nil || result.Focused.MerchantName != "Shop" ||
+		result.Focused.Total.String() != "1.000000000000000001" {
+		t.Fatalf("unexpected extraction: %+v", result)
+	}
+	first := stub.chats[0]["messages"].([]any)[0].(map[string]any)["content"].(string)
+	for _, banned := range []string{`"description"`, `"spending_category"`, `"tags"`, `"date"`, "private-tag"} {
+		if strings.Contains(first, banned) {
+			t.Errorf("focused extraction asks for %q", banned)
+		}
+	}
+	for _, required := range []string{`"merchant_name"`, `"subtotal"`, `"total"`, `"taxes"`, `"rate"`, `"amount"`, `"quantity"`, `"unit_price"`, `"total_price"`} {
+		if !strings.Contains(first, required) {
+			t.Errorf("focused extraction omits %q", required)
+		}
+	}
+}

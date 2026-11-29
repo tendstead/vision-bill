@@ -38,6 +38,7 @@ export type CompareRunInfo = {
 	comparison_id?: string | null;
 	comparison_arm: string | null;
 	created_at: string;
+	experiment?: { options?: { numbers_only?: boolean } } | null;
 };
 export type CompareRun = {
 	run: CompareRunInfo;
@@ -130,6 +131,65 @@ export function cellFor(
 	return receipt.cells.find((c) => c.run_id === runId && c.model_id === modelId);
 }
 
+export type ScoreMetric = 'overall' | 'numbers' | 'merchant';
+
+/** Use the selected receipt score in the same tables and charts as the overall score. */
+export function comparisonWithMetric(comparison: Comparison, metric: ScoreMetric): Comparison {
+	if (metric === 'overall') return comparison;
+
+	const baselines = new Map(comparison.runs.map((r) => [r.run.id, r.baseline_run_id]));
+	const totals = new Map<string, { sum: number; count: number }>();
+	const receipts = comparison.receipts.map((receipt) => {
+		const cells = new Map(
+			receipt.cells.map((cell) => [seriesKey(cell.run_id, cell.model_id), cell])
+		);
+		return {
+			...receipt,
+			cells: receipt.cells.map((cell) => {
+				const score = cell.success ? (cell.scores?.[metric] ?? null) : null;
+				const key = seriesKey(cell.run_id, cell.model_id);
+				if (score !== null) {
+					const total = totals.get(key) ?? { sum: 0, count: 0 };
+					total.sum += score;
+					total.count++;
+					totals.set(key, total);
+				}
+				const baseline = baselines.get(cell.run_id);
+				const baselineCell = baseline ? cells.get(seriesKey(baseline, cell.model_id)) : undefined;
+				const before = baselineCell?.success ? (baselineCell.scores?.[metric] ?? null) : null;
+				return {
+					...cell,
+					score,
+					score_delta: score !== null && before !== null ? score - before : null
+				};
+			})
+		};
+	});
+	const average = (runID: string | null, modelID: string) => {
+		const total = runID === null ? undefined : totals.get(seriesKey(runID, modelID));
+		return total ? total.sum / total.count : null;
+	};
+	return {
+		...comparison,
+		receipts,
+		runs: comparison.runs.map((r) => ({
+			...r,
+			summaries: r.summaries.map((summary) => ({
+				...summary,
+				average_score: average(r.run.id, summary.model_id)
+			})),
+			deltas: r.deltas.map((delta) => {
+				const score = average(r.run.id, delta.model_id);
+				const before = average(r.baseline_run_id, delta.model_id);
+				return {
+					...delta,
+					average_score: score !== null && before !== null ? score - before : null
+				};
+			})
+		}))
+	};
+}
+
 export const formatPercent = (v: number | null | undefined, digits = 1) =>
 	v == null ? '—' : `${(v * 100).toFixed(digits)}%`;
 /** Score differences are shown in percentage points. */
@@ -211,9 +271,11 @@ export function dumbbellRows(cmp: Comparison): DumbbellRow[] {
 
 const REASON_TEXT: Record<string, string> = {
 	model_digest_changed: 'Model updated',
-	dataset_changed: 'Different receipts or expected values',
+	dataset_changed: 'Different receipt inputs',
 	prompt_changed: 'Prompt changed',
+	prompt_variant_changed: 'Extraction mode changed',
 	schema_changed: 'Validation schema changed',
+	model_digest_unverified: 'Model identity unverified',
 	scoring_changed: 'Scoring version changed',
 	council_policy_changed: 'Council policy changed',
 	run_incomplete: 'Run not finished',

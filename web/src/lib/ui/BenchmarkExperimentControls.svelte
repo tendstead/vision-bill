@@ -46,9 +46,16 @@
 			</select>
 		</label>
 	</div>
-	<label class="mt-3 flex items-center gap-2 text-sm"
-		><input type="checkbox" bind:checked={settings.includeClassification} /> Include categories and tags</label
-	>
+	<label class="mt-3 flex items-center gap-2 text-sm">
+		<input type="checkbox" bind:checked={settings.numbersOnly} /> Extract merchant and numbers only
+	</label>
+	<label class="mt-3 flex items-center gap-2 text-sm">
+		<input
+			type="checkbox"
+			bind:checked={settings.includeClassification}
+			disabled={settings.numbersOnly}
+		/> Include categories and tags
+	</label>
 	<label class="mt-3 flex items-center gap-2 text-sm"
 		><input type="checkbox" bind:checked={settings.allowFallback} /> Allow direct vision fallback if OCR
 		fails</label

@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["merchant_name", "line_items", "taxes"],
+  "properties": {
+    "merchant_name": {"type": "string"},
+    "subtotal": {"$ref": "#/$defs/optional_decimal"},
+    "discount_total": {"$ref": "#/$defs/optional_decimal"},
+    "tax_total": {"$ref": "#/$defs/optional_decimal"},
+    "tip": {"$ref": "#/$defs/optional_decimal"},
+    "total": {"$ref": "#/$defs/optional_decimal"},
+    "line_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["quantity", "unit_price", "total_price"],
+        "properties": {
+          "quantity": {"type": "number", "exclusiveMinimum": 0},
+          "unit_price": {"$ref": "#/$defs/decimal"},
+          "total_price": {"$ref": "#/$defs/decimal"}
+        }
+      }
+    },
+    "taxes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["amount"],
+        "properties": {
+          "rate": {"$ref": "#/$defs/optional_decimal"},
+          "amount": {"$ref": "#/$defs/decimal"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "decimal": {"anyOf": [{"type": "number"}, {"type": "string"}]},
+    "optional_decimal": {"anyOf": [{"$ref": "#/$defs/decimal"}, {"type": "null"}]}
+  }
+}

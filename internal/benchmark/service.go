@@ -44,6 +44,7 @@ type ExperimentOptions struct {
 	Temperature           *float64 `json:"temperature"`
 	Think                 *bool    `json:"think"`
 	IncludeClassification bool     `json:"include_classification"`
+	NumbersOnly           bool     `json:"numbers_only"`
 	AllowOCRFallback      bool     `json:"allow_ocr_fallback"`
 	// ProviderOptions are whitelisted per-request inference options (num_ctx,
 	// num_gpu, seed, ...). They are part of the manifest, so runs show them
@@ -180,7 +181,14 @@ func (s *Service) work(ctx context.Context) {
 // ── run creation ─────────────────────────────────────────────────────────
 
 func promptOptions(o ExperimentOptions) llm.PromptOptions {
-	return llm.PromptOptions{ExtractionOnly: !o.IncludeClassification}
+	return llm.PromptOptions{ExtractionOnly: !o.IncludeClassification, NumbersOnly: o.NumbersOnly}
+}
+
+func validationSchemaSHA(o ExperimentOptions) string {
+	if o.NumbersOnly {
+		return llm.FocusedSchemaSHA256()
+	}
+	return llm.SchemaSHA256()
 }
 
 func sha(s string) string {
@@ -526,7 +534,7 @@ func (s *Service) buildRun(ctx context.Context, st *store.Store, p queueParams) 
 	}
 	endpoint := s.Provider.EndpointFingerprint()
 	m := manifest{Engine: "go", Options: options, Tags: orEmpty(tags), Inputs: p.Inputs, Provider: s.Provider.Kind(),
-		EndpointFingerprint: &endpoint, PromptHashes: hashes, ValidationSchemaSHA: llm.SchemaSHA256(), ThinkingDefault: thinking}
+		EndpointFingerprint: &endpoint, PromptHashes: hashes, ValidationSchemaSHA: validationSchemaSHA(options), ThinkingDefault: thinking}
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return zero, err
@@ -580,11 +588,21 @@ func (s *Service) Status(ctx context.Context, id string) (*domain.BenchmarkStatu
 	if err != nil {
 		return nil, err
 	}
+	hideFocusedOverallSummaries(run, sums)
 	issues, err := st.BenchmarkIssues(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	return &domain.BenchmarkStatus{Run: *run, Queued: q, Running: r, WaitingForModel: w, Retrying: rt, Terminal: term, Summaries: sums, Issues: issues}, nil
+}
+
+func hideFocusedOverallSummaries(run *domain.BenchmarkRun, sums []domain.BenchmarkSummary) {
+	options, _ := run.Experiment["options"].(map[string]any)
+	if options["numbers_only"] == true {
+		for i := range sums {
+			sums[i].AverageScore, sums[i].AverageConfidence = nil, nil
+		}
+	}
 }
 
 // Results pages stored task results.
@@ -723,9 +741,26 @@ func fileExists(p string) bool {
 // experimentResult is the outcome of one frozen-input extraction.
 type experimentResult struct {
 	Receipt  *domain.Receipt
+	Focused  *llm.FocusedReceipt
 	Attempts int
 	Elapsed  float64
 	Metadata map[string]any
+}
+
+func (r *experimentResult) payload(expected *domain.Receipt, classification bool) map[string]any {
+	var detail Detail
+	payload := map[string]any{"metadata": r.Metadata}
+	if r.Focused != nil {
+		projected := focusReceipt(expected)
+		detail = focusedScore(projected, r.Focused)
+		payload["expected"], payload["actual"] = projected, r.Focused
+	} else {
+		detail = DetailedScore(expected, r.Receipt, classification)
+		payload["expected"], payload["actual"] = Dump(expected), Dump(r.Receipt)
+	}
+	payload["version"], payload["scores"] = detail.Version, detail.Scores
+	payload["differences"], payload["rows"], payload["checks"] = detail.Differences, detail.Rows, detail.Checks
+	return payload
 }
 
 type experimentFailure struct {
@@ -787,7 +822,7 @@ func (s *Service) runExperiment(ctx context.Context, m *manifest, receiptID, mod
 		if m.EndpointFingerprint == nil || *m.EndpointFingerprint != s.Provider.EndpointFingerprint() {
 			return nil, nil, userErr("Provider endpoint changed since run creation; create a new run")
 		}
-		if m.ValidationSchemaSHA != llm.SchemaSHA256() {
+		if m.ValidationSchemaSHA != validationSchemaSHA(m.Options) {
 			return nil, nil, userErr("Receipt validation schema changed; create a new run")
 		}
 		want := m.PromptHashes[strconv.Itoa(len(item.Images))]
@@ -882,7 +917,7 @@ func (s *Service) runExperiment(ctx context.Context, m *manifest, receiptID, mod
 	if n == 0 {
 		n = 1
 	}
-	return expected, &experimentResult{Receipt: a.Receipt, Attempts: n, Elapsed: elapsed, Metadata: metadata}, nil
+	return expected, &experimentResult{Receipt: a.Receipt, Focused: a.Focused, Attempts: n, Elapsed: elapsed, Metadata: metadata}, nil
 }
 
 func (s *Service) executeExperiment(ctx, rec context.Context, st *store.Store, task store.BenchmarkTask, raw json.RawMessage, deadline time.Duration, retry func(bool, string)) {
@@ -897,15 +932,15 @@ func (s *Service) executeExperiment(ctx, rec context.Context, st *store.Store, t
 		}
 		err = runErr
 		if err == nil {
-			detail := DetailedScore(expected, result.Receipt, m.Options.IncludeClassification)
-			payload, _ := json.Marshal(map[string]any{
-				"version": detail.Version, "scores": detail.Scores, "differences": detail.Differences, "rows": detail.Rows, "checks": detail.Checks,
-				"expected": Dump(expected), "actual": Dump(result.Receipt), "metadata": result.Metadata,
-				"legacy_scores": ScoreReceipts(expected, result.Receipt),
-			})
-			score, _ := detail.Scores["normalized"].(float64)
-			_ = st.FinishBenchmarkTask(rec, task, store.FinishBenchmark{Success: true, Score: score,
-				Confidence: result.Receipt.Confidence, Attempts: result.Attempts, LatencyMS: result.Elapsed, Result: payload})
+			payload := result.payload(expected, m.Options.IncludeClassification)
+			finish := store.FinishBenchmark{Success: true, Attempts: result.Attempts, LatencyMS: result.Elapsed}
+			if result.Receipt != nil {
+				payload["legacy_scores"] = ScoreReceipts(expected, result.Receipt)
+				finish.Score, _ = payload["scores"].(map[string]any)["normalized"].(float64)
+				finish.Confidence = result.Receipt.Confidence
+			}
+			finish.Result, _ = json.Marshal(payload)
+			_ = st.FinishBenchmarkTask(rec, task, finish)
 			return
 		}
 		if timedOut {
@@ -987,12 +1022,9 @@ func (s *Service) Reevaluate(ctx context.Context, runID, receiptID, modelID stri
 			}
 			return nil, asUserError(err)
 		}
-		detail := DetailedScore(expected, result.Receipt, m.Options.IncludeClassification)
-		return map[string]any{
-			"receipt_id": receiptID, "model_id": modelID, "version": detail.Version, "scores": detail.Scores,
-			"differences": detail.Differences, "rows": detail.Rows, "checks": detail.Checks,
-			"expected": Dump(expected), "actual": Dump(result.Receipt), "metadata": result.Metadata,
-		}, nil
+		payload := result.payload(expected, m.Options.IncludeClassification)
+		payload["receipt_id"], payload["model_id"] = receiptID, modelID
+		return payload, nil
 	}
 
 	expected, details, err := s.expected(ctx, st, receiptID)

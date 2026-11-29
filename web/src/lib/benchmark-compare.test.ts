@@ -174,10 +174,8 @@ describe('failures and candidates', () => {
 				{ code: 'model_digest_changed', message: 'updated', run_ids: ['x'], model_id: 'm1' }
 			]
 		};
-		expect(candidateHint(c)).toBe('Different receipts or expected values, Model updated');
-		expect(candidateTooltip(c)).toContain(
-			'Different receipts or expected values: The expected receipts differ'
-		);
+		expect(candidateHint(c)).toBe('Different receipt inputs, Model updated');
+		expect(candidateTooltip(c)).toContain('Different receipt inputs: The expected receipts differ');
 		expect(candidateTooltip(c)).toContain('Model updated (m1): updated');
 	});
 	it('orders the selection oldest first', () => {

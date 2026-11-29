@@ -241,6 +241,10 @@ func parseExperiment(raw any, loc ...any) (benchmark.ExperimentOverride, validat
 		v := eb.optBool("include_classification", true)
 		ov.IncludeClassification = &v
 	}
+	if _, ok := em["numbers_only"]; ok {
+		v := eb.optBool("numbers_only", false)
+		ov.NumbersOnly = &v
+	}
 	if _, ok := em["allow_ocr_fallback"]; ok {
 		v := eb.optBool("allow_ocr_fallback", false)
 		ov.AllowOCRFallback = &v

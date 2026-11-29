@@ -405,15 +405,16 @@ func (s *Store) BenchmarkSettings(ctx context.Context, id string) (BenchmarkRunS
 // BenchmarkCell is the compact outcome of one (model, receipt) task, without
 // the bulky expected/actual payloads.
 type BenchmarkCell struct {
-	ModelID   string
-	ReceiptID string
-	Success   bool
-	Scores    map[string]any
-	ElapsedMS *float64
-	LoadMS    *float64 // model load time summed over the calls (Ollama telemetry)
-	GenMS     *float64 // prompt evaluation plus generation time summed over the calls
-	Calls     int
-	Error     *string
+	ModelID           string
+	ReceiptID         string
+	Success           bool
+	Scores            map[string]any
+	ElapsedMS         *float64
+	LoadMS            *float64 // model load time summed over the calls (Ollama telemetry)
+	GenMS             *float64 // prompt evaluation plus generation time summed over the calls
+	Calls             int
+	Error             *string
+	UnscoredSnapshots []byte // expected and actual, for results produced before numeric scoring
 }
 
 // BenchmarkCells returns every stored task outcome of a run.
@@ -425,7 +426,10 @@ func (s *Store) BenchmarkCells(ctx context.Context, id string) ([]BenchmarkCell,
 		   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(payload->'metadata'->'calls') = 'array' THEN payload->'metadata'->'calls' ELSE '[]'::jsonb END) c
 		  WHERE c ? 'eval_ms' OR c ? 'prompt_eval_ms'),
 		CASE WHEN jsonb_typeof(payload->'metadata'->'calls') = 'array' THEN jsonb_array_length(payload->'metadata'->'calls') ELSE 0 END,
-		payload->>'error'
+		payload->>'error',
+		CASE WHEN success AND payload->'scores'->'numbers' IS NULL
+		    AND payload ? 'expected' AND payload ? 'actual'
+		    THEN jsonb_build_array(payload->'expected', payload->'actual') END
 		FROM benchmark_results WHERE run_id = $1::uuid ORDER BY model_id, receipt_id`, id)
 	if err != nil {
 		return nil, err
@@ -435,7 +439,7 @@ func (s *Store) BenchmarkCells(ctx context.Context, id string) ([]BenchmarkCell,
 	for rows.Next() {
 		var c BenchmarkCell
 		var scores []byte
-		if err := rows.Scan(&c.ModelID, &c.ReceiptID, &c.Success, &scores, &c.ElapsedMS, &c.LoadMS, &c.GenMS, &c.Calls, &c.Error); err != nil {
+		if err := rows.Scan(&c.ModelID, &c.ReceiptID, &c.Success, &scores, &c.ElapsedMS, &c.LoadMS, &c.GenMS, &c.Calls, &c.Error, &c.UnscoredSnapshots); err != nil {
 			return nil, err
 		}
 		if len(scores) > 0 && string(scores) != "null" {

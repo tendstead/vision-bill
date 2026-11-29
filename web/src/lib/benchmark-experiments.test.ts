@@ -13,6 +13,11 @@ describe('benchmark experiment options', () => {
 		expect(request.temperature).toBe(0);
 		expect(request.think).toBe(false);
 	});
+	it('disables classification for a numbers-only request', () => {
+		const request = experimentRequest({ ...defaultExperiment(), numbersOnly: true });
+		expect(request.numbers_only).toBe(true);
+		expect(request.include_classification).toBe(false);
+	});
 	it('keeps classification and OCR fallback independently selectable', () => {
 		const request = experimentRequest({
 			...defaultExperiment(),

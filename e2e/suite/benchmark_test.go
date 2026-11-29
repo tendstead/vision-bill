@@ -4,6 +4,7 @@ package suite
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -125,8 +126,11 @@ func TestBenchmarkRerunAndCompare(t *testing.T) {
 	}
 	a.Get("/benchmarks/compare").Is(422)
 	a.Get("/benchmarks/compare?runs=" + firstID).Is(200)
-	if c := a.Get("/benchmarks/" + secondID + "/candidates").Is(200).L(); len(c) != 1 || c[0].(map[string]any)["selectable"] != true {
-		t.Fatalf("%v", c)
+	candidates := a.Get("/benchmarks/" + secondID + "/candidates").Is(200).L()
+	if !slices.ContainsFunc(candidates, func(candidate any) bool {
+		return str(candidate, "run_id") == firstID && mp(candidate)["selectable"] == true
+	}) {
+		t.Fatalf("expected selectable candidate %s: %v", firstID, candidates)
 	}
 	a.Post("/benchmarks/"+ids.UUID()+"/rerun", map[string]any{}).Is(404)
 }

@@ -1402,7 +1402,7 @@
      "Benchmarks"
     ],
     "summary": "Benchmark Compare Candidates",
-    "description": "Evaluates every other run against this (main) run with the compare rule. Runs with blocking reasons (other receipts or expected values, prompt, schema, scoring or council policy, unfinished) are not selectable; a changed model digest is reported but stays selectable.",
+    "description": "Evaluates every other run against the main run. An eligible candidate may vary in extraction mode or model digest, or have unverified model identity. The response reports these differences alongside eligibility.",
     "operationId": "benchmark_compare_candidates_api_v1_benchmarks__run_id__candidates_get",
     "parameters": [
      {
@@ -3180,6 +3180,11 @@
       "title": "Include Classification",
       "default": true
      },
+     "numbers_only": {
+      "type": "boolean",
+      "default": false,
+      "description": "Extract the merchant and receipt amounts only. Overrides classification for this benchmark."
+     },
      "allow_ocr_fallback": {
       "type": "boolean",
       "title": "Allow Ocr Fallback",
@@ -4875,6 +4880,10 @@
       "type": "boolean",
       "title": "Include Classification"
      },
+     "numbers_only": {
+      "type": "boolean",
+      "description": "Extract the merchant and receipt amounts only. Overrides classification for this benchmark."
+     },
      "allow_ocr_fallback": {
       "type": "boolean",
       "title": "Allow Ocr Fallback"
@@ -5103,7 +5112,7 @@
       "type": "object",
       "additionalProperties": true,
       "title": "Comparable",
-      "description": "{comparable: bool, reasons: [{code, message, run_ids, model_id?}]}; codes: run_incomplete, legacy_run, dataset_changed, scoring_changed, council_policy_changed, prompt_changed, schema_changed, model_digest_changed"
+      "description": "{comparable: bool, reasons: [{code, message, run_ids, model_id?}]}. Codes are run_incomplete, legacy_run, dataset_changed, scoring_changed, council_policy_changed, prompt_changed, schema_changed, prompt_variant_changed, model_digest_changed and model_digest_unverified. Dataset identity includes receipt IDs, expected values and ordered photo hashes."
      },
      "varied": {
       "items": {
@@ -5262,12 +5271,12 @@
      "comparable": {
       "type": "boolean",
       "title": "Comparable",
-      "description": "Strict rule: nothing differs."
+      "description": "Whether the runs meet the strict comparability rule."
      },
      "selectable": {
       "type": "boolean",
       "title": "Selectable",
-      "description": "False when a reason blocks the comparison; a model update alone stays selectable."
+      "description": "Whether the candidate can be selected. An extraction mode change, a model digest change and unverified model identity are reported and keep the run eligible."
      },
      "reasons": {
       "items": {

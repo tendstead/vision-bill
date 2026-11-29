@@ -39,7 +39,7 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await expect(page.getByTestId('run-picker')).toContainText('other receipts');
 		const blocked = page.locator('label[data-blocked="true"]').filter({ hasText: 'baseline' });
 		await expect(blocked.getByRole('checkbox')).toBeDisabled();
-		await expect(blocked).toHaveAttribute('title', /Different receipts or expected values/);
+		await expect(blocked).toHaveAttribute('title', /Different receipt inputs/);
 
 		// Select the baseline run and rerun it: its rerun is comparable with it.
 		await page.getByTestId('run-picker').getByRole('combobox').selectOption(baselineId);
@@ -59,6 +59,12 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await expect(page).toHaveURL(/run=.*&with=/);
 		await expect(page.getByTestId('summary-table')).toContainText('baseline');
 		await expect(page.getByTestId('summary-table')).toContainText('second try');
+		await page.getByLabel('Score to compare').selectOption('numbers');
+		await expect(page.getByTestId('summary-table')).toContainText('Numbers-only accuracy');
+		await expect(page.getByTestId('receipt-table')).toContainText('100.0%');
+		await page.getByLabel('Score to compare').selectOption('merchant');
+		await expect(page.getByTestId('summary-table')).toContainText('Merchant accuracy');
+		await page.getByLabel('Score to compare').selectOption('overall');
 		for (const id of [
 			'chart-summary-bars',
 			'chart-score-dots',
@@ -99,6 +105,34 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await expect(page.getByTestId('chart-pinned')).toContainText(receiptA.slice(0, 8));
 		await dot.click();
 		await expect(page).toHaveURL(new RegExp(`/receipts/${receiptA}$`));
+	});
+
+	test('compares a numbers-only rerun with the same standard receipt', async ({
+		page,
+		context
+	}) => {
+		await loginAdmin(context);
+		const receipt = await uploadFixture(page, context, await loadFixture('a'));
+		const run = await context.request.post('/api/v1/benchmarks', {
+			data: { model_ids: ['e2e-vision'], receipt_ids: [receipt], label: 'Standard extraction' }
+		});
+		expect(run.status()).toBe(202);
+		const { id } = (await run.json()) as { id: string };
+		await page.goto(`/benchmarks/results?run=${id}`);
+		await expect(page.getByText('1 / 1')).toBeVisible();
+		await page.getByPlaceholder('e.g. after model update, ngl 20').fill('Numbers experiment');
+		await page.getByRole('button', { name: /rerun.*numbers/i }).click();
+		await expect(page.getByRole('status')).toContainText('Queued rerun');
+		await expect(page.getByText('1 / 1')).toBeVisible();
+		await expect(page.getByTestId('comparability')).toContainText('Extraction mode changed');
+		const summary = page.getByTestId('summary-table');
+		await expect(summary).toContainText('Numbers-only accuracy');
+		for (const label of ['Standard extraction', 'Numbers experiment']) {
+			await expect(summary.getByRole('row', { name: new RegExp(label) })).toContainText('100.0%');
+		}
+		await page.getByLabel('Score to compare').selectOption('merchant');
+		await expect(summary).toContainText('Merchant accuracy');
+		await expect(summary.getByRole('row', { name: /Numbers experiment/ })).toContainText('100.0%');
 	});
 
 	test('a model that cannot read the receipt is documented with its reason', async ({

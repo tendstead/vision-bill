@@ -29,6 +29,7 @@ type ModelInfo struct {
 // Analysis is a validated extraction with telemetry.
 type Analysis struct {
 	Receipt     *domain.Receipt
+	Focused     *FocusedReceipt
 	Attempts    int
 	ElapsedMS   float64
 	ModelDigest *string
@@ -125,9 +126,17 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 			return nil, fmt.Errorf("Model '%s' returned a message indicating it cannot process images. "+
 				"Please ensure the model supports vision capabilities.", model)
 		}
-		receipt, perr := ParseResponse(content, len(images))
+		result := &Analysis{}
+		var perr error
+		if popts.NumbersOnly {
+			result.Focused, perr = parseFocusedResponse(content)
+		} else {
+			result.Receipt, perr = ParseResponse(content, len(images))
+		}
 		if perr == nil {
-			return &Analysis{Receipt: receipt, Attempts: attempt, ElapsedMS: float64(time.Since(started).Microseconds()) / 1000}, nil
+			result.Attempts = attempt
+			result.ElapsedMS = float64(time.Since(started).Microseconds()) / 1000
+			return result, nil
 		}
 		var unreadable *UnreadableError
 		if errors.As(perr, &unreadable) {
@@ -144,8 +153,7 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 
 // ParseResponse validates a model reply (JSON, optionally fenced) into a Receipt.
 func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
-	raw := strings.TrimSpace(response)
-	raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(raw, "```json"), "```"))
+	raw := replyJSON(response)
 	if msg, ok := unreadableMessage(raw); ok {
 		return nil, &UnreadableError{Message: truncateRunes(msg, 1000)}
 	}
@@ -165,6 +173,11 @@ func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
 		return nil, &ValidationFailure{Detail: issues.Error()}
 	}
 	return r, nil
+}
+
+func replyJSON(response string) string {
+	raw := strings.TrimSpace(response)
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(raw, "```json"), "```"))
 }
 
 func truncateRunes(s string, n int) string {

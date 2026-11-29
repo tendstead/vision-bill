@@ -12,7 +12,9 @@
 		<details class="rounded-xl border border-outline-variant p-4">
 			<summary class="cursor-pointer text-sm"
 				><strong>{result.model_id}</strong> · {result.receipt_id} · {result.success
-					? `Extraction ${percent(result.scores?.normalized)}`
+					? result.scores?.normalized == null && result.scores?.numbers != null
+						? `Numbers ${percent(result.scores.numbers)}`
+						: `Extraction ${percent(result.scores?.normalized)}`
 					: 'Failed'}</summary
 			>
 			<p class="mt-3 text-sm">
@@ -24,6 +26,9 @@
 			{#if result.error}<p class="mt-3 text-sm text-error">{result.error}</p>{/if}
 			{#if result.success}
 				<p class="mt-3 text-sm">
+					{#if result.scores?.numbers != null}
+						Numbers: {percent(result.scores.numbers)} · Merchant: {percent(result.scores.merchant)} ·
+					{/if}
 					Strict: {percent(result.scores?.strict)} · Classification: {percent(
 						result.scores?.classification
 					)} · Missing rows: {result.rows?.missing ?? 0} · Extra rows: {result.rows?.extra ?? 0}
