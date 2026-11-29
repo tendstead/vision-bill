@@ -1,10 +1,9 @@
 export type ExperimentSettings = {
-	pipeline: 'upload' | 'direct_vision' | 'ocr';
+	pipeline: 'upload' | 'direct_vision';
 	temperature: number | undefined;
 	thinking: 'default' | 'on' | 'off';
 	includeClassification: boolean;
 	numbersOnly: boolean;
-	allowFallback: boolean;
 };
 
 export const defaultExperiment = (): ExperimentSettings => ({
@@ -12,8 +11,7 @@ export const defaultExperiment = (): ExperimentSettings => ({
 	temperature: undefined,
 	thinking: 'default',
 	includeClassification: true,
-	numbersOnly: false,
-	allowFallback: false
+	numbersOnly: false
 });
 
 export function experimentRequest(settings: ExperimentSettings) {
@@ -22,8 +20,7 @@ export function experimentRequest(settings: ExperimentSettings) {
 		temperature: settings.temperature ?? null,
 		think: settings.thinking === 'default' ? null : settings.thinking === 'on',
 		include_classification: !settings.numbersOnly && settings.includeClassification,
-		numbers_only: settings.numbersOnly,
-		allow_ocr_fallback: settings.allowFallback
+		numbers_only: settings.numbersOnly
 	};
 }
 

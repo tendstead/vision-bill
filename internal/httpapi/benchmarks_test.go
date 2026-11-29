@@ -56,7 +56,7 @@ func TestBenchmarkRunLifecycle(t *testing.T) {
 	}
 
 	e.provider.set(false, modelReceipt)
-	r := e.do("POST", "/api/v1/benchmarks", `{"model_ids": ["vis:1"], "experiment": {"temperature": 0.2}}`, admin.cookie)
+	r := e.do("POST", "/api/v1/benchmarks", `{"model_ids": ["vis:1"], "experiment": {"temperature": 0.2, "allow_ocr_fallback": true}}`, admin.cookie)
 	if r.Code != 202 {
 		t.Fatalf("create: %d %s", r.Code, r.Body)
 	}
@@ -67,7 +67,12 @@ func TestBenchmarkRunLifecycle(t *testing.T) {
 		t.Fatalf("run %v", run)
 	}
 	exp := run["experiment"].(map[string]any)
-	if exp["inputs"] != nil || exp["tags"] != nil || exp["options"].(map[string]any)["temperature"] != 0.2 || exp["thinking_default"] != "server-controlled" {
+	options := exp["options"].(map[string]any)
+	if _, exists := exp["ocr_fingerprint"]; exists {
+		t.Fatalf("obsolete setting exposed: %v", exp)
+	}
+	if exp["inputs"] != nil || exp["tags"] != nil || options["temperature"] != 0.2 ||
+		options["allow_ocr_fallback"] != nil || exp["thinking_default"] != "server-controlled" {
 		t.Fatalf("experiment %v", exp)
 	}
 
@@ -161,7 +166,7 @@ func TestBenchmarkValidationAndSelection(t *testing.T) {
 	for body, want := range map[string]string{
 		`{"model_ids": ["nope"]}`:                 "Selected model(s) unavailable: nope",
 		`{"receipt_ids": ["` + unverified + `"]}`: "No verified receipts match the selection",
-		`{"experiment": {"pipeline": "ocr"}}`:     "OCR extension is not configured; choose normal upload or direct vision",
+		`{"experiment": {"pipeline": "ocr"}}`:     "Choose normal upload or direct vision for benchmarks",
 		`{"category": "fuel"}`:                    "No verified receipts match the selection",
 		`{"max_source_confidence": 10}`:           "No verified receipts match the selection",
 	} {

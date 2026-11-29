@@ -2,9 +2,8 @@
 	import type { ExperimentSettings } from '$lib/benchmark-experiments';
 	let {
 		settings = $bindable(),
-		ocrAvailable = false,
 		thinkingControl = false
-	}: { settings: ExperimentSettings; ocrAvailable?: boolean; thinkingControl?: boolean } = $props();
+	}: { settings: ExperimentSettings; thinkingControl?: boolean } = $props();
 </script>
 
 <fieldset class="rounded-xl border border-outline-variant p-4">
@@ -18,7 +17,6 @@
 			>
 				<option value="upload">Normal upload pipeline</option>
 				<option value="direct_vision">Direct vision model</option>
-				<option value="ocr" disabled={!ocrAvailable}>OCR followed by model</option>
 			</select>
 		</label>
 		<label class="text-sm"
@@ -56,17 +54,9 @@
 			disabled={settings.numbersOnly}
 		/> Include categories and tags
 	</label>
-	<label class="mt-3 flex items-center gap-2 text-sm"
-		><input type="checkbox" bind:checked={settings.allowFallback} /> Allow direct vision fallback if OCR
-		fails</label
-	>
 	<p class="mt-2 text-xs text-on-surface-variant">
-		These settings apply only to this run. Extraction and classification are scored separately. OCR
-		failures stop the experiment unless fallback is selected.
+		Extraction and classification are scored separately.
 	</p>
-	{#if !ocrAvailable}<p class="mt-2 text-xs text-on-surface-variant">
-			The OCR extension is not configured. Normal upload currently uses direct vision.
-		</p>{/if}
 	{#if !thinkingControl}<p class="mt-2 text-xs text-on-surface-variant">
 			Thinking overrides are available with Ollama. This provider retains its existing reasoning
 			settings.

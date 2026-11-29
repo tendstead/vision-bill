@@ -64,6 +64,13 @@ func scanRun(row pgx.Row) (*domain.BenchmarkRun, error) {
 		}
 		delete(m, "inputs")
 		delete(m, "tags")
+		delete(m, "ocr_fingerprint")
+		if options, ok := m["options"].(map[string]any); ok {
+			delete(options, "allow_ocr_fallback")
+			if options["pipeline"] == "ocr" {
+				delete(options, "pipeline")
+			}
+		}
 		r.Experiment = m
 	}
 	return &r, nil

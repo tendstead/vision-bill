@@ -5,7 +5,7 @@
 
 ### 🚀 Core Features
 - **Multi-modal Local LLMs:** Uses Ollama by default to run vision-capable models (like Llama-3-Vision, Moondream, or Gemma) directly on your hardware; an OpenAI-compatible endpoint is optional.
-- **Local Extraction:** No separate OCR engine is required; the LLM performs both image understanding and structured data extraction in one step.
+- **Local Extraction:** The vision model reads receipt photos and extracts structured data in one step.
 - **Privacy-Preserving Architecture:** A single Go binary serves the API and the bundled SvelteKit SPA as a local backend for personal use.
 - **Multi-user & Admin:** Argon2-hashed passwords, stateless session cookies, per-user data ownership, an admin Settings page, and a registration toggle.
 - **Model Benchmarking:** Admins can queue benchmark runs that re-examine your verified receipts with any vision model and compare the results field by field.

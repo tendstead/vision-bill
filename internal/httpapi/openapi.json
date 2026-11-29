@@ -3185,11 +3185,6 @@
       "default": false,
       "description": "Extract the merchant and receipt amounts only. Overrides classification for this benchmark."
      },
-     "allow_ocr_fallback": {
-      "type": "boolean",
-      "title": "Allow Ocr Fallback",
-      "default": false
-     },
      "provider_options": {
       "anyOf": [
        {
@@ -3211,8 +3206,7 @@
     "type": "string",
     "enum": [
      "upload",
-     "direct_vision",
-     "ocr"
+     "direct_vision"
     ],
     "title": "ExtractionPipeline"
    },
@@ -4853,8 +4847,7 @@
      "pipeline": {
       "enum": [
        "upload",
-       "direct_vision",
-       "ocr"
+       "direct_vision"
       ],
       "type": "string",
       "title": "Pipeline"
@@ -4883,10 +4876,6 @@
      "numbers_only": {
       "type": "boolean",
       "description": "Extract the merchant and receipt amounts only. Overrides classification for this benchmark."
-     },
-     "allow_ocr_fallback": {
-      "type": "boolean",
-      "title": "Allow Ocr Fallback"
      },
      "provider_options": {
       "anyOf": [

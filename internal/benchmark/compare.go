@@ -499,12 +499,15 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 // variedFields lists the settings that are not identical across the runs; they
 // are what the comparison measures, not a reason for incomparability.
 func variedFields(ins []*compareInput) []VariedField {
-	fields := []string{"label", "pipeline", "temperature", "think", "include_classification", "numbers_only", "allow_ocr_fallback", "provider_options", "provider", "endpoint_fingerprint"}
+	fields := []string{"label", "pipeline", "temperature", "think", "include_classification", "numbers_only", "provider_options", "provider", "endpoint_fingerprint"}
 	values := func(in *compareInput) map[string]any {
 		v := map[string]any{"label": in.run.Label}
 		if m := in.manifest; m != nil {
-			v["pipeline"], v["temperature"], v["think"] = m.Options.Pipeline, m.Options.Temperature, m.Options.Think
-			v["include_classification"], v["allow_ocr_fallback"] = m.Options.IncludeClassification, m.Options.AllowOCRFallback
+			if m.Options.Pipeline != "ocr" {
+				v["pipeline"] = m.Options.Pipeline
+			}
+			v["temperature"], v["think"] = m.Options.Temperature, m.Options.Think
+			v["include_classification"] = m.Options.IncludeClassification
 			v["numbers_only"] = m.Options.NumbersOnly
 			if len(m.Options.ProviderOptions) > 0 {
 				v["provider_options"] = m.Options.ProviderOptions

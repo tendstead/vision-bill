@@ -393,7 +393,7 @@ func (s *Service) prepareOptions(o ExperimentOptions) (ExperimentOptions, error)
 		return o, userErr("Thinking override is supported only by the Ollama provider")
 	}
 	if o.Pipeline == "ocr" {
-		return o, userErr("OCR extension is not configured; choose normal upload or direct vision")
+		return o, userErr("Choose normal upload or direct vision for benchmarks")
 	}
 	clean, err := llm.SanitizeProviderOptions(s.Provider.Kind(), o.ProviderOptions)
 	if err != nil {
@@ -814,7 +814,7 @@ func (s *Service) runExperiment(ctx context.Context, m *manifest, receiptID, mod
 		return nil, nil, userErr("Receipt is absent from the frozen benchmark inputs")
 	}
 	if item.Pipeline == "ocr" {
-		return nil, nil, userErr("OCR provider endpoint or client settings changed; create a new run")
+		return nil, nil, userErr("The saved extraction pipeline is unavailable; create a new run")
 	}
 	if m.Engine == "go" {
 		// Fingerprints of this implementation's endpoint, prompt and schema can
