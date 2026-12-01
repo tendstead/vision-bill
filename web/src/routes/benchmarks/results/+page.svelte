@@ -782,9 +782,17 @@
 										class="p-2 {tone[deltaTone(d?.average_latency_ms, false)]}"
 										>{formatSignedMs(d?.average_latency_ms)}</td
 									>{/if}
-								<td class="p-2">{sum ? `${sum.succeeded} / ${sum.failed}` : '—'}</td>
+								<td class="p-2">
+									{sum ? `${sum.succeeded} / ${sum.failed}` : '—'}
+									{#if sum?.missing}
+										<span
+											class="block text-xs text-on-surface-variant"
+											title={failureHelp('missing')}>Missing ({sum.missing})</span
+										>
+									{/if}
+								</td>
 								{#if comparison.runs.length > 1}<td class="p-2 {tone[deltaTone(d?.failed, false)]}"
-										>{d ? (d.failed > 0 ? `+${d.failed}` : d.failed) : '—'}</td
+										>{d?.failed == null ? '—' : d.failed > 0 ? `+${d.failed}` : d.failed}</td
 									>{/if}
 								<td class="p-2">{sum?.council_findings ?? 0} findings</td>
 							</tr>
@@ -812,7 +820,7 @@
 			<div class="mt-6 overflow-x-auto rounded-xl border border-outline-variant">
 				<table class="w-full text-left text-sm" data-testid="failure-table">
 					<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant"
-						>Failed tasks — why the model did not deliver a correct answer</caption
+						>Failed and skipped tasks</caption
 					>
 					<thead class="text-xs text-on-surface-variant"
 						><tr

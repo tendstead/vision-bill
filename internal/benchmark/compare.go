@@ -190,7 +190,7 @@ type CompareDelta struct {
 	ModelID          string   `json:"model_id"`
 	AverageScore     *float64 `json:"average_score"`
 	AverageLatencyMS *float64 `json:"average_latency_ms"`
-	Failed           int      `json:"failed"`
+	Failed           *int     `json:"failed"`
 }
 
 // CompareRun is one run in a comparison.
@@ -217,7 +217,7 @@ type CompareCell struct {
 	Attempts     int            `json:"attempts"`
 	Error        *string        `json:"error"`
 	// ErrorKind classifies a failure: timeout, unreadable, context_too_small,
-	// invalid_response, inputs_changed or error. Null for successful cells.
+	// invalid_response, inputs_changed, missing or error. Null for successful cells.
 	ErrorKind *string `json:"error_kind"`
 }
 
@@ -304,7 +304,11 @@ func (s *Service) Compare(ctx context.Context, ids []string) (*CompareResult, er
 				if !ok {
 					continue
 				}
-				d := CompareDelta{ModelID: sm.ModelID, Failed: sm.Failed - bs.Failed}
+				d := CompareDelta{ModelID: sm.ModelID}
+				if sm.Missing == 0 && bs.Missing == 0 {
+					failed := sm.Failed - bs.Failed
+					d.Failed = &failed
+				}
 				d.AverageScore = diffPtr(sm.AverageScore, bs.AverageScore)
 				d.AverageLatencyMS = diffPtr(sm.AverageLatencyMS, bs.AverageLatencyMS)
 				cr.Deltas = append(cr.Deltas, d)
@@ -339,7 +343,12 @@ func (s *Service) Compare(ctx context.Context, ids []string) (*CompareResult, er
 				}
 				cell := CompareCell{RunID: in.run.ID, ModelID: model, ModelDigest: in.digests[model], Success: c.Success, Scores: c.Scores,
 					LatencyMS: c.ElapsedMS, LoadMS: c.LoadMS, GenerationMS: c.GenMS, Attempts: max(c.Calls, 1), Error: c.Error}
-				if !c.Success {
+				if c.ErrorKind != nil {
+					cell.ErrorKind = c.ErrorKind
+					if *c.ErrorKind == "missing" {
+						cell.Attempts = 0
+					}
+				} else if !c.Success {
 					k := FailureKind(deref(c.Error))
 					cell.ErrorKind = &k
 				}

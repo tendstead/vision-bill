@@ -15,7 +15,9 @@
 					? result.scores?.normalized == null && result.scores?.numbers != null
 						? `Numbers ${percent(result.scores.numbers)}`
 						: `Extraction ${percent(result.scores?.normalized)}`
-					: 'Failed'}</summary
+					: result.error_kind === 'missing'
+						? 'Missing'
+						: 'Failed'}</summary
 			>
 			<p class="mt-3 text-sm">
 				Receipt:

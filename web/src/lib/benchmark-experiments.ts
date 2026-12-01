@@ -29,6 +29,7 @@ export type IndividualResult = {
 	receipt_id: string;
 	success: boolean;
 	error?: string;
+	error_kind?: 'missing';
 	scores?: Record<string, number | null>;
 	rows?: { missing: number; extra: number; matched: number };
 	differences?: { path: string; expected: unknown; actual: unknown; equivalent: boolean }[];

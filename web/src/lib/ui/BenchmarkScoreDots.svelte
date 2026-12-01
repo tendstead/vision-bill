@@ -95,7 +95,7 @@
 			</svelte:element>
 			{#each series as s, si (s.key)}
 				{@const cell = cellFor(receipt, s.runId, s.modelId)}
-				{#if cell}
+				{#if cell && cell.error_kind !== 'missing'}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<svelte:element
 						this={receipt.exists ? 'a' : 'g'}

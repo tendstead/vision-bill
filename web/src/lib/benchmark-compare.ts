@@ -16,13 +16,20 @@ export type CompareCell = {
 	error_kind: FailureKind | null;
 };
 export type FailureKind =
-	'timeout' | 'unreadable' | 'invalid_response' | 'context_too_small' | 'inputs_changed' | 'error';
+	| 'timeout'
+	| 'unreadable'
+	| 'invalid_response'
+	| 'context_too_small'
+	| 'inputs_changed'
+	| 'missing'
+	| 'error';
 export type CompareSummary = {
 	model_id: string;
 	model_digest: string | null;
 	completed: number;
 	succeeded: number;
 	failed: number;
+	missing?: number;
 	average_score: number | null;
 	average_confidence: number | null;
 	average_latency_ms: number | null;
@@ -49,7 +56,7 @@ export type CompareRun = {
 		model_id: string;
 		average_score: number | null;
 		average_latency_ms: number | null;
-		failed: number;
+		failed: number | null;
 	}[];
 };
 export type CompareReceipt = {
@@ -346,6 +353,7 @@ const FAILURE_TEXT: Record<FailureKind, string> = {
 	invalid_response: 'Invalid response',
 	context_too_small: 'Context too small',
 	inputs_changed: 'Inputs changed',
+	missing: 'Missing',
 	error: 'Error'
 };
 const FAILURE_HELP: Record<FailureKind, string> = {
@@ -355,6 +363,7 @@ const FAILURE_HELP: Record<FailureKind, string> = {
 	context_too_small:
 		'The prompt and photo did not fit into the context window of the model server. Raise its context size (for example num_ctx or the server -c flag) or use a smaller photo.',
 	inputs_changed: 'The photo, prompt or schema changed after the run was created.',
+	missing: 'The model was unavailable after three checks. Remaining receipts were skipped.',
 	error: 'The request failed.'
 };
 export const failureLabel = (kind: FailureKind | null | undefined) => FAILURE_TEXT[kind ?? 'error'];

@@ -243,32 +243,126 @@ func TestBenchmarkFailuresAndChangedInputs(t *testing.T) {
 	}
 }
 
-func TestBenchmarkWaitsWhenModelDisappears(t *testing.T) {
+func TestBenchmarkSkipsMissingModelAfterThreeChecks(t *testing.T) {
 	e := newEnv(t, true)
 	admin, user := e.user(t, "admin", true), e.user(t, "user", false)
 	e.verifiedReceiptWithPhoto(t, user, pngData)
-	e.provider.set(false, modelReceipt)
-	runID := e.do("POST", "/api/v1/benchmarks", `{"model_ids": ["vis:2"]}`, admin.cookie).json(t)["id"].(string)
-	// The model is withdrawn: the task waits instead of failing.
+	e.verifiedReceiptWithPhoto(t, user, pngData)
+	runID := e.do("POST", "/api/v1/benchmarks", `{"model_ids": ["vis:2","vis:1"]}`, admin.cookie).json(t)["id"].(string)
+	e.provider.set(false, modelReceipt, modelReceipt)
 	e.provider.mu.Lock()
 	e.provider.models = e.provider.models[:1]
 	e.provider.mu.Unlock()
 	ctx := context.Background()
-	task, _ := e.st.LeaseBenchmarkTask(ctx, time.Now())
-	e.bench.Execute(ctx, e.st, *task)
-	st := e.do("GET", "/api/v1/benchmarks/"+runID, nil, admin.cookie).json(t)
-	if st["waiting_for_model"] != float64(1) || st["terminal"] != float64(0) {
-		t.Fatalf("%v", st)
+	runTask := func(model string, now time.Time) {
+		t.Helper()
+		task, err := e.st.LeaseBenchmarkTask(ctx, now)
+		if err != nil || task == nil || task.ModelID != model {
+			t.Fatalf("wanted task for %s, got %+v: %v", model, task, err)
+		}
+		e.bench.Execute(ctx, e.st, *task)
 	}
-	issues := st["issues"].([]any)
-	if len(issues) != 1 || issues[0].(map[string]any)["model_id"] != "vis:2" || issues[0].(map[string]any)["status"] != "waiting_for_model" ||
-		!strings.Contains(issues[0].(map[string]any)["reason"].(string), "not available on the inference server") {
-		t.Fatalf("the waiting reason must be reported: %v", issues)
+	runTask("vis:2", time.Now())
+	status := func() map[string]any {
+		return e.do("GET", "/api/v1/benchmarks/"+runID, nil, admin.cookie).json(t)
 	}
-	// Provider down => transient retry with backoff.
-	e.provider.set(true)
-	if next, _ := e.st.LeaseBenchmarkTask(ctx, time.Now()); next != nil {
-		t.Fatal("task must not be runnable before its backoff elapses")
+	first := status()
+	if first["waiting_for_model"] != float64(2) || first["terminal"] != float64(0) ||
+		!strings.Contains(first["issues"].([]any)[0].(map[string]any)["reason"].(string), "not available on the inference server") {
+		t.Fatalf("all remaining receipts should wait after the first missing check: %v", first)
+	}
+
+	runTask("vis:1", time.Now())
+	runTask("vis:1", time.Now())
+	later := time.Now().Add(10 * time.Minute)
+	e.provider.mu.Lock()
+	e.provider.down = true
+	e.provider.mu.Unlock()
+	runTask("vis:2", later)
+	e.provider.mu.Lock()
+	e.provider.down = false
+	e.provider.mu.Unlock()
+	runTask("vis:2", later)
+	if got := status()["terminal"]; got != float64(2) {
+		t.Fatalf("provider outage must not count as a missing check, got %v terminal tasks", got)
+	}
+	runTask("vis:2", later)
+	st := status()
+	summary := st["summaries"].([]any)[1].(map[string]any)
+	if st["run"].(map[string]any)["status"] != "completed" || st["terminal"] != float64(4) ||
+		summary["missing"] != float64(2) || summary["failed"] != float64(0) || summary["average_latency_ms"] != nil {
+		t.Fatalf("missing model should finish with skipped results: %v", st)
+	}
+	if next, err := e.st.LeaseBenchmarkTask(ctx, later); err != nil || next != nil {
+		t.Fatalf("missing model must not be retried: %+v, %v", next, err)
+	}
+	comparison := e.do("GET", "/api/v1/benchmarks/compare?runs="+runID, nil, admin.cookie).json(t)
+	missing := 0
+	for _, row := range comparison["receipts"].([]any) {
+		for _, raw := range row.(map[string]any)["cells"].([]any) {
+			cell := raw.(map[string]any)
+			if cell["model_id"] == "vis:2" {
+				missing++
+				if cell["error_kind"] != "missing" || cell["success"] != false || cell["attempts"] != float64(0) {
+					t.Fatalf("missing comparison cell: %v", cell)
+				}
+			}
+		}
+	}
+	if missing != 2 {
+		t.Fatalf("wanted two missing comparison cells, got %d", missing)
+	}
+}
+
+func TestBenchmarkModelRecoveryResetsMissingChecks(t *testing.T) {
+	e := newEnv(t, true)
+	user := e.user(t, "user", false)
+	receipts := []string{e.verifiedReceiptWithPhoto(t, user, pngData), e.verifiedReceiptWithPhoto(t, user, pngData)}
+	ctx := context.Background()
+	expected, changed := "expected digest", "different digest"
+	run, err := e.st.CreateBenchmarkRun(ctx, store.NewBenchmarkRun{
+		ModelIDs: []string{"vis:1"}, ReceiptIDs: receipts, Fingerprint: "recovery",
+		ModelDigests: map[string]*string{"vis:1": &expected}, TimeoutSeconds: 30,
+		Policy: "all", PromptVersion: "4", ScoringVersion: "3",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.provider.set(false, modelReceipt)
+	lease := func() store.BenchmarkTask {
+		t.Helper()
+		task, err := e.st.LeaseBenchmarkTask(ctx, time.Now().Add(time.Minute))
+		if err != nil || task == nil {
+			t.Fatalf("wanted a lease, got %+v: %v", task, err)
+		}
+		return *task
+	}
+	// A second worker may not lease another receipt while this model is being checked.
+	first := lease()
+	if next, err := e.st.LeaseBenchmarkTask(ctx, time.Now().Add(time.Minute)); err != nil || next != nil {
+		t.Fatalf("second lease for the same model: %+v, %v", next, err)
+	}
+	e.provider.models[0].Digest = &changed
+	e.bench.Execute(ctx, e.st, first)
+	second := lease()
+	if second.MissingChecks != 1 {
+		t.Fatalf("the changed digest should count as a miss, got %+v", second)
+	}
+
+	e.provider.models[0].Digest = &expected
+	e.bench.Execute(ctx, e.st, second)
+	e.provider.models[0].Digest = &changed
+	for i := 0; i < 3; i++ {
+		task := lease()
+		if task.MissingChecks != i {
+			t.Fatalf("expected %d checks since recovery, got %+v", i, task)
+		}
+		e.bench.Execute(ctx, e.st, task)
+	}
+	summaries, err := e.st.BenchmarkSummaries(ctx, run.ID)
+	if err != nil || len(summaries) != 1 || summaries[0].Succeeded != 1 || summaries[0].Missing != 1 ||
+		summaries[0].AverageAttempts == nil || *summaries[0].AverageAttempts != 1 {
+		t.Fatalf("the already evaluated receipt should be preserved: %+v, %v", summaries, err)
 	}
 }
 
@@ -689,6 +783,9 @@ func TestBenchmarkSweepAndLeaseOrder(t *testing.T) {
 			name = strconv.Itoa(byVariant[task.RunID])
 		}
 		order = append(order, step{task.ModelID, name})
+		if err := e.st.FinishBenchmarkTask(ctx, *task, store.FinishBenchmark{Success: true}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var want []step
 	want = append(want, step{"vis:1", "plain"}, step{"vis:1", "plain"})

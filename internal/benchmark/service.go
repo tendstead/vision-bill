@@ -631,16 +631,21 @@ func parseManifest(raw json.RawMessage) (*manifest, error) {
 // Execute runs one leased task to a terminal outcome or schedules a retry.
 func (s *Service) Execute(ctx context.Context, st *store.Store, task store.BenchmarkTask) {
 	rec := context.WithoutCancel(ctx)
-	retry := func(waiting bool, reason string) {
-		if err := st.RetryBenchmarkTask(rec, task, waiting, s.now(), reason); err != nil {
+	retry := func(reason string) {
+		if err := st.RetryBenchmarkTask(rec, task, s.now(), reason); err != nil {
 			s.log().Error("could not schedule benchmark retry", "err", err)
+		}
+	}
+	missing := func(reason string) {
+		if err := st.RecordBenchmarkModelMissing(rec, task, s.now(), reason); err != nil {
+			retry("Database error while recording a missing model: " + err.Error())
 		}
 	}
 	mctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	models, err := s.Provider.Models(mctx)
 	cancel()
 	if err != nil {
-		retry(false, "The inference server could not be reached to list its models: "+err.Error())
+		retry("The inference server could not be reached to list its models: " + err.Error())
 		return
 	}
 	run, err := st.BenchmarkRun(rec, task.RunID)
@@ -649,7 +654,7 @@ func (s *Service) Execute(ctx context.Context, st *store.Store, task store.Bench
 	}
 	digests, timeout, err := st.BenchmarkMeta(rec, task.RunID)
 	if err != nil {
-		retry(false, "Database error while loading the run: "+err.Error())
+		retry("Database error while loading the run: " + err.Error())
 		return
 	}
 	var model *llm.ModelInfo
@@ -659,16 +664,22 @@ func (s *Service) Execute(ctx context.Context, st *store.Store, task store.Bench
 		}
 	}
 	if model == nil {
-		retry(true, fmt.Sprintf("Model '%s' is not available on the inference server; the task waits until it is back", task.ModelID))
+		missing(fmt.Sprintf("Model '%s' is not available on the inference server", task.ModelID))
 		return
 	}
 	if want := digests[task.ModelID]; want != nil && *want != "" && model.Digest != nil && *model.Digest != "" && *want != *model.Digest {
-		retry(true, fmt.Sprintf("Model '%s' was updated since this run was created (digest differs); the task waits for the original version. Create a new run (rerun) to test the new version.", task.ModelID))
+		missing(fmt.Sprintf("The recorded version of model '%s' is not available on the inference server (digest differs)", task.ModelID))
 		return
+	}
+	if task.MissingChecks > 0 {
+		if err := st.ResetBenchmarkModelMissing(rec, task); err != nil {
+			retry("Database error while recording that the model is available: " + err.Error())
+			return
+		}
 	}
 	raw, err := st.BenchmarkManifest(rec, task.RunID)
 	if err != nil {
-		retry(false, "Database error while loading the run inputs: "+err.Error())
+		retry("Database error while loading the run inputs: " + err.Error())
 		return
 	}
 	deadline := time.Duration(timeout) * time.Second
@@ -679,7 +690,7 @@ func (s *Service) Execute(ctx context.Context, st *store.Store, task store.Bench
 	s.executeLegacy(ctx, rec, st, task, deadline, retry)
 }
 
-func (s *Service) executeLegacy(ctx, rec context.Context, st *store.Store, task store.BenchmarkTask, deadline time.Duration, retry func(bool, string)) {
+func (s *Service) executeLegacy(ctx, rec context.Context, st *store.Store, task store.BenchmarkTask, deadline time.Duration, retry func(string)) {
 	fail := func(reason string) {
 		payload, _ := json.Marshal(map[string]any{"error": reason, "metadata": map[string]any{}})
 		_ = st.FinishBenchmarkTask(rec, task, store.FinishBenchmark{Success: false, Attempts: 0, Result: payload})
@@ -690,7 +701,7 @@ func (s *Service) executeLegacy(ctx, rec context.Context, st *store.Store, task 
 		if errors.As(err, &ue) {
 			fail(ue.Msg)
 		} else {
-			retry(false, "Database error while loading the receipt: "+err.Error())
+			retry("Database error while loading the receipt: " + err.Error())
 		}
 		return
 	}
@@ -725,7 +736,7 @@ func (s *Service) executeLegacy(ctx, rec context.Context, st *store.Store, task 
 			fail(errKind(err) + ": " + err.Error())
 		default:
 			s.log().Warn("transient benchmark failure", "run", task.RunID, "model", task.ModelID, "receipt", task.ReceiptID, "err", err)
-			retry(false, "Transient failure, retrying with backoff: "+err.Error())
+			retry("Transient failure, retrying with backoff: " + err.Error())
 		}
 		return
 	}
@@ -920,14 +931,14 @@ func (s *Service) runExperiment(ctx context.Context, m *manifest, receiptID, mod
 	return expected, &experimentResult{Receipt: a.Receipt, Focused: a.Focused, Attempts: n, Elapsed: elapsed, Metadata: metadata}, nil
 }
 
-func (s *Service) executeExperiment(ctx, rec context.Context, st *store.Store, task store.BenchmarkTask, raw json.RawMessage, deadline time.Duration, retry func(bool, string)) {
+func (s *Service) executeExperiment(ctx, rec context.Context, st *store.Store, task store.BenchmarkTask, raw json.RawMessage, deadline time.Duration, retry func(string)) {
 	started := time.Now()
 	m, err := parseManifest(raw)
 	if err == nil {
 		expected, result, timedOut, runErr, waited := s.runInSlot(ctx, deadline, m, task.ReceiptID, task.ModelID)
 		if waited != nil {
 			// Shutting down before a slot was free: nothing ran, try again later.
-			retry(false, "Interrupted before an inference slot was free; will retry")
+			retry("Interrupted before an inference slot was free; will retry")
 			return
 		}
 		err = runErr

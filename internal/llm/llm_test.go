@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,6 +16,30 @@ import (
 const goodReceipt = `{"confidence": 90, "merchant_name": "Shop", "date": "2025-03-04", "currency": "EUR", "category": "grocery",
  "line_items": [{"description": "Milk", "spending_category": "milk", "quantity": 1, "unit_price": "1.00", "total_price": "1.00", "tags": []}],
  "subtotal": "1.00", "total": "1.00"}`
+
+func TestModelCatalogRequiresAnArray(t *testing.T) {
+	for _, tc := range []struct {
+		body      string
+		wantError bool
+	}{
+		{`{"error":"temporarily unavailable"}`, true},
+		{`{"models":[]}`, false},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			providers := []Provider{NewOllama(srv.URL, 0, time.Second), NewOpenAI(srv.URL, "", 0, time.Second)}
+			for _, p := range providers {
+				models, err := p.Models(context.Background())
+				if len(models) != 0 || (err != nil) != tc.wantError {
+					t.Errorf("%s: models=%v err=%v, want error=%v", p.Kind(), models, err, tc.wantError)
+				}
+			}
+		})
+	}
+}
 
 func TestParseOllamaHost(t *testing.T) {
 	cases := map[string]string{

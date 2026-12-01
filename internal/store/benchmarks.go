@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -222,7 +223,7 @@ func (s *Store) TaskCounts(ctx context.Context, id string) (queued, running, wai
 
 // BenchmarkSummaries returns the per-model aggregates of a run.
 func (s *Store) BenchmarkSummaries(ctx context.Context, id string) ([]domain.BenchmarkSummary, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT model_id, model_digest, completed, succeeded, failed, total_score, total_confidence,
+	rows, err := s.Pool.Query(ctx, `SELECT model_id, model_digest, completed, succeeded, failed, missing, total_score, total_confidence,
 		total_attempts, total_latency_ms, council_candidates, council_findings
 		FROM benchmark_summaries WHERE run_id = $1::uuid ORDER BY model_id`, id)
 	if err != nil {
@@ -234,15 +235,15 @@ func (s *Store) BenchmarkSummaries(ctx context.Context, id string) ([]domain.Ben
 		var m domain.BenchmarkSummary
 		var score, conf, latency float64
 		var attempts int
-		if err := rows.Scan(&m.ModelID, &m.ModelDigest, &m.Completed, &m.Succeeded, &m.Failed, &score, &conf, &attempts, &latency, &m.CouncilCandidates, &m.CouncilFindings); err != nil {
+		if err := rows.Scan(&m.ModelID, &m.ModelDigest, &m.Completed, &m.Succeeded, &m.Failed, &m.Missing, &score, &conf, &attempts, &latency, &m.CouncilCandidates, &m.CouncilFindings); err != nil {
 			return nil, err
 		}
 		if m.Succeeded > 0 {
 			a, b := score/float64(m.Succeeded), conf/float64(m.Succeeded)
 			m.AverageScore, m.AverageConfidence = &a, &b
 		}
-		if m.Completed > 0 {
-			a, b := float64(attempts)/float64(m.Completed), latency/float64(m.Completed)
+		if evaluated := m.Completed - m.Missing; evaluated > 0 {
+			a, b := float64(attempts)/float64(evaluated), latency/float64(evaluated)
 			m.AverageAttempts, m.AverageLatencyMS = &a, &b
 		}
 		out = append(out, m)
@@ -254,6 +255,7 @@ func (s *Store) BenchmarkSummaries(ctx context.Context, id string) ([]domain.Ben
 type BenchmarkTask struct {
 	RunID, ModelID, ReceiptID string
 	Attempts                  int // attempts before this lease
+	MissingChecks             int
 }
 
 // LeaseBenchmarkTask claims the next runnable task for six minutes.
@@ -266,24 +268,36 @@ func (s *Store) LeaseBenchmarkTask(ctx context.Context, now time.Time) (*Benchma
 		// requested, then the variants of a sweep, then receipts. The inference
 		// server therefore loads each model once per group instead of swapping
 		// models for every receipt.
+		const activeLease = `SELECT 1 FROM benchmark_tasks active
+			WHERE active.run_id=t.run_id AND active.model_id=t.model_id AND active.status='running' AND active.leased_until >= $1`
 		err := tx.QueryRow(ctx, `SELECT t.run_id::text, t.model_id, t.receipt_id::text, t.attempts
 			FROM benchmark_tasks t JOIN benchmark_runs r ON r.id = t.run_id
-			WHERE (t.status IN ('queued','retrying','waiting_for_model') AND (t.retry_at IS NULL OR t.retry_at <= $1))
-			   OR (t.status = 'running' AND t.leased_until < $1)
+			JOIN benchmark_summaries m ON m.run_id = t.run_id AND m.model_id = t.model_id
+			WHERE ((t.status IN ('queued','retrying','waiting_for_model') AND (t.retry_at IS NULL OR t.retry_at <= $1))
+			   OR (t.status = 'running' AND t.leased_until < $1))
+			   AND NOT EXISTS (`+activeLease+`)
 			ORDER BY (SELECT min(g.created_at) FROM benchmark_runs g WHERE COALESCE(g.comparison_id, g.id) = COALESCE(r.comparison_id, r.id)),
 			         COALESCE(r.comparison_id, r.id),
 			         (SELECT e.pos FROM jsonb_array_elements_text(r.model_ids) WITH ORDINALITY AS e(v, pos) WHERE e.v = t.model_id),
 			         COALESCE(r.variant_index, 0), r.created_at, t.run_id,
 			         t.receipt_id
-			FOR UPDATE OF t SKIP LOCKED LIMIT 1`, now).Scan(&task.RunID, &task.ModelID, &task.ReceiptID, &task.Attempts)
+			FOR UPDATE OF t, m SKIP LOCKED LIMIT 1`, now).Scan(&task.RunID, &task.ModelID, &task.ReceiptID, &task.Attempts)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE benchmark_tasks SET status='running', attempts=attempts+1, started_at=$2, leased_until=$3
-			WHERE run_id=$1::uuid AND model_id=$4 AND receipt_id=$5::uuid`, task.RunID, now, now.Add(6*time.Minute), task.ModelID, task.ReceiptID); err != nil {
+		// Recheck after locking the model row: the selection's snapshot could
+		// predate a concurrent worker's committed lease on a different receipt.
+		tag, err := tx.Exec(ctx, `UPDATE benchmark_tasks t SET status='running', attempts=attempts+1, started_at=$1, leased_until=$2
+			WHERE t.run_id=$3::uuid AND t.model_id=$4 AND t.receipt_id=$5::uuid
+			AND NOT EXISTS (`+activeLease+`)`, now, now.Add(6*time.Minute), task.RunID, task.ModelID, task.ReceiptID)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT missing_checks FROM benchmark_summaries WHERE run_id=$1::uuid AND model_id=$2`,
+			task.RunID, task.ModelID).Scan(&task.MissingChecks); err != nil {
 			return err
 		}
 		t = &task
@@ -293,7 +307,7 @@ func (s *Store) LeaseBenchmarkTask(ctx context.Context, now time.Time) (*Benchma
 }
 
 // RetryBenchmarkTask releases a task for a later attempt with capped backoff.
-func (s *Store) RetryBenchmarkTask(ctx context.Context, t BenchmarkTask, waiting bool, now time.Time, reason string) error {
+func (s *Store) RetryBenchmarkTask(ctx context.Context, t BenchmarkTask, now time.Time, reason string) error {
 	if r := []rune(reason); len(r) > 500 {
 		reason = string(r[:500])
 	}
@@ -305,12 +319,74 @@ func (s *Store) RetryBenchmarkTask(ctx context.Context, t BenchmarkTask, waiting
 	if exp < 6 {
 		delay = min(5*(1<<exp), 300)
 	}
-	status := "retrying"
-	if waiting {
-		status = "waiting_for_model"
-	}
-	_, err := s.Pool.Exec(ctx, `UPDATE benchmark_tasks SET status=$1, leased_until=NULL, retry_at=$2, last_error=NULLIF($6, '')
-		WHERE run_id=$3::uuid AND model_id=$4 AND receipt_id=$5::uuid`, status, now.Add(time.Duration(delay)*time.Second), t.RunID, t.ModelID, t.ReceiptID, reason)
+	_, err := s.Pool.Exec(ctx, `UPDATE benchmark_tasks SET status='retrying', leased_until=NULL, retry_at=$1, last_error=NULLIF($2, '')
+		WHERE run_id=$3::uuid AND model_id=$4 AND receipt_id=$5::uuid AND status='running' AND attempts=$6`,
+		now.Add(time.Duration(delay)*time.Second), reason, t.RunID, t.ModelID, t.ReceiptID, t.Attempts+1)
+	return err
+}
+
+// RecordBenchmarkModelMissing backs off all of a model's pending work together.
+// The third confirmed miss converts its remaining tasks into skipped results.
+func (s *Store) RecordBenchmarkModelMissing(ctx context.Context, t BenchmarkTask, now time.Time, reason string) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lockBenchmarkRun(ctx, tx, t.RunID); err != nil {
+			return err
+		}
+		var valid bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM benchmark_tasks
+			WHERE run_id=$1::uuid AND model_id=$2 AND receipt_id=$3::uuid AND status='running' AND attempts=$4 FOR UPDATE)`,
+			t.RunID, t.ModelID, t.ReceiptID, t.Attempts+1).Scan(&valid)
+		if err != nil || !valid {
+			return err
+		}
+		var checks int
+		if err := tx.QueryRow(ctx, `UPDATE benchmark_summaries SET missing_checks=missing_checks+1
+			WHERE run_id=$1::uuid AND model_id=$2 RETURNING missing_checks`, t.RunID, t.ModelID).Scan(&checks); err != nil {
+			return err
+		}
+		const maxChecks = 3
+		if checks < maxChecks {
+			retryAt := now.Add(time.Duration(5<<(checks-1)) * time.Second)
+			message := fmt.Sprintf("%s (check %d of %d)", reason, checks, maxChecks)
+			_, err := tx.Exec(ctx, `UPDATE benchmark_tasks SET status='waiting_for_model', leased_until=NULL, retry_at=$3, last_error=$4
+				WHERE run_id=$1::uuid AND model_id=$2 AND (status <> 'running' OR receipt_id=$5::uuid)`,
+				t.RunID, t.ModelID, retryAt, message, t.ReceiptID)
+			return err
+		}
+		message := fmt.Sprintf("%s after %d checks. Remaining receipts were skipped.", reason, maxChecks)
+		if _, err := tx.Exec(ctx, `WITH removed AS (
+				DELETE FROM benchmark_tasks WHERE run_id=$1::uuid AND model_id=$2 RETURNING receipt_id
+			), saved AS (
+				INSERT INTO benchmark_results (run_id, model_id, receipt_id, success, payload)
+				SELECT $1::uuid, $2, receipt_id, false, jsonb_build_object('error_kind', 'missing', 'error', $3::text)
+				FROM removed
+			)
+			UPDATE benchmark_summaries SET completed=completed+(SELECT count(*) FROM removed),
+				missing=missing+(SELECT count(*) FROM removed) WHERE run_id=$1::uuid AND model_id=$2`,
+			t.RunID, t.ModelID, message); err != nil {
+			return err
+		}
+		return completeBenchmarkRunIfDrained(ctx, tx, t.RunID)
+	})
+}
+
+// ResetBenchmarkModelMissing gives a model that reappears a fresh allowance.
+func (s *Store) ResetBenchmarkModelMissing(ctx context.Context, t BenchmarkTask) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE benchmark_summaries SET missing_checks=0 WHERE run_id=$1::uuid AND model_id=$2
+		AND missing_checks=$3 AND EXISTS (SELECT 1 FROM benchmark_tasks
+			WHERE run_id=$1::uuid AND model_id=$2 AND receipt_id=$4::uuid AND status='running' AND attempts=$5)`,
+		t.RunID, t.ModelID, t.MissingChecks, t.ReceiptID, t.Attempts+1)
+	return err
+}
+
+func lockBenchmarkRun(ctx context.Context, tx pgx.Tx, runID string) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM benchmark_runs WHERE id=$1::uuid FOR UPDATE`, runID)
+	return err
+}
+
+func completeBenchmarkRunIfDrained(ctx context.Context, tx pgx.Tx, runID string) error {
+	_, err := tx.Exec(ctx, `UPDATE benchmark_runs SET status='completed', completed_at=now()
+		WHERE id=$1::uuid AND NOT EXISTS (SELECT 1 FROM benchmark_tasks WHERE run_id=$1::uuid)`, runID)
 	return err
 }
 
@@ -328,7 +404,11 @@ type FinishBenchmark struct {
 // the run when its queue is empty.
 func (s *Store) FinishBenchmarkTask(ctx context.Context, t BenchmarkTask, f FinishBenchmark) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `DELETE FROM benchmark_tasks WHERE run_id=$1::uuid AND model_id=$2 AND receipt_id=$3::uuid`, t.RunID, t.ModelID, t.ReceiptID)
+		if err := lockBenchmarkRun(ctx, tx, t.RunID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM benchmark_tasks WHERE run_id=$1::uuid AND model_id=$2 AND receipt_id=$3::uuid
+			AND status='running' AND attempts=$4`, t.RunID, t.ModelID, t.ReceiptID, t.Attempts+1)
 		if err != nil {
 			return err
 		}
@@ -351,9 +431,7 @@ func (s *Store) FinishBenchmarkTask(ctx context.Context, t BenchmarkTask, f Fini
 			WHERE run_id=$7::uuid AND model_id=$8`, succeeded, failed, f.Score, f.Confidence, f.Attempts, f.LatencyMS, t.RunID, t.ModelID); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE benchmark_runs SET status='completed', completed_at=now()
-			WHERE id=$1::uuid AND NOT EXISTS (SELECT 1 FROM benchmark_tasks WHERE run_id=$1::uuid)`, t.RunID)
-		return err
+		return completeBenchmarkRunIfDrained(ctx, tx, t.RunID)
 	})
 }
 
@@ -421,6 +499,7 @@ type BenchmarkCell struct {
 	GenMS             *float64 // prompt evaluation plus generation time summed over the calls
 	Calls             int
 	Error             *string
+	ErrorKind         *string
 	UnscoredSnapshots []byte // expected and actual, for results produced before numeric scoring
 }
 
@@ -433,7 +512,7 @@ func (s *Store) BenchmarkCells(ctx context.Context, id string) ([]BenchmarkCell,
 		   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(payload->'metadata'->'calls') = 'array' THEN payload->'metadata'->'calls' ELSE '[]'::jsonb END) c
 		  WHERE c ? 'eval_ms' OR c ? 'prompt_eval_ms'),
 		CASE WHEN jsonb_typeof(payload->'metadata'->'calls') = 'array' THEN jsonb_array_length(payload->'metadata'->'calls') ELSE 0 END,
-		payload->>'error',
+		payload->>'error', payload->>'error_kind',
 		CASE WHEN success AND payload->'scores'->'numbers' IS NULL
 		    AND payload ? 'expected' AND payload ? 'actual'
 		    THEN jsonb_build_array(payload->'expected', payload->'actual') END
@@ -446,7 +525,7 @@ func (s *Store) BenchmarkCells(ctx context.Context, id string) ([]BenchmarkCell,
 	for rows.Next() {
 		var c BenchmarkCell
 		var scores []byte
-		if err := rows.Scan(&c.ModelID, &c.ReceiptID, &c.Success, &scores, &c.ElapsedMS, &c.LoadMS, &c.GenMS, &c.Calls, &c.Error, &c.UnscoredSnapshots); err != nil {
+		if err := rows.Scan(&c.ModelID, &c.ReceiptID, &c.Success, &scores, &c.ElapsedMS, &c.LoadMS, &c.GenMS, &c.Calls, &c.Error, &c.ErrorKind, &c.UnscoredSnapshots); err != nil {
 			return nil, err
 		}
 		if len(scores) > 0 && string(scores) != "null" {

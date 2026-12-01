@@ -28,6 +28,7 @@ type BenchmarkSummary struct {
 	Completed         int      `json:"completed"`
 	Succeeded         int      `json:"succeeded"`
 	Failed            int      `json:"failed"`
+	Missing           int      `json:"missing"`
 	AverageScore      *float64 `json:"average_score"`
 	AverageConfidence *float64 `json:"average_confidence"`
 	AverageAttempts   *float64 `json:"average_attempts"`

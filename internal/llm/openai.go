@@ -191,6 +191,9 @@ func (o *OpenAI) Models(ctx context.Context) ([]ModelInfo, error) {
 	if err := json.Unmarshal(data, &body); err != nil {
 		return nil, err
 	}
+	if body.Data == nil && body.Models == nil {
+		return nil, fmt.Errorf("OpenAI-compatible model catalog did not include a data or models array")
+	}
 	dataByID := map[string]map[string]any{}
 	for _, d := range body.Data {
 		if m, ok := d.(map[string]any); ok {

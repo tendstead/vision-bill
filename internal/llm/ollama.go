@@ -184,6 +184,9 @@ func (o *Ollama) Models(ctx context.Context) ([]ModelInfo, error) {
 	if err := o.do(ctx, http.MethodGet, "/api/tags", nil, &list); err != nil {
 		return nil, err
 	}
+	if list.Models == nil {
+		return nil, errors.New("Ollama model catalog did not include a models array")
+	}
 	out := []ModelInfo{}
 	for _, m := range list.Models {
 		name := m.Model

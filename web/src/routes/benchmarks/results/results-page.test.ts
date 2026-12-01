@@ -104,6 +104,29 @@ it('keeps history behind a searchable picker and groups the selected runs by mod
 	expect(picker.getByRole('checkbox', { name: /^Benchmark 11 / })).toBeDefined();
 });
 
+it('shows missing results separately from extraction failures', async () => {
+	const result = comparison([first.id]);
+	result.runs[0].summaries.push({
+		model_id: first.model_ids[0],
+		model_digest: null,
+		completed: 1,
+		succeeded: 0,
+		failed: 0,
+		missing: 1,
+		average_score: null,
+		average_confidence: null,
+		average_latency_ms: null,
+		council_findings: 0
+	});
+
+	renderResults(`?run=${first.id}`, (url) =>
+		url.pathname.endsWith('/compare') ? json(result) : undefined
+	);
+	const summary = within(await screen.findByTestId('summary-table'));
+	expect(summary.getByText('Missing (1)')).toBeDefined();
+	expect(summary.getByText('0 / 0')).toBeDefined();
+});
+
 it('normalizes the URL and caps the comparison at nine additional runs', async () => {
 	const unknown = '00000000-0000-0000-0000-000000000000';
 	const extra = [
