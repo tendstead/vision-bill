@@ -68,7 +68,7 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await page.getByLabel('Score to compare').selectOption('overall');
 		for (const id of [
 			'chart-summary-bars',
-			'chart-score-dots',
+			'chart-score-lines',
 			'chart-dumbbell',
 			'chart-latency',
 			'receipt-table',
@@ -91,20 +91,13 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await expect(page.getByTestId('receipt-preview')).toBeVisible();
 		await page.mouse.move(0, 0);
 		await expect(page.getByTestId('receipt-preview')).toHaveCount(0);
-		await expect(
-			page
-				.getByTestId('chart-score-dots')
-				.getByRole('link', { name: receiptA.slice(0, 8), exact: true })
-		).toHaveAttribute('href', new RegExp(`/receipts/${receiptA}$`));
-
-		// Hovering a dot pins its values; clicking it opens the receipt.
-		const dot = page
-			.getByTestId('chart-score-dots')
-			.getByRole('link', { name: /^Receipt .*: / })
-			.first();
-		await dot.focus();
+		// Focusing a numbered column pins the scores for that receipt.
+		const column = page.getByTestId('chart-score-lines').getByRole('link', { name: 'Receipt 1' });
+		await expect(column).toHaveAttribute('href', new RegExp(`/receipts/${receiptA}$`));
+		await column.focus();
 		await expect(page.getByTestId('chart-pinned')).toContainText(receiptA.slice(0, 8));
-		await dot.click();
+		await expect(page.getByTestId('chart-pinned')).toContainText('100.0%');
+		await column.getByText('1', { exact: true }).click();
 		await expect(page).toHaveURL(new RegExp(`/receipts/${receiptA}$`));
 	});
 

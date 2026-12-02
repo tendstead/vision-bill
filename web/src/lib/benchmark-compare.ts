@@ -125,6 +125,10 @@ export function buildSeries(cmp: Comparison): Series[] {
 	const out: Series[] = [];
 	for (const [runIndex, r] of cmp.runs.entries()) {
 		for (const model of r.run.model_ids) {
+			const index = models.indexOf(model);
+			// Keep the established palette, then spread additional models around the hue circle.
+			const color =
+				PALETTE[index] ?? `hsl(${((index - PALETTE.length) * 137.508 + 15) % 360} 65% 42%)`;
 			const label =
 				models.length === 1
 					? runName(r.run)
@@ -136,7 +140,7 @@ export function buildSeries(cmp: Comparison): Series[] {
 				runId: r.run.id,
 				modelId: model,
 				label,
-				color: PALETTE[models.indexOf(model) % PALETTE.length],
+				color,
 				shape: SHAPES[runIndex % SHAPES.length]
 			});
 		}

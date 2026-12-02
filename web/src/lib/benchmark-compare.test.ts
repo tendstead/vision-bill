@@ -123,6 +123,14 @@ describe('series and differences', () => {
 		};
 		expect(buildSeries(oneModel).map((x) => x.label)).toEqual(['before', 'after']);
 	});
+	it('keeps distinct colors for models beyond the standard palette', () => {
+		const models = Array.from({ length: 12 }, (_, i) => `model-${i}`);
+		const series = buildSeries({ ...cmp, runs: [run('a', models, null), run('b', models, 'a')] });
+		expect(new Set(series.map((entry) => entry.color)).size).toBe(models.length);
+		expect(series.slice(0, models.length).map((entry) => entry.color)).toEqual(
+			series.slice(models.length).map((entry) => entry.color)
+		);
+	});
 	it('pairs the same model with its baseline and skips failures', () => {
 		const rows = dumbbellRows(cmp);
 		expect(rows).toHaveLength(1);

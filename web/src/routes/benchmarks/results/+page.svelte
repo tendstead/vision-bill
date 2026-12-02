@@ -6,7 +6,7 @@
 	import ReceiptLink from '$lib/ui/ReceiptLink.svelte';
 	import ReceiptPreview from '$lib/ui/ReceiptPreview.svelte';
 	import BenchmarkResultDetails from '$lib/ui/BenchmarkResultDetails.svelte';
-	import BenchmarkScoreDots from '$lib/ui/BenchmarkScoreDots.svelte';
+	import BenchmarkScoreLines from '$lib/ui/BenchmarkScoreLines.svelte';
 	import BenchmarkSummaryBars from '$lib/ui/BenchmarkSummaryBars.svelte';
 	import BenchmarkDumbbell from '$lib/ui/BenchmarkDumbbell.svelte';
 	import BenchmarkLatencyStrip from '$lib/ui/BenchmarkLatencyStrip.svelte';
@@ -898,8 +898,8 @@
 
 		{#if comparison.receipts.some((r) => r.cells.length)}
 			<div class="mt-5 space-y-5">
+				<BenchmarkScoreLines comparison={metricComparison} {series} />
 				<BenchmarkSummaryBars comparison={metricComparison} {series} />
-				<BenchmarkScoreDots comparison={metricComparison} {series} />
 				{#if comparison.runs.length > 1}<BenchmarkDumbbell
 						comparison={metricComparison}
 						{series}
@@ -976,15 +976,16 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each metricComparison.receipts as receipt (receipt.receipt_id)}
+					{#each metricComparison.receipts as receipt, index (receipt.receipt_id)}
 						<tr class="border-t border-outline-variant">
-							<td class="p-2"
-								><ReceiptLink
+							<td class="p-2 whitespace-nowrap">
+								<span class="mr-2 text-xs text-on-surface-variant tabular-nums">{index + 1}.</span>
+								<ReceiptLink
 									receiptId={receipt.receipt_id}
 									imageId={receiptInfo(receipt.receipt_id)?.image_id ?? null}
 									exists={receiptInfo(receipt.receipt_id)?.exists ?? true}
-								/></td
-							>
+								/>
+							</td>
 							{#each seriesByModel as s (s.key)}
 								{@const cell = cellFor(receipt, s.runId, s.modelId)}
 								<td class="p-2">
