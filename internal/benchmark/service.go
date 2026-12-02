@@ -630,12 +630,53 @@ func parseManifest(raw json.RawMessage) (*manifest, error) {
 
 // Execute runs one leased task to a terminal outcome or schedules a retry.
 func (s *Service) Execute(ctx context.Context, st *store.Store, task store.BenchmarkTask) {
+	ctx, cancelTask := context.WithCancel(ctx)
+	defer cancelTask()
 	rec := context.WithoutCancel(ctx)
 	retry := func(reason string) {
 		if err := st.RetryBenchmarkTask(rec, task, s.now(), reason); err != nil {
 			s.log().Error("could not schedule benchmark retry", "err", err)
 		}
 	}
+	readLease := func() (bool, error) {
+		checkCtx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		return st.BenchmarkLeaseActive(checkCtx, task)
+	}
+	canRun := func() bool {
+		active, err := readLease()
+		if err != nil && ctx.Err() == nil {
+			retry("Database error while checking the benchmark lease: " + err.Error())
+		}
+		return err == nil && active
+	}
+	if !canRun() {
+		return
+	}
+	// A run control can invalidate a lease in any process sharing the database.
+	// Cancel the provider request even if it is blocked waiting on a response.
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				active, err := readLease()
+				if err == nil && !active {
+					cancelTask()
+					return
+				}
+			}
+		}
+	}()
+	defer func() {
+		cancelTask()
+		<-watchDone
+	}()
 	missing := func(reason string) {
 		if err := st.RecordBenchmarkModelMissing(rec, task, s.now(), reason); err != nil {
 			retry("Database error while recording a missing model: " + err.Error())
@@ -680,6 +721,9 @@ func (s *Service) Execute(ctx context.Context, st *store.Store, task store.Bench
 	raw, err := st.BenchmarkManifest(rec, task.RunID)
 	if err != nil {
 		retry("Database error while loading the run inputs: " + err.Error())
+		return
+	}
+	if !canRun() {
 		return
 	}
 	deadline := time.Duration(timeout) * time.Second

@@ -10,6 +10,7 @@
 	import BenchmarkSummaryBars from '$lib/ui/BenchmarkSummaryBars.svelte';
 	import BenchmarkDumbbell from '$lib/ui/BenchmarkDumbbell.svelte';
 	import BenchmarkLatencyStrip from '$lib/ui/BenchmarkLatencyStrip.svelte';
+	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
 	import type { IndividualResult } from '$lib/benchmark-experiments';
 	import {
 		buildSeries,
@@ -230,8 +231,8 @@
 			: '';
 		loadingResults = false;
 	}
-	function chooseMain(id: string, compareWith: string[] = []) {
-		if (!runs.some((run) => run.id === id)) return;
+	function chooseMain(id: string | null, compareWith: string[] = []) {
+		if (id !== null && !runs.some((run) => run.id === id)) return;
 		mainVersion++;
 		main = id;
 		others = [];
@@ -245,9 +246,16 @@
 		rerunNotice = '';
 		rerunError = '';
 		changes = [];
+		confirmation = null;
+		controlError = '';
 		selectDetailsRun(id);
 		syncUrl();
-		void reload();
+		if (id) {
+			void reload();
+		} else {
+			resultsVersion++;
+			loadingResults = false;
+		}
 	}
 	function toggle(id: string) {
 		if (others.includes(id)) {
@@ -270,11 +278,14 @@
 		loadingDetails = $state(false),
 		detailsError = $state('');
 	function selectDetailsRun(id: string | null) {
+		detailsVersion++;
 		detailsRun = id;
 		details = [];
 		detailsOffset = 0;
 		detailsCompleted = undefined;
 		loadedDetails = false;
+		loadingDetails = false;
+		detailsError = '';
 		if (id) void loadDetails(0);
 	}
 	async function loadDetails(offset = 0) {
@@ -348,11 +359,68 @@
 		}
 	}
 
+	type RunAction = 'pause' | 'resume' | 'stop' | 'delete';
+	let confirmation = $state<{ action: 'stop' | 'delete'; id: string } | null>(null);
+	let controlling = $state(false);
+	let controlError = $state('');
+
+	async function controlRun(id: string, action: RunAction) {
+		if (controlling) return;
+		controlling = true;
+		controlError = '';
+		const version = mainVersion;
+		try {
+			const response = await fetch(
+				`/api/v1/benchmarks/${id}`,
+				action === 'delete'
+					? { method: 'DELETE' }
+					: {
+							method: 'PATCH',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({ action })
+						}
+			);
+			if (!response.ok) {
+				const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+				throw new Error(
+					typeof body?.detail === 'string' ? body.detail : `Unable to ${action} the run.`
+				);
+			}
+			const updated = action === 'delete' ? null : ((await response.json()) as Run);
+			if (!mounted) return;
+			confirmation = null;
+			runListVersion++; // Ignore a list request started before the change.
+			if (updated) {
+				runs = runs.map((run) => (run.id === id ? updated : run));
+				if (status?.run.id === id) status = { ...status, run: updated };
+			} else {
+				runs = runs.filter((run) => run.id !== id);
+				if (main === id) {
+					chooseMain(runs[0]?.id ?? null, others);
+					return;
+				}
+				setOthers(others.filter((other) => other !== id));
+			}
+			void reload();
+		} catch (cause) {
+			if (mounted && version === mainVersion) {
+				confirmation = null;
+				controlError = cause instanceof Error ? cause.message : `Unable to ${action} the run.`;
+			}
+		} finally {
+			if (mounted) controlling = false;
+		}
+	}
+
 	async function refreshRuns() {
 		const version = ++runListVersion;
 		const next = await getJson<Run[]>('/api/v1/benchmarks?limit=200', 'benchmark runs');
 		if (!mounted || version !== runListVersion) return;
 		runs = next;
+		if (main && !runs.some((run) => run.id === main)) {
+			chooseMain(runs[0]?.id ?? null, others);
+			return;
+		}
 		if (!main && runs.length) {
 			const query = new URLSearchParams(window.location.search);
 			const wanted = query.get('run')?.trim().toLowerCase();
@@ -518,6 +586,32 @@
 
 	{#if status}
 		{@const numbersOnly = status.run.experiment?.options?.numbers_only === true}
+		{@const run = status.run}
+		{@const active = run.status === 'queued' || run.status === 'running'}
+		<div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Benchmark controls">
+			{#if active || run.status === 'paused'}
+				<button
+					type="button"
+					class="rounded-lg border border-outline-variant px-3 py-2 text-sm disabled:opacity-50"
+					disabled={controlling}
+					onclick={() => controlRun(run.id, active ? 'pause' : 'resume')}
+					>{active ? 'Pause run' : 'Resume run'}</button
+				>
+				<button
+					type="button"
+					class="rounded-lg border border-outline-variant px-3 py-2 text-sm disabled:opacity-50"
+					disabled={controlling}
+					onclick={() => (confirmation = { action: 'stop', id: run.id })}>Stop run</button
+				>
+			{/if}
+			<button
+				type="button"
+				class="rounded-lg border border-outline-variant px-3 py-2 text-sm text-error disabled:opacity-50"
+				disabled={controlling}
+				onclick={() => (confirmation = { action: 'delete', id: run.id })}>Delete run</button
+			>
+		</div>
+		{#if controlError}<p class="mt-2 text-sm text-error" role="alert">{controlError}</p>{/if}
 		<div class="mt-4 rounded-xl bg-surface-container p-4 text-sm">
 			<p>
 				Scoring version: {status.run.scoring_version}. {status.run.experiment
@@ -951,4 +1045,20 @@
 		{/if}
 	{/if}
 </section>
+
+{#if confirmation}
+	{@const pending = confirmation}
+	{@const deleting = pending.action === 'delete'}
+	<ConfirmDialog
+		open
+		title={deleting ? 'Delete benchmark?' : 'Stop benchmark?'}
+		body={deleting
+			? 'This permanently deletes the run and its results and stops any work in progress.'
+			: 'This ends the run and keeps the results it has already recorded.'}
+		confirmLabel={deleting ? 'Delete run' : 'Stop run'}
+		busy={controlling}
+		onConfirm={() => controlRun(pending.id, pending.action)}
+		onCancel={() => (confirmation = null)}
+	/>
+{/if}
 <ReceiptPreview />

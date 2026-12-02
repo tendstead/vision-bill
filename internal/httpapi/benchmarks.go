@@ -11,6 +11,7 @@ import (
 
 	"github.com/tendstead/vision-bill/internal/benchmark"
 	"github.com/tendstead/vision-bill/internal/domain"
+	"github.com/tendstead/vision-bill/internal/store"
 )
 
 func (s *Server) benchmarkRoutes(mux *http.ServeMux) {
@@ -28,6 +29,8 @@ func (s *Server) benchmarkRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base+"/{run_id}/rerun", s.admin(s.rerunBenchmark))
 	mux.HandleFunc("GET "+base+"/{run_id}/results", s.admin(s.benchmarkResults))
 	mux.HandleFunc("GET "+base+"/{run_id}", s.admin(s.benchmarkStatus))
+	mux.HandleFunc("PATCH "+base+"/{run_id}", s.admin(s.changeBenchmarkRun))
+	mux.HandleFunc("DELETE "+base+"/{run_id}", s.admin(s.deleteBenchmarkRun))
 	mux.HandleFunc("POST "+base+"/{run_id}/reevaluate", s.admin(s.reevaluateBenchmark))
 }
 
@@ -418,6 +421,55 @@ func (s *Server) benchmarkStatus(w http.ResponseWriter, r *http.Request, _ userV
 	writeJSON(w, http.StatusOK, st)
 }
 
+func (s *Server) changeBenchmarkRun(w http.ResponseWriter, r *http.Request, _ userView) {
+	p := newParams(r)
+	id := p.pathUUID("run_id")
+	if !p.ok(w) {
+		return
+	}
+	m, _, ok := readObject(w, r)
+	if !ok {
+		return
+	}
+	b := &bodyReader{m: m, loc: []any{"body"}}
+	action := b.enum("action", "", "pause", "resume", "stop")
+	if _, exists := m["action"]; !exists {
+		b.fail("action", "missing", "Field required", nil, nil)
+	}
+	if len(b.errs) > 0 {
+		b.errs.write(w)
+		return
+	}
+	run, err := s.db().ChangeBenchmarkRun(r.Context(), id, action)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "Benchmark run not found")
+	case errors.Is(err, store.ErrBenchmarkRunState):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		s.internalError(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, run)
+	}
+}
+
+func (s *Server) deleteBenchmarkRun(w http.ResponseWriter, r *http.Request, _ userView) {
+	p := newParams(r)
+	id := p.pathUUID("run_id")
+	if !p.ok(w) {
+		return
+	}
+	err := s.db().DeleteBenchmarkRun(r.Context(), id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "Benchmark run not found")
+	case err != nil:
+		s.internalError(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (s *Server) reevaluateBenchmark(w http.ResponseWriter, r *http.Request, _ userView) {
 	p := newParams(r)
 	id := p.pathUUID("run_id")
@@ -453,6 +505,8 @@ func (s *Server) reevaluateBenchmark(w http.ResponseWriter, r *http.Request, _ u
 	res, err := s.opts.Benchmarks.Reevaluate(r.Context(), id, receiptID, modelID)
 	var ue *benchmark.UserError
 	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "Benchmark run not found")
 	case errors.As(err, &ue):
 		writeError(w, http.StatusNotFound, ue.Msg)
 	case errors.Is(err, benchmark.ErrTimeout):
@@ -539,6 +593,8 @@ func (s *Server) compareBenchmarks(w http.ResponseWriter, r *http.Request, _ use
 	switch {
 	case errors.Is(err, benchmark.ErrRunNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "Benchmark run not found")
 	case err != nil:
 		s.internalError(w, r, err)
 	default:
@@ -554,7 +610,7 @@ func (s *Server) compareCandidates(w http.ResponseWriter, r *http.Request, _ use
 	}
 	res, err := s.opts.Benchmarks.CompareCandidates(r.Context(), id)
 	switch {
-	case errors.Is(err, benchmark.ErrRunNotFound):
+	case errors.Is(err, benchmark.ErrRunNotFound), errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "Benchmark run not found")
 	case err != nil:
 		s.internalError(w, r, err)

@@ -107,6 +107,16 @@ func (s *Store) CreateBenchmarkRuns(ctx context.Context, news []NewBenchmarkRun)
 }
 
 func insertBenchmarkRun(ctx context.Context, tx pgx.Tx, n NewBenchmarkRun) (*domain.BenchmarkRun, error) {
+	if n.ParentRunID != nil {
+		var parentExists int
+		err := tx.QueryRow(ctx, `SELECT 1 FROM benchmark_runs WHERE id=$1::uuid FOR KEY SHARE`, *n.ParentRunID).Scan(&parentExists)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	models, _ := json.Marshal(n.ModelIDs)
 	receipts, _ := json.Marshal(n.ReceiptIDs)
 	digests, _ := json.Marshal(n.ModelDigests)
@@ -145,6 +155,63 @@ func (s *Store) BenchmarkRun(ctx context.Context, id string) (*domain.BenchmarkR
 	return scanRun(s.Pool.QueryRow(ctx, `SELECT `+runCols+` FROM benchmark_runs WHERE id = $1::uuid`, id))
 }
 
+// ErrBenchmarkRunState reports an action that the current run state does not allow.
+var ErrBenchmarkRunState = errors.New("action is unavailable for the current benchmark status")
+
+// ChangeBenchmarkRun changes the state and invalidates affected leases together.
+func (s *Store) ChangeBenchmarkRun(ctx context.Context, id, action string) (*domain.BenchmarkRun, error) {
+	var run *domain.BenchmarkRun
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		current, err := scanRun(tx.QueryRow(ctx, `SELECT `+runCols+` FROM benchmark_runs WHERE id=$1::uuid FOR UPDATE`, id))
+		if err != nil {
+			return err
+		}
+		if current == nil {
+			return ErrNotFound
+		}
+		active := current.Status == "queued" || current.Status == "running"
+		next, allowed := "", false
+		switch action {
+		case "pause":
+			next, allowed = "paused", active
+		case "resume":
+			next, allowed = "queued", current.Status == "paused"
+		case "stop":
+			next, allowed = "stopped", active || current.Status == "paused"
+		}
+		if next == current.Status {
+			run = current
+			return nil
+		}
+		if !allowed {
+			return ErrBenchmarkRunState
+		}
+		switch next {
+		case "paused":
+			_, err = tx.Exec(ctx, `UPDATE benchmark_tasks SET status='queued', started_at=NULL, leased_until=NULL,
+				retry_at=NULL, last_error=NULL WHERE run_id=$1::uuid AND status='running'`, id)
+		case "stopped":
+			_, err = tx.Exec(ctx, `DELETE FROM benchmark_tasks WHERE run_id=$1::uuid`, id)
+		}
+		if err != nil {
+			return err
+		}
+		run, err = scanRun(tx.QueryRow(ctx, `UPDATE benchmark_runs SET status=$2::varchar,
+			completed_at=CASE WHEN $2::varchar='stopped' THEN now() ELSE completed_at END WHERE id=$1::uuid RETURNING `+runCols, id, next))
+		return err
+	})
+	return run, err
+}
+
+// DeleteBenchmarkRun removes the run, its tasks, and its stored results.
+func (s *Store) DeleteBenchmarkRun(ctx context.Context, id string) error {
+	tag, err := s.Pool.Exec(ctx, `DELETE FROM benchmark_runs WHERE id=$1::uuid`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
 // BenchmarkRuns lists runs, newest first, optionally only one comparison group.
 func (s *Store) BenchmarkRuns(ctx context.Context, comparisonID *string) ([]domain.BenchmarkRun, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT `+runCols+` FROM benchmark_runs WHERE ($1::uuid IS NULL OR comparison_id = $1::uuid)
@@ -168,6 +235,9 @@ func (s *Store) BenchmarkRuns(ctx context.Context, comparisonID *string) ([]doma
 func (s *Store) BenchmarkMeta(ctx context.Context, id string) (digests map[string]*string, timeoutSeconds int, err error) {
 	var raw []byte
 	if err = s.Pool.QueryRow(ctx, `SELECT model_digests, request_timeout_seconds FROM benchmark_runs WHERE id = $1::uuid`, id).Scan(&raw, &timeoutSeconds); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = ErrNotFound
+		}
 		return nil, 0, err
 	}
 	digests = map[string]*string{}
@@ -181,6 +251,9 @@ func (s *Store) BenchmarkMeta(ctx context.Context, id string) (digests map[strin
 func (s *Store) BenchmarkManifest(ctx context.Context, id string) (json.RawMessage, error) {
 	var raw []byte
 	if err := s.Pool.QueryRow(ctx, `SELECT experiment_manifest FROM benchmark_runs WHERE id = $1::uuid`, id).Scan(&raw); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
 		return nil, err
 	}
 	if len(raw) == 0 || string(raw) == "null" {
@@ -258,6 +331,15 @@ type BenchmarkTask struct {
 	MissingChecks             int
 }
 
+// BenchmarkLeaseActive checks that the worker still owns this exact task lease.
+func (s *Store) BenchmarkLeaseActive(ctx context.Context, task BenchmarkTask) (bool, error) {
+	var active bool
+	err := s.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM benchmark_tasks
+		WHERE run_id=$1::uuid AND model_id=$2 AND receipt_id=$3::uuid AND status='running' AND attempts=$4)`,
+		task.RunID, task.ModelID, task.ReceiptID, task.Attempts+1).Scan(&active)
+	return active, err
+}
+
 // LeaseBenchmarkTask claims the next runnable task for six minutes.
 func (s *Store) LeaseBenchmarkTask(ctx context.Context, now time.Time) (*BenchmarkTask, error) {
 	var t *BenchmarkTask
@@ -273,7 +355,8 @@ func (s *Store) LeaseBenchmarkTask(ctx context.Context, now time.Time) (*Benchma
 		err := tx.QueryRow(ctx, `SELECT t.run_id::text, t.model_id, t.receipt_id::text, t.attempts
 			FROM benchmark_tasks t JOIN benchmark_runs r ON r.id = t.run_id
 			JOIN benchmark_summaries m ON m.run_id = t.run_id AND m.model_id = t.model_id
-			WHERE ((t.status IN ('queued','retrying','waiting_for_model') AND (t.retry_at IS NULL OR t.retry_at <= $1))
+			WHERE r.status IN ('queued','running')
+			   AND ((t.status IN ('queued','retrying','waiting_for_model') AND (t.retry_at IS NULL OR t.retry_at <= $1))
 			   OR (t.status = 'running' AND t.leased_until < $1))
 			   AND NOT EXISTS (`+activeLease+`)
 			ORDER BY (SELECT min(g.created_at) FROM benchmark_runs g WHERE COALESCE(g.comparison_id, g.id) = COALESCE(r.comparison_id, r.id)),
@@ -281,7 +364,7 @@ func (s *Store) LeaseBenchmarkTask(ctx context.Context, now time.Time) (*Benchma
 			         (SELECT e.pos FROM jsonb_array_elements_text(r.model_ids) WITH ORDINALITY AS e(v, pos) WHERE e.v = t.model_id),
 			         COALESCE(r.variant_index, 0), r.created_at, t.run_id,
 			         t.receipt_id
-			FOR UPDATE OF t, m SKIP LOCKED LIMIT 1`, now).Scan(&task.RunID, &task.ModelID, &task.ReceiptID, &task.Attempts)
+			FOR UPDATE OF r, t, m SKIP LOCKED LIMIT 1`, now).Scan(&task.RunID, &task.ModelID, &task.ReceiptID, &task.Attempts)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -484,6 +567,9 @@ func (s *Store) BenchmarkSettings(ctx context.Context, id string) (BenchmarkRunS
 	err := s.Pool.QueryRow(ctx, `SELECT request_timeout_seconds, council_policy, council_absolute_threshold::text,
 		council_relative_threshold::text, apply_council_flags FROM benchmark_runs WHERE id = $1::uuid`, id).
 		Scan(&b.TimeoutSeconds, &b.Policy, &b.AbsoluteThreshold, &b.RelativeThreshold, &b.ApplyFlags)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
 	return b, err
 }
 

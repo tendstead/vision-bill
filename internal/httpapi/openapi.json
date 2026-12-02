@@ -1338,6 +1338,99 @@
       }
      }
     }
+   },
+   "patch": {
+    "tags": [
+     "Benchmarks"
+    ],
+    "summary": "Pause, Resume, or Stop Benchmark",
+    "description": "Pause cancels the active task and preserves unfinished work for resume. Stop cancels and removes unfinished work while retaining completed results. Each action affects the selected run.",
+    "operationId": "change_benchmark_run_api_v1_benchmarks__run_id__patch",
+    "parameters": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "action"
+        ],
+        "properties": {
+         "action": {
+          "type": "string",
+          "enum": [
+           "pause",
+           "resume",
+           "stop"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Updated benchmark run",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkRun"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Benchmark run not found"
+     },
+     "409": {
+      "description": "The run does not support this action in its current state"
+     },
+     "422": {
+      "description": "Validation error"
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "Benchmarks"
+    ],
+    "summary": "Delete Benchmark",
+    "description": "Delete one benchmark run, its unfinished tasks, and its stored results.",
+    "operationId": "delete_benchmark_run_api_v1_benchmarks__run_id__delete",
+    "parameters": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Benchmark run deleted"
+     },
+     "404": {
+      "description": "Benchmark run not found"
+     },
+     "422": {
+      "description": "Validation error"
+     }
+    }
    }
   },
   "/api/v1/benchmarks/{run_id}/reevaluate": {

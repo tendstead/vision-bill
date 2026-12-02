@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -91,6 +92,9 @@ func (s *Service) Rerun(ctx context.Context, parentID string, req RerunRequest) 
 		return nil, ErrRunNotFound
 	}
 	raw, err := st.BenchmarkManifest(ctx, parentID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrRunNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +118,9 @@ func (s *Service) Rerun(ctx context.Context, parentID string, req RerunRequest) 
 		return nil, err
 	}
 	settings, err := st.BenchmarkSettings(ctx, parentID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrRunNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +168,9 @@ func (s *Service) Rerun(ctx context.Context, parentID string, req RerunRequest) 
 		Options: options, Selected: selected, Available: available, ReceiptIDs: receiptIDs, Inputs: inputs, Expected: expected,
 		Settings: settings, Label: req.Label, Parent: &parent.ID,
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrRunNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +449,11 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 	}
 	for _, in := range ins {
 		id := in.run.ID
-		if in.run.Status != "completed" {
+		switch in.run.Status {
+		case "stopped":
+			add("run_stopped", "", "The run was stopped; its results are partial", id)
+		case "completed":
+		default:
 			add("run_incomplete", "", "The run has not finished; its results are partial", id)
 		}
 		if in.manifest == nil {
@@ -663,6 +677,9 @@ func (s *Service) CompareCandidates(ctx context.Context, mainID string) ([]Candi
 			continue
 		}
 		in, err := loadCompareInput(ctx, st, r.ID, false)
+		if errors.Is(err, ErrRunNotFound) || errors.Is(err, store.ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

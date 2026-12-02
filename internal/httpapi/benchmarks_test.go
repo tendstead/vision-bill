@@ -39,6 +39,120 @@ func (e *testEnv) drain(t *testing.T) {
 	t.Fatal("benchmark queue did not drain")
 }
 
+type blockingBenchmarkProvider struct {
+	*fakeProvider
+	started chan struct{}
+}
+
+func (p *blockingBenchmarkProvider) WithTemperature(float64) llm.Provider { return p }
+
+func (p *blockingBenchmarkProvider) Chat(ctx context.Context, _ string, _ []llm.Message, _ llm.ChatOptions) (string, error) {
+	p.started <- struct{}{}
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+func TestBenchmarkRunControls(t *testing.T) {
+	e := newEnv(t, true)
+	admin, user := e.user(t, "admin", true), e.user(t, "user", false)
+	e.verifiedReceiptWithPhoto(t, user, pngData)
+	e.verifiedReceiptWithPhoto(t, user, pngData)
+	run := e.do("POST", "/api/v1/benchmarks", `{"model_ids":["vis:1"]}`, admin.cookie).json(t)
+	path := "/api/v1/benchmarks/" + run["id"].(string)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	lease := func() *store.BenchmarkTask {
+		t.Helper()
+		task, err := e.st.LeaseBenchmarkTask(ctx, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task
+	}
+	control := func(action string, code int) {
+		t.Helper()
+		if r := e.do("PATCH", path, map[string]string{"action": action}, admin.cookie); r.Code != code {
+			t.Fatalf("%s: got %d %s, want %d", action, r.Code, r.Body, code)
+		}
+	}
+	if r := e.do("PATCH", path, `{"action":"pause"}`, user.cookie); r.Code != 403 {
+		t.Fatalf("non-admin pause: %d %s", r.Code, r.Body)
+	}
+	control("unknown", 422)
+
+	task := lease()
+	e.bench.Execute(ctx, e.st, *task)
+	blocking := &blockingBenchmarkProvider{e.provider, make(chan struct{}, 1)}
+	e.bench.Provider = blocking
+	start := func() <-chan struct{} {
+		t.Helper()
+		task := lease()
+		if task == nil {
+			t.Fatal("expected an unfinished task")
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			e.bench.Execute(ctx, e.st, *task)
+		}()
+		select {
+		case <-blocking.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("inference did not begin")
+		}
+		return done
+	}
+	waitCancelled := func(done <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("active inference was not cancelled")
+		}
+	}
+	done := start()
+	control("pause", 200)
+	waitCancelled(done)
+	st := e.do("GET", path, nil, admin.cookie).json(t)
+	if st["run"].(map[string]any)["status"] != "paused" || st["terminal"] != float64(1) ||
+		st["queued"] != float64(1) || lease() != nil {
+		t.Fatalf("paused run: %v", st)
+	}
+	control("resume", 200)
+	done = start()
+	control("stop", 200)
+	waitCancelled(done)
+	st = e.do("GET", path, nil, admin.cookie).json(t)
+	if st["run"].(map[string]any)["status"] != "stopped" || st["terminal"] != float64(1) ||
+		st["queued"] != float64(0) || lease() != nil {
+		t.Fatalf("stopped run: %v", st)
+	}
+	control("resume", 409)
+	if results := e.do("GET", path+"/results", nil, admin.cookie).json2(t); len(results) != 1 || results[0]["success"] != true {
+		t.Fatalf("finished results should be retained: %v", results)
+	}
+	if r := e.do("DELETE", path, nil, user.cookie); r.Code != 403 {
+		t.Fatalf("non-admin delete: %d %s", r.Code, r.Body)
+	}
+	if r := e.do("DELETE", path, nil, admin.cookie); r.Code != 204 {
+		t.Fatalf("delete: %d %s", r.Code, r.Body)
+	}
+	if r := e.do("GET", path+"/results", nil, admin.cookie); r.Code != 404 {
+		t.Fatalf("deleted result: %d %s", r.Code, r.Body)
+	}
+
+	run = e.do("POST", "/api/v1/benchmarks", `{"model_ids":["vis:1"]}`, admin.cookie).json(t)
+	path = "/api/v1/benchmarks/" + run["id"].(string)
+	done = start()
+	if r := e.do("DELETE", path, nil, admin.cookie); r.Code != 204 {
+		t.Fatalf("delete active run: %d %s", r.Code, r.Body)
+	}
+	waitCancelled(done)
+	if lease() != nil {
+		t.Fatal("deleted run remains in the queue")
+	}
+}
+
 func TestBenchmarkRunLifecycle(t *testing.T) {
 	e := newEnv(t, true)
 	admin, user := e.user(t, "admin", true), e.user(t, "user", false)

@@ -310,6 +310,7 @@ const REASON_TEXT: Record<string, string> = {
 	scoring_changed: 'Scoring version changed',
 	council_policy_changed: 'Council policy changed',
 	run_incomplete: 'Run not finished',
+	run_stopped: 'Run stopped',
 	legacy_run: 'Run without stored results'
 };
 export const reasonTitle = (code: string) => REASON_TEXT[code] ?? code;

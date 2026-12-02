@@ -127,6 +127,45 @@ it('shows missing results separately from extraction failures', async () => {
 	expect(summary.getByText('0 / 0')).toBeDefined();
 });
 
+it('pauses, resumes, stops and confirms deletion of a selected run', async () => {
+	let state = 'queued';
+	let deleted = false;
+	const selected = () => ({ ...first, status: state });
+	const fetch = renderResults(`?run=${first.id}`, (url, init) => {
+		if (url.pathname === '/api/v1/benchmarks') return json(deleted ? [] : [selected()]);
+		if (url.pathname !== `/api/v1/benchmarks/${first.id}`) return undefined;
+		if (init?.method === 'PATCH') {
+			const action = JSON.parse(String(init.body)).action;
+			state = action === 'pause' ? 'paused' : action === 'resume' ? 'queued' : 'stopped';
+			return json(selected());
+		}
+		if (init?.method === 'DELETE') {
+			deleted = true;
+			return new Response(null, { status: 204 });
+		}
+		return json({ ...normal(first.id), run: selected() });
+	});
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Pause run' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Resume run' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Stop run' }));
+	const stop = within(await screen.findByRole('dialog', { name: 'Stop benchmark?' }));
+	expect(state).toBe('queued');
+	await fireEvent.click(stop.getByRole('button', { name: 'Stop run' }));
+	await waitFor(() => expect(state).toBe('stopped'));
+	await waitFor(() => expect(screen.queryByRole('button', { name: 'Pause run' })).toBeNull());
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete run' }));
+	let remove = within(await screen.findByRole('dialog', { name: 'Delete benchmark?' }));
+	await fireEvent.click(remove.getByRole('button', { name: 'Cancel' }));
+	expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete run' }));
+	remove = within(await screen.findByRole('dialog', { name: 'Delete benchmark?' }));
+	await fireEvent.click(remove.getByRole('button', { name: 'Delete run' }));
+	expect(await screen.findByText('No benchmark runs yet.')).toBeDefined();
+	expect(window.location.search).toBe('');
+});
+
 it('normalizes the URL and caps the comparison at nine additional runs', async () => {
 	const unknown = '00000000-0000-0000-0000-000000000000';
 	const extra = [
