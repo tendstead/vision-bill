@@ -149,3 +149,41 @@ func TestDumpIsJSONRoundTrippable(t *testing.T) {
 		t.Fatalf("%+v", Dump(r))
 	}
 }
+
+func TestNumberAndMerchantScoresAreIndependent(t *testing.T) {
+	expected := parse(t, base)
+	actual := parse(t, replace(base, `"merchant_name": "Shop"`, `"merchant_name": "Other"`,
+		`"description": "Milk"`, `"description": "Bread"`, `"description": "Bread", "spending_category": "bread_bakery"`,
+		`"description": "Milk", "spending_category": "bread_bakery"`, `"name": "VAT"`, `"name": "Other Tax"`))
+
+	d := DetailedScore(expected, actual, true)
+	if d.Scores["numbers"] != 1.0 || d.Scores["merchant"] != 0.0 {
+		t.Fatalf("scores %v", d.Scores)
+	}
+}
+
+func TestNumberScorePenalizesOutOfOrderAndUnpairedRows(t *testing.T) {
+	expected, actual := parse(t, base), parse(t, base)
+	actual.LineItems[0], actual.LineItems[1] = actual.LineItems[1], actual.LineItems[0]
+	if d := DetailedScore(expected, actual, true); d.Scores["numbers"] == 1.0 {
+		t.Fatalf("order change must affect numbers score: %v", d.Scores)
+	}
+	actual.LineItems = expected.LineItems[:1]
+	for _, d := range []Detail{DetailedScore(expected, actual, true), DetailedScore(actual, expected, true)} {
+		if d.Scores["numbers"] == 1.0 || d.Scores["merchant"] != 1.0 {
+			t.Fatalf("unpaired row must affect only numbers score: %v", d.Scores)
+		}
+	}
+}
+
+func TestNumberScoreAlignsRowsAfterMissingMiddlePurchase(t *testing.T) {
+	expected, actual := parse(t, base), parse(t, base)
+	refund := parse(t, replace(base, `"unit_price": "1.50"`, `"unit_price": "-1.50"`,
+		`"total_price": "3.00"`, `"total_price": "-3.00"`)).LineItems[0]
+	expected.LineItems = append(expected.LineItems, refund)
+	actual.LineItems = append(actual.LineItems[:1], refund)
+	detail := DetailedScore(expected, actual, true)
+	if want := 13.0 / 16; detail.Scores["numbers"] != want {
+		t.Fatalf("scores %v, want numeric score %v", detail.Scores, want)
+	}
+}

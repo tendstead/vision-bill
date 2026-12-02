@@ -191,6 +191,9 @@ func (o *OpenAI) Models(ctx context.Context) ([]ModelInfo, error) {
 	if err := json.Unmarshal(data, &body); err != nil {
 		return nil, err
 	}
+	if body.Data == nil && body.Models == nil {
+		return nil, fmt.Errorf("OpenAI-compatible model catalog did not include a data or models array")
+	}
 	dataByID := map[string]map[string]any{}
 	for _, d := range body.Data {
 		if m, ok := d.(map[string]any); ok {
@@ -272,6 +275,11 @@ func (o *OpenAI) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 		wire[i] = map[string]any{"role": m.Role, "content": parts}
 	}
 	body := map[string]any{"model": model, "messages": wire, "temperature": o.temperature(), "reasoning_effort": "low"}
+	for _, k := range []string{"seed", "top_p"} {
+		if v, ok := opts.Options[k]; ok {
+			body[k] = v
+		}
+	}
 	started := time.Now()
 	data, err := o.do(ctx, http.MethodPost, "/chat/completions", body)
 	if err != nil {

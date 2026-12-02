@@ -450,6 +450,9 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 	if classification {
 		scores["classification"] = fractionBools(labels)
 	}
+	for key, score := range focusedScore(focusReceipt(expected), focusReceipt(actual)).Scores {
+		scores[key] = score
+	}
 	if len(left.LineItems) == len(right.LineItems) {
 		var ok []bool
 		for i, it := range left.LineItems {

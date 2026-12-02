@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { IndividualResult } from '$lib/benchmark-experiments';
 	let { results }: { results: IndividualResult[] } = $props();
 	const percent = (value: number | null | undefined) =>
@@ -11,12 +12,25 @@
 		<details class="rounded-xl border border-outline-variant p-4">
 			<summary class="cursor-pointer text-sm"
 				><strong>{result.model_id}</strong> · {result.receipt_id} · {result.success
-					? `Extraction ${percent(result.scores?.normalized)}`
-					: 'Failed'}</summary
+					? result.scores?.normalized == null && result.scores?.numbers != null
+						? `Numbers ${percent(result.scores.numbers)}`
+						: `Extraction ${percent(result.scores?.normalized)}`
+					: result.error_kind === 'missing'
+						? 'Missing'
+						: 'Failed'}</summary
 			>
+			<p class="mt-3 text-sm">
+				Receipt:
+				<a class="font-mono underline" href={resolve(`/receipts/${result.receipt_id}`)}
+					>{result.receipt_id}</a
+				>
+			</p>
 			{#if result.error}<p class="mt-3 text-sm text-error">{result.error}</p>{/if}
 			{#if result.success}
 				<p class="mt-3 text-sm">
+					{#if result.scores?.numbers != null}
+						Numbers: {percent(result.scores.numbers)} · Merchant: {percent(result.scores.merchant)} ·
+					{/if}
 					Strict: {percent(result.scores?.strict)} · Classification: {percent(
 						result.scores?.classification
 					)} · Missing rows: {result.rows?.missing ?? 0} · Extra rows: {result.rows?.extra ?? 0}

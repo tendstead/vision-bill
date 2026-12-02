@@ -1,9 +1,9 @@
 export type ExperimentSettings = {
-	pipeline: 'upload' | 'direct_vision' | 'ocr';
+	pipeline: 'upload' | 'direct_vision';
 	temperature: number | undefined;
 	thinking: 'default' | 'on' | 'off';
 	includeClassification: boolean;
-	allowFallback: boolean;
+	numbersOnly: boolean;
 };
 
 export const defaultExperiment = (): ExperimentSettings => ({
@@ -11,7 +11,7 @@ export const defaultExperiment = (): ExperimentSettings => ({
 	temperature: undefined,
 	thinking: 'default',
 	includeClassification: true,
-	allowFallback: false
+	numbersOnly: false
 });
 
 export function experimentRequest(settings: ExperimentSettings) {
@@ -19,8 +19,8 @@ export function experimentRequest(settings: ExperimentSettings) {
 		pipeline: settings.pipeline,
 		temperature: settings.temperature ?? null,
 		think: settings.thinking === 'default' ? null : settings.thinking === 'on',
-		include_classification: settings.includeClassification,
-		allow_ocr_fallback: settings.allowFallback
+		include_classification: !settings.numbersOnly && settings.includeClassification,
+		numbers_only: settings.numbersOnly
 	};
 }
 
@@ -29,6 +29,7 @@ export type IndividualResult = {
 	receipt_id: string;
 	success: boolean;
 	error?: string;
+	error_kind?: 'missing';
 	scores?: Record<string, number | null>;
 	rows?: { missing: number; extra: number; matched: number };
 	differences?: { path: string; expected: unknown; actual: unknown; equivalent: boolean }[];

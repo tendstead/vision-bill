@@ -7,7 +7,7 @@
 	import { defaultExperiment, experimentRequest } from '$lib/benchmark-experiments';
 
 	let experiment = $state(defaultExperiment());
-	let capabilities = $state({ ocr_available: false, thinking_control: false });
+	let capabilities = $state({ thinking_control: false });
 	type Model = { id: string };
 	let models = $state<Model[]>([]),
 		selected = $state<string[]>([]),
@@ -151,7 +151,6 @@
 		</fieldset>
 		<BenchmarkExperimentControls
 			bind:settings={experiment}
-			ocrAvailable={capabilities.ocr_available}
 			thinkingControl={capabilities.thinking_control}
 		/>
 		<fieldset class="rounded-xl border border-outline-variant p-4">

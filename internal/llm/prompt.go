@@ -22,6 +22,8 @@ var multiSchemaJSON []byte
 type PromptOptions struct {
 	// ExtractionOnly selects the literal-extraction prompt (no classification).
 	ExtractionOnly bool
+	// NumbersOnly selects the benchmark prompt for merchant and numeric fields.
+	NumbersOnly bool
 }
 
 func schemaDoc(multi bool) map[string]any {
@@ -96,6 +98,9 @@ func extractionPrompt(imageCount int) string {
 // BuildPrompt renders the extraction prompt: instructions, the tag vocabulary,
 // spending categories and the receipt JSON schema.
 func BuildPrompt(tags []string, imageCount int, opts PromptOptions) string {
+	if opts.NumbersOnly {
+		return focusedPrompt(imageCount)
+	}
 	if opts.ExtractionOnly {
 		return extractionPrompt(imageCount)
 	}

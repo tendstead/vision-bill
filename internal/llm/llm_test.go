@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,6 +16,30 @@ import (
 const goodReceipt = `{"confidence": 90, "merchant_name": "Shop", "date": "2025-03-04", "currency": "EUR", "category": "grocery",
  "line_items": [{"description": "Milk", "spending_category": "milk", "quantity": 1, "unit_price": "1.00", "total_price": "1.00", "tags": []}],
  "subtotal": "1.00", "total": "1.00"}`
+
+func TestModelCatalogRequiresAnArray(t *testing.T) {
+	for _, tc := range []struct {
+		body      string
+		wantError bool
+	}{
+		{`{"error":"temporarily unavailable"}`, true},
+		{`{"models":[]}`, false},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			providers := []Provider{NewOllama(srv.URL, 0, time.Second), NewOpenAI(srv.URL, "", 0, time.Second)}
+			for _, p := range providers {
+				models, err := p.Models(context.Background())
+				if len(models) != 0 || (err != nil) != tc.wantError {
+					t.Errorf("%s: models=%v err=%v, want error=%v", p.Kind(), models, err, tc.wantError)
+				}
+			}
+		})
+	}
+}
 
 func TestParseOllamaHost(t *testing.T) {
 	cases := map[string]string{
@@ -247,5 +272,33 @@ func TestIsTimeout(t *testing.T) {
 	_, err := NewOllama(srv.URL, 0, time.Second).Chat(ctx, "m", nil, ChatOptions{})
 	if !IsTimeout(err) {
 		t.Fatalf("not a timeout: %v", err)
+	}
+}
+
+func TestFocusedAnalysisUsesReducedSchema(t *testing.T) {
+	const focusedReply = `{"merchant_name":"Shop","subtotal":"1.00","total":"1.000000000000000001","taxes":[{"rate":0.19,"amount":"0.16"}],"line_items":[{"quantity":1,"unit_price":"1.00","total_price":"1.00"}]}`
+	stub := &ollamaStub{replies: []string{goodReceipt, focusedReply}}
+	server := httptest.NewServer(stub.handler())
+	defer server.Close()
+
+	result, err := Analyse(context.Background(), NewOllama(server.URL, 0, time.Second), "vis:1",
+		testImages("receipt.png"), []string{"private-tag"}, PromptOptions{NumbersOnly: true}, ChatOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Attempts != 2 || result.Receipt != nil || result.Focused.MerchantName != "Shop" ||
+		result.Focused.Total.String() != "1.000000000000000001" {
+		t.Fatalf("unexpected extraction: %+v", result)
+	}
+	first := stub.chats[0]["messages"].([]any)[0].(map[string]any)["content"].(string)
+	for _, banned := range []string{`"description"`, `"spending_category"`, `"tags"`, `"date"`, "private-tag"} {
+		if strings.Contains(first, banned) {
+			t.Errorf("focused extraction asks for %q", banned)
+		}
+	}
+	for _, required := range []string{`"merchant_name"`, `"subtotal"`, `"total"`, `"taxes"`, `"rate"`, `"amount"`, `"quantity"`, `"unit_price"`, `"total_price"`} {
+		if !strings.Contains(first, required) {
+			t.Errorf("focused extraction omits %q", required)
+		}
 	}
 }

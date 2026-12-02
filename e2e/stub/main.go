@@ -129,6 +129,58 @@ func photos(body map[string]any) []string {
 	return out
 }
 
+func focusedRequest(body map[string]any) bool {
+	messages, _ := body["messages"].([]any)
+	for _, message := range messages {
+		parts, _ := message.(map[string]any)["content"].([]any)
+		for _, part := range parts {
+			if p, ok := part.(map[string]any); ok {
+				if text, ok := p["text"].(string); ok && strings.HasPrefix(text, "Read the merchant and monetary values from ONE receipt") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func focusedContent(content string) string {
+	var full map[string]json.RawMessage
+	if json.Unmarshal([]byte(content), &full) != nil {
+		return content
+	}
+	project := func(src map[string]json.RawMessage, fields ...string) map[string]json.RawMessage {
+		out := make(map[string]json.RawMessage, len(fields))
+		for _, field := range fields {
+			if value, ok := src[field]; ok {
+				out[field] = value
+			}
+		}
+		return out
+	}
+	focused := project(full, "merchant_name", "subtotal", "discount_total", "tax_total", "tip", "total")
+	for key, fields := range map[string][]string{
+		"line_items": {"quantity", "unit_price", "total_price"},
+		"taxes":      {"rate", "amount"},
+	} {
+		rows := []map[string]json.RawMessage{}
+		if raw := full[key]; raw != nil {
+			if json.Unmarshal(raw, &rows) != nil {
+				return content
+			}
+		}
+		for i, row := range rows {
+			rows[i] = project(row, fields...)
+		}
+		if rows == nil {
+			rows = []map[string]json.RawMessage{}
+		}
+		focused[key], _ = json.Marshal(rows)
+	}
+	body, _ := json.Marshal(focused)
+	return string(body)
+}
+
 func (s *stub) singleContent(digests []string) string {
 	var digest *string
 	if len(digests) > 0 {
@@ -168,6 +220,9 @@ func (s *stub) content(body map[string]any) string {
 	s.mu.Lock()
 	content := s.singleContent(digests)
 	s.mu.Unlock()
+	if focusedRequest(body) {
+		return focusedContent(content)
+	}
 	if len(digests) <= 1 {
 		return content
 	}
