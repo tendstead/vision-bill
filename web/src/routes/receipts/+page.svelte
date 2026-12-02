@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { t, translate } from '$lib/i18n';
 	import { api, ApiError } from '$lib/api/client';
 	import { fetchAllReceipts } from '$lib/api/receipts';
+	import { session } from '$lib/auth';
 	import { queryKeys } from '$lib/query/keys';
 	import { queryClient } from '$lib/query/client';
 	import { formatMoney } from '$lib/ui/money';
@@ -18,11 +21,26 @@
 	type StatusFilter = '' | ReceiptStatus;
 
 	let search = $state('');
-	let statusFilter = $state<StatusFilter>('');
+	let urlStatus = $derived(page.url.searchParams.get('status'));
+	let statusFilter: StatusFilter = $derived(
+		urlStatus === 'unverified' || urlStatus === 'verified' ? urlStatus : ''
+	);
 	let debounced = $state('');
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let confirmDelete: ReceiptRow | null = $state(null);
 	let deleting = $state(false);
+
+	function selectStatus(status: StatusFilter) {
+		if (status === statusFilter) return;
+		const params = new SvelteURLSearchParams(page.url.searchParams);
+		if (status) params.set('status', status);
+		else params.delete('status');
+		const query = params.toString();
+		void goto(resolve(query ? `/receipts?${query}` : '/receipts'), {
+			keepFocus: true,
+			noScroll: true
+		});
+	}
 
 	function onSearchInput(event: Event) {
 		search = (event.currentTarget as HTMLInputElement).value;
@@ -55,11 +73,16 @@
 
 	const list = createQuery(
 		() => {
+			const user = $session === 'loading' ? null : $session;
 			const filters = {
 				search: debounced.trim() || undefined,
 				status: statusFilter ? [statusFilter] : undefined
 			};
-			return { queryKey: queryKeys.receipts(filters), queryFn: () => fetchAllReceipts(filters) };
+			return {
+				queryKey: queryKeys.receipts(filters, user),
+				queryFn: () => fetchAllReceipts(filters),
+				enabled: user !== null
+			};
 		},
 		() => queryClient
 	);
@@ -92,7 +115,7 @@
 				<button
 					type="button"
 					aria-pressed={statusFilter === value}
-					onclick={() => (statusFilter = value)}
+					onclick={() => selectStatus(value)}
 					class="rounded-full border px-3 py-1.5 text-sm font-medium transition-colors
 						{value === ''
 						? statusFilter === value

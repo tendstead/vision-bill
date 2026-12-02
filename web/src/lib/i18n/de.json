@@ -226,6 +226,9 @@
 	},
 	"dashboard": {
 		"verifiedOnly": "Nur geprüfte Belege",
+		"verifiedSpendingOnly": "Die Ausgabenübersicht berücksichtigt nur geprüfte Belege.",
+		"needsReview": "Zu prüfen",
+		"allUnverified": "Alle ungeprüften Belege anzeigen",
 		"openStatistics": "Statistiken öffnen",
 		"loadError": "Übersicht konnte nicht geladen werden.",
 		"emptyTitle": "Noch keine geprüften Belege",

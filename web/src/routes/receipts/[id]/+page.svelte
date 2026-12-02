@@ -42,7 +42,10 @@
 		const fresh = await api.getReceipt(id);
 		queryClient.setQueryData(queryKeys.receipt(id), fresh);
 		editorRevision++;
-		await queryClient.invalidateQueries({ queryKey: ['statistics'] });
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: queryKeys.receipts() }),
+			queryClient.invalidateQueries({ queryKey: ['statistics'] })
+		]);
 	}
 
 	async function saveOnly(write: ReceiptWrite) {
