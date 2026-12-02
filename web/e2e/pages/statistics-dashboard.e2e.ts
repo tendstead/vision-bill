@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { registerUser } from '../helpers/auth';
 import { loadFixture } from '../helpers/fixtures';
 import { stubGuard } from '../helpers/stub';
-import { uploadFixture } from '../helpers/ui';
+import { confirmDialog, uploadFixture, waitForSnackbar } from '../helpers/ui';
 
 test.describe('statistics + dashboard', () => {
 	stubGuard();
@@ -11,9 +11,63 @@ test.describe('statistics + dashboard', () => {
 		await registerUser(context, 'e2e-stats');
 		await page.goto('/');
 		await expect(page.getByText('No verified receipts yet')).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Needs review' })).toBeHidden();
 		await page.goto('/statistics');
 		await expect(page.getByText('No statistics yet')).toBeVisible();
 		await expect(page.getByText('No collections yet')).toBeVisible();
+	});
+
+	test('dashboard links directly to the remaining unverified receipt', async ({
+		page,
+		context
+	}) => {
+		const fixture = await loadFixture('a');
+		const receiptId = await uploadFixture(page, context, fixture, { verify: false });
+		await page.goto('/');
+
+		const review = page.getByRole('region', { name: 'Needs review' });
+		const receipt = review.getByRole('link', { name: new RegExp(fixture.expected.merchant_name) });
+		await expect(receipt).toBeVisible();
+		await expect(review.getByRole('link', { name: 'View all unverified receipts' })).toBeHidden();
+		await receipt.click();
+		await expect(page).toHaveURL(new RegExp(`/receipts/${receiptId}$`));
+		await page.getByRole('button', { name: 'Verify' }).click();
+		await confirmDialog(page, 'Verify receipt?', 'Verify');
+		await waitForSnackbar(page, 'Receipt verified');
+		await expect(page.getByRole('button', { name: 'Verify' })).toBeHidden();
+		await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+		await expect(review).toBeHidden();
+	});
+
+	test('dashboard caps the list and links to the unverified filter', async ({ page, context }) => {
+		const fixture = await loadFixture('a');
+		const verifiedFixture = await loadFixture('b');
+		await uploadFixture(page, context, verifiedFixture);
+		for (let index = 0; index < 6; index += 1) {
+			await uploadFixture(page, context, fixture, { verify: false });
+		}
+		await page.goto('/');
+		const review = page.getByRole('region', { name: 'Needs review' });
+		await expect(review.getByRole('listitem')).toHaveCount(5);
+		await review.getByRole('link', { name: 'View all unverified receipts' }).click();
+		await expect(page.getByRole('button', { name: 'Unverified', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		await expect(page.getByText(fixture.expected.merchant_name, { exact: true })).toHaveCount(6);
+		const verifiedMerchant = page.getByText(verifiedFixture.expected.merchant_name, {
+			exact: true
+		});
+		await expect(verifiedMerchant).toBeHidden();
+		const all = page.getByRole('button', { name: 'All statuses', exact: true });
+		await all.click();
+		await expect(all).toHaveAttribute('aria-pressed', 'true');
+		await expect(verifiedMerchant).toBeVisible();
+		await page.goBack();
+		await expect(page.getByRole('button', { name: 'Unverified', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
 	});
 
 	test('populated statistics render all sections', async ({ page, context }) => {

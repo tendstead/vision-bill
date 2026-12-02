@@ -226,6 +226,9 @@
 	},
 	"dashboard": {
 		"verifiedOnly": "Verified receipts only",
+		"verifiedSpendingOnly": "Spending totals include verified receipts only.",
+		"needsReview": "Needs review",
+		"allUnverified": "View all unverified receipts",
 		"openStatistics": "Open statistics",
 		"loadError": "Could not load the dashboard.",
 		"emptyTitle": "No verified receipts yet",
