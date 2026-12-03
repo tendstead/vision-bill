@@ -1,9 +1,127 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import * as release from "./release.mjs";
 
 const sha = "a".repeat(40);
 const request = { run: "123", sha, bump: "patch" };
+const fastRetry = { sleep: async () => {}, random: () => 0.5 };
+
+function disconnected() {
+  return new TypeError("fetch failed", {
+    cause: Object.assign(new Error("private upstream detail"), {
+      code: "UND_ERR_SOCKET",
+    }),
+  });
+}
+
+test("the build command allows event loop progress and reports unsuccessful exits", async () => {
+  let progressed = false;
+  setImmediate(() => {
+    progressed = true;
+  });
+  const build = release.runBuild(process.execPath, ["-e", ""], {});
+  assert.equal(progressed, false);
+  await build;
+  assert.equal(progressed, true);
+  await assert.rejects(
+    release.runBuild(process.execPath, ["-e", "process.exit(7)"], {}),
+    /exit code 7/,
+  );
+  await assert.rejects(
+    release.runBuild(process.execPath, ["-e", "process.kill(process.pid)"], {}),
+    /SIGTERM/,
+  );
+});
+
+test("GitHub reads and note generation retry transient errors within a bounded budget", async () => {
+  const waits = [];
+  let calls = 0;
+  const api = release.githubApi(
+    "example/app",
+    "private-token",
+    async () => {
+      calls++;
+      if (calls === 1) throw disconnected();
+      if (calls === 2)
+        return new Response(null, {
+          status: 429,
+          headers: { "Retry-After": "5" },
+        });
+      return Response.json({ body: "Notes" });
+    },
+    { ...fastRetry, sleep: async (ms) => waits.push(ms) },
+  );
+  assert.deepEqual(await api("/releases/generate-notes", "POST", {}), {
+    body: "Notes",
+  });
+  assert.deepEqual(waits, [2000, 5000]);
+
+  calls = 0;
+  const unavailable = release.githubApi(
+    "example/app",
+    "private-token",
+    async () => {
+      calls++;
+      throw disconnected();
+    },
+    fastRetry,
+  );
+  await assert.rejects(unavailable("/releases/tags/v1.0.0"), (error) => {
+    assert.match(
+      error.message,
+      /GET.*releases\/tags\/v1\.0\.0.*UND_ERR_SOCKET/,
+    );
+    assert.doesNotMatch(error.message, /private upstream detail|private-token/);
+    return true;
+  });
+  assert.equal(calls, 5);
+
+  calls = 0;
+  const rateLimited = release.githubApi(
+    "example/app",
+    "private-token",
+    async () => {
+      calls++;
+      return new Response(null, {
+        status: 429,
+        headers: { "Retry-After": "120" },
+      });
+    },
+    fastRetry,
+  );
+  await assert.rejects(rateLimited("/releases/tags/v1.0.0"), /429/);
+  assert.equal(calls, 1);
+});
+
+test("the first GitHub release lookup recovers from a real socket disconnect", async (t) => {
+  let calls = 0;
+  const server = createServer((incoming, response) => {
+    if (++calls === 1) incoming.socket.destroy();
+    else {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ body: "Recovered" }));
+    }
+  });
+  t.after(() => server.close());
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const api = release.githubApi(
+    "example/app",
+    "fake-token",
+    (url, options) => {
+      return fetch(
+        `http://127.0.0.1:${server.address().port}${new URL(url).pathname}`,
+        options,
+      );
+    },
+    fastRetry,
+  );
+  assert.deepEqual(await api("/releases/tags/v1.0.0"), { body: "Recovered" });
+  assert.equal(calls, 2);
+});
 function repository(initial = []) {
   const records = structuredClone(initial);
   return {
@@ -174,6 +292,8 @@ test("tag adapter includes legacy versions, ignores prereleases and retries atom
     if (path === "/git/tags") return { sha: "tag-object" };
     if (path === "/git/refs")
       throw Object.assign(Error("conflict"), { status: 422 });
+    if (path === "/git/ref/tags/v1.2.4")
+      return { ref: "refs/tags/v1.2.4", object: { type: "commit", sha } };
     throw Error(`Unexpected path ${path}`);
   };
   const repo = release.tagRepository(api);
@@ -225,8 +345,15 @@ test("registry 404 permits a new image but denied and unavailable registries fai
       );
     else
       await assert.rejects(
-        release.existingImage(req, record, "secret", "actor", fetcher),
-        /lookup failed/,
+        release.existingImage(
+          req,
+          record,
+          "secret",
+          "actor",
+          fetcher,
+          fastRetry,
+        ),
+        /lookup .* failed/,
       );
   }
   await assert.rejects(
@@ -237,7 +364,7 @@ test("registry 404 permits a new image but denied and unavailable registries fai
       "actor",
       async () => new Response(null, { status: 403 }),
     ),
-    /authorization failed/,
+    /authorization GET \/token failed \(403\)/,
   );
 });
 test("existing matching image is reused by digest and mismatched images abort", async () => {
@@ -251,16 +378,31 @@ test("existing matching image is reused by digest and mismatched images abort", 
     },
   };
   const digest = "sha256:" + "d".repeat(64);
-  const fetcher = async (url) =>
-    url.startsWith("https://ghcr.io/token?")
-      ? Response.json({ token: "registry-token" })
-      : Response.json(manifest, {
-          headers: { "docker-content-digest": digest },
-        });
+  let authCalls = 0;
+  let manifestCalls = 0;
+  const fetcher = async (url) => {
+    if (url.startsWith("https://ghcr.io/token?")) {
+      if (++authCalls === 1) return new Response(null, { status: 502 });
+      return Response.json({ token: "registry-token" });
+    }
+    if (++manifestCalls === 1) throw disconnected();
+    return Response.json(manifest, {
+      headers: { "docker-content-digest": digest },
+    });
+  };
   assert.equal(
-    await release.existingImage(req, record, "secret", "actor", fetcher),
+    await release.existingImage(
+      req,
+      record,
+      "secret",
+      "actor",
+      fetcher,
+      fastRetry,
+    ),
     digest,
   );
+  assert.equal(authCalls, 2);
+  assert.equal(manifestCalls, 2);
   manifest.annotations["org.opencontainers.image.revision"] = "wrong";
   await assert.rejects(
     release.existingImage(req, record, "secret", "actor", fetcher),
@@ -319,11 +461,19 @@ test("full release binds tag, image and release to dispatch; recovery skips rebu
     let builds = 0;
     let releaseBody;
     let failRelease = true;
-    const command = (program, args, options) => {
-      if (program === "git") {
-        assert.deepEqual(args, ["rev-parse", "HEAD"]);
-        return sha + "\n";
-      }
+    let refCreated = false;
+    let refPosts = 0;
+    let releasePosts = 0;
+    let registryChecks = 0;
+    let disconnectedAfterBuild = false;
+    let buildMode = "success";
+    const logs = [];
+    const command = (program, args) => {
+      assert.equal(program, "git");
+      assert.deepEqual(args, ["rev-parse", "HEAD"]);
+      return sha + "\n";
+    };
+    const build = async (program, args, options) => {
       assert.equal(program, "docker");
       builds++;
       assert.equal(options.env.GITHUB_TOKEN, undefined);
@@ -344,15 +494,19 @@ test("full release binds tag, image and release to dispatch; recovery skips rebu
         ),
       );
       assert.deepEqual(args.slice(-2), ["--push", "."]);
+      await new Promise((resolve) => setImmediate(resolve));
       writeFileSync(
         args[args.indexOf("--metadata-file") + 1],
         JSON.stringify({ "containerimage.digest": digest }),
       );
-      published = digest;
+      published =
+        buildMode === "conflict" ? "sha256:" + "e".repeat(64) : digest;
+      if (buildMode === "lost push response")
+        throw Error("Docker build failed with exit code 1");
     };
     const api = async (path, method = "GET", body) => {
       if (path.startsWith("/git/matching-refs/"))
-        return tag
+        return refCreated
           ? [
               {
                 ref: "refs/tags/v0.1.0",
@@ -366,9 +520,13 @@ test("full release binds tag, image and release to dispatch; recovery skips rebu
         return { sha: "object" };
       }
       if (path === "/git/tags/object") return tag;
+      if (path === "/git/ref/tags/v0.1.0")
+        return refCreated ? { object: { type: "tag", sha: "object" } } : null;
       if (path === "/git/refs") {
         assert.equal(body.ref, "refs/tags/v0.1.0");
-        return {};
+        refPosts++;
+        refCreated = true;
+        throw Object.assign(Error("Lost ref response"), { status: 503 });
       }
       if (path === "/releases/tags/v0.1.0")
         return releaseBody
@@ -380,27 +538,66 @@ test("full release binds tag, image and release to dispatch; recovery skips rebu
       }
       if (path === "/releases") {
         assert.equal(published, digest);
-        if (failRelease) throw Error("GitHub temporarily unavailable");
+        releasePosts++;
+        if (failRelease)
+          throw Object.assign(Error("GitHub denied publishing"), {
+            status: 403,
+          });
         releaseBody = body;
-        return {};
+        throw Object.assign(Error("Lost release response"), { status: 503 });
       }
       throw Error("Unexpected API " + path);
     };
     const dependencies = {
       env,
       command,
-      api,
-      lookup: async () => published || null,
+      build,
+      log: (message) => logs.push(message),
+      fetcher: async (url, options) => {
+        const path = new URL(url).pathname.replace("/repos/example/app", "");
+        if (
+          published &&
+          !disconnectedAfterBuild &&
+          path === "/releases/tags/v0.1.0"
+        ) {
+          disconnectedAfterBuild = true;
+          throw disconnected();
+        }
+        try {
+          const result = await api(
+            path,
+            options.method,
+            options.body && JSON.parse(options.body),
+          );
+          return result === null
+            ? new Response(null, { status: 404 })
+            : Response.json(result);
+        } catch (error) {
+          if (!error.status) throw error;
+          return new Response(null, { status: error.status });
+        }
+      },
+      retryOptions: fastRetry,
+      lookup: async () => (++registryChecks < 3 ? null : published),
     };
     await assert.rejects(
       release.runWorkflow(dependencies),
-      /temporarily unavailable/,
+      /POST \/releases failed \(403\)/,
     );
     assert.equal(builds, 1);
+    assert.equal(refPosts, 1);
+    assert.equal(registryChecks, 3);
+    assert.equal(disconnectedAfterBuild, true);
+    assert.ok(logs.some((entry) => entry.includes("UND_ERR_SOCKET")));
+    assert.doesNotMatch(
+      logs.join("\n"),
+      /private upstream detail|private-token/,
+    );
     assert.equal(releaseBody, undefined);
     failRelease = false;
     await release.runWorkflow(dependencies);
     assert.equal(builds, 1);
+    assert.equal(releasePosts, 2);
     assert.equal(releaseBody.tag_name, "v0.1.0");
     assert.equal(releaseBody.target_commitish, sha);
     assert.match(releaseBody.body, /ghcr.io\/example\/app@sha256:dddd/);
@@ -408,6 +605,23 @@ test("full release binds tag, image and release to dispatch; recovery skips rebu
     await release.runWorkflow(dependencies);
     assert.equal(builds, 1);
     assert.match(readFileSync(summary, "utf8"), /v0.1.0/);
+
+    published = undefined;
+    releaseBody = undefined;
+    buildMode = "conflict";
+    await assert.rejects(
+      release.runWorkflow(dependencies),
+      /differs from the Docker build digest/,
+    );
+    assert.equal(builds, 2);
+    assert.equal(releasePosts, 2);
+
+    published = undefined;
+    buildMode = "lost push response";
+    await release.runWorkflow(dependencies);
+    assert.equal(builds, 3);
+    assert.equal(refPosts, 1);
+    assert.equal(releasePosts, 3);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

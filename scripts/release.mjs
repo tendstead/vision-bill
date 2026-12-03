@@ -1,11 +1,135 @@
 import { readFileSync, mkdtempSync, rmSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const marker = "Tendstead release allocation\n";
+const digestPattern = /^sha256:[a-f0-9]{64}$/;
+const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
+const networkCodes = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EPIPE",
+  "ETIMEDOUT",
+  "EAI_AGAIN",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "TimeoutError",
+]);
+
+function transportCode(error) {
+  if (networkCodes.has(error?.code)) return error.code;
+  if (networkCodes.has(error?.name)) return error.name;
+  if (error?.cause) return transportCode(error.cause);
+  if (error instanceof AggregateError)
+    return error.errors.map(transportCode).find(Boolean);
+}
+
+function isTransient(error) {
+  return transientStatuses.has(error?.status) || Boolean(transportCode(error));
+}
+
+function retryAfter(value) {
+  if (!value) return 0;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  return Math.max(0, Date.parse(value) - Date.now()) || 0;
+}
+
+async function retry(
+  operation,
+  {
+    sleep: pause = sleep,
+    random = Math.random,
+    shouldRetry = isTransient,
+    onRetry,
+  } = {},
+  reconcile,
+) {
+  let waited = 0;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      const transient = shouldRetry(error);
+      if (
+        !transient &&
+        !(reconcile && ([409, 422].includes(error.status) || error.ambiguous))
+      )
+        throw error;
+      const wait = Math.max(
+        2000 * 2 ** attempt * (0.8 + random() * 0.4),
+        error.retryAfter || 0,
+      );
+      const again = transient && attempt < 4 && waited + wait <= 45_000;
+      if (again) {
+        onRetry?.(error.message, wait);
+        await pause(wait);
+        waited += wait;
+      }
+      if (reconcile) {
+        const remote = await reconcile();
+        if (remote !== undefined) return remote;
+      }
+      if (!again) throw error;
+    }
+  }
+}
+
+async function requestJson(fetcher, url, options, stage, allowMissing = false) {
+  let response;
+  let data = null;
+  try {
+    response = await fetcher(url, {
+      ...options,
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.ok && response.status !== 204) data = await response.json();
+    else await response.body?.cancel().catch(() => {});
+  } catch (cause) {
+    // Fetch and JSON parse errors can contain credentials or response text.
+    const code = transportCode(cause);
+    throw Object.assign(
+      Error(`${stage} failed (${code || "invalid or unavailable response"})`),
+      {
+        code,
+        ambiguous: response?.ok && options.method === "POST",
+      },
+    );
+  }
+  if (allowMissing && response.status === 404) return null;
+  if (!response.ok) {
+    throw Object.assign(Error(`${stage} failed (${response.status})`), {
+      status: response.status,
+      retryAfter: retryAfter(response.headers.get("retry-after")),
+    });
+  }
+  return { data, headers: response.headers };
+}
+
+export function runBuild(program, args, options) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, options);
+    child.once("error", (error) => {
+      const code = ["ENOENT", "EACCES", "EPERM"].includes(error.code)
+        ? ` (${error.code})`
+        : "";
+      reject(Error(`Could not start Docker build${code}`));
+    });
+    child.once("close", (code, signal) => {
+      if (code === 0) resolve();
+      else
+        reject(
+          Error(`Docker build failed with ${signal || `exit code ${code}`}`),
+        );
+    });
+  });
+}
+
 function parts(version) {
   if (!semver.test(version)) throw Error("Invalid semantic version");
   const values = version.split(".").map(Number);
@@ -88,7 +212,7 @@ export async function allocateVersion(repository, request) {
 }
 export async function publishRelease(record, publisher) {
   const digest = await publisher.image(record);
-  if (!/^sha256:[a-f0-9]{64}$/.test(digest || ""))
+  if (!digestPattern.test(digest || ""))
     throw Error("Registry returned an invalid digest");
   await publisher.release(record, digest);
   return digest;
@@ -105,31 +229,54 @@ export function verifyImage(manifest, record, source) {
         "Existing image does not match this release; refusing to overwrite it",
       );
 }
-export function githubApi(repository, token, fetcher = fetch) {
+export function githubApi(repository, token, fetcher = fetch, retryOptions) {
   return async (path, method = "GET", body) => {
-    const response = await fetcher(
-      `https://api.github.com/repos/${repository}${path}`,
-      {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-          "Content-Type": "application/json",
+    const send = () =>
+      requestJson(
+        fetcher,
+        `https://api.github.com/repos/${repository}${path}`,
+        {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      },
-    );
-    if (response.status === 404 && method === "GET") return null;
-    if (!response.ok) {
-      const error = Error(`GitHub API ${method} failed (${response.status})`);
-      error.status = response.status;
-      throw error;
-    }
-    return response.status === 204 ? null : response.json();
+        `GitHub API ${method} ${path}`,
+        method === "GET",
+      );
+    const response =
+      method === "GET" || path === "/releases/generate-notes"
+        ? await retry(send, retryOptions)
+        : await send();
+    return response?.data ?? null;
   };
 }
-export function tagRepository(api) {
+export function tagRepository(api, retryOptions) {
+  async function readRecord(ref, version) {
+    if (ref.object.type !== "tag") return { version };
+    const tag = await api(`/git/tags/${ref.object.sha}`);
+    if (!tag) throw Error("Missing release tag object");
+    if (!tag.message?.startsWith(marker)) return { version };
+    let record;
+    try {
+      record = JSON.parse(tag.message.slice(marker.length));
+    } catch {
+      throw Error("Invalid release allocation tag");
+    }
+    if (
+      record?.version !== version ||
+      record.sha !== tag.object.sha ||
+      tag.object.type !== "commit" ||
+      !/^\d+$/.test(record.run || "") ||
+      !["patch", "minor", "major"].includes(record.bump)
+    )
+      throw Error("Invalid release allocation tag");
+    return record;
+  }
   return {
     async list() {
       const records = [];
@@ -139,42 +286,41 @@ export function tagRepository(api) {
         const version = ref.ref.replace("refs/tags/v", "");
         if (!semver.test(version)) continue;
         parts(version);
-        let record = { version };
-        if (ref.object.type === "tag") {
-          const tag = await api(`/git/tags/${ref.object.sha}`);
-          if (tag?.message.startsWith(marker)) {
-            record = JSON.parse(tag.message.slice(marker.length));
-            if (
-              record.version !== version ||
-              record.sha !== tag.object.sha ||
-              tag.object.type !== "commit" ||
-              !/^\d+$/.test(record.run || "") ||
-              !["patch", "minor", "major"].includes(record.bump)
-            )
-              throw Error("Invalid release allocation tag");
-          }
-        }
-        records.push(record);
+        records.push(await readRecord(ref, version));
       }
       return records;
     },
     async create(record) {
-      const tag = await api("/git/tags", "POST", {
-        tag: `v${record.version}`,
-        message: marker + JSON.stringify(record),
-        object: record.sha,
-        type: "commit",
-      });
-      try {
-        await api("/git/refs", "POST", {
-          ref: `refs/tags/v${record.version}`,
-          sha: tag.sha,
-        });
-        return true;
-      } catch (error) {
-        if (error.status === 422) return false;
-        throw error;
-      }
+      // An annotated tag object does not reserve anything until its ref exists.
+      const tag = await retry(
+        () =>
+          api("/git/tags", "POST", {
+            tag: `v${record.version}`,
+            message: marker + JSON.stringify(record),
+            object: record.sha,
+            type: "commit",
+          }),
+        retryOptions,
+      );
+      return retry(
+        async () => {
+          await api("/git/refs", "POST", {
+            ref: `refs/tags/v${record.version}`,
+            sha: tag.sha,
+          });
+          return true;
+        },
+        retryOptions,
+        async () => {
+          const ref = await api(`/git/ref/tags/v${record.version}`);
+          if (!ref) return undefined;
+          const reserved = await readRecord(ref, record.version);
+          if (reserved.run !== record.run) return false;
+          if (reserved.sha !== record.sha || reserved.bump !== record.bump)
+            throw Error("Allocated release identity changed");
+          return true;
+        },
+      );
     },
   };
 }
@@ -185,47 +331,93 @@ export async function existingImage(
   token,
   actor,
   fetcher = fetch,
+  retryOptions,
 ) {
   const repository = request.image.slice("ghcr.io/".length);
-  const auth = await fetcher(
-    `https://ghcr.io/token?service=ghcr.io&scope=${encodeURIComponent(`repository:${repository}:pull,push`)}`,
-    {
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${actor}:${token}`).toString("base64")}`,
-      },
-    },
+  const auth = await retry(
+    () =>
+      requestJson(
+        fetcher,
+        `https://ghcr.io/token?service=ghcr.io&scope=${encodeURIComponent(`repository:${repository}:pull,push`)}`,
+        {
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${actor}:${token}`).toString("base64")}`,
+          },
+        },
+        "GHCR authorization GET /token",
+      ),
+    retryOptions,
   );
-  if (!auth.ok) throw Error(`GHCR authorization failed (${auth.status})`);
-  const credentials = await auth.json();
-  if (!credentials.token) throw Error("GHCR authorization returned no token");
-  const response = await fetcher(
-    `https://ghcr.io/v2/${repository}/manifests/${record.version}`,
-    {
-      headers: {
-        Authorization: `Bearer ${credentials.token}`,
-        Accept:
-          "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json",
-      },
-    },
+  if (!auth.data?.token) throw Error("GHCR authorization returned no token");
+  const manifest = await retry(
+    () =>
+      requestJson(
+        fetcher,
+        `https://ghcr.io/v2/${repository}/manifests/${record.version}`,
+        {
+          headers: {
+            Authorization: `Bearer ${auth.data.token}`,
+            Accept:
+              "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json",
+          },
+        },
+        `GHCR image lookup GET /v2/${repository}/manifests/${record.version}`,
+        true,
+      ),
+    retryOptions,
   );
-  if (response.status === 404) return null;
-  if (!response.ok)
-    throw Error(`GHCR image lookup failed (${response.status})`);
+  if (!manifest) return null;
   verifyImage(
-    await response.json(),
+    manifest.data,
     record,
     `https://github.com/${request.repository}`,
   );
-  const digest = response.headers.get("docker-content-digest");
-  if (!/^sha256:[a-f0-9]{64}$/.test(digest || ""))
+  const digest = manifest.headers.get("docker-content-digest");
+  if (!digestPattern.test(digest || ""))
     throw Error("GHCR returned an invalid digest");
   return digest;
 }
+
+async function waitForImage(lookup, options) {
+  const notVisible = Error("Pushed image is not visible in GHCR");
+  try {
+    return await retry(
+      async () => {
+        const digest = await lookup();
+        if (!digest) throw notVisible;
+        return digest;
+      },
+      { ...options, shouldRetry: (error) => error === notVisible },
+    );
+  } catch (error) {
+    if (error === notVisible) return null;
+    throw error;
+  }
+}
+
+function buildDigest(metadata) {
+  let contents;
+  try {
+    contents = JSON.parse(readFileSync(metadata, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw Error("Could not read Docker build digest metadata");
+  }
+  const digest = contents?.["containerimage.digest"];
+  if (!digestPattern.test(digest || ""))
+    throw Error("Docker build returned an invalid digest");
+  return digest;
+}
+
 export async function runWorkflow({
   env = process.env,
   command = execFileSync,
+  build = command === execFileSync ? runBuild : command,
   api,
-  lookup = existingImage,
+  fetcher = fetch,
+  retryOptions: retryOverrides,
+  lookup,
+  log = console.log,
 } = {}) {
   const request = releaseRequest(
     env,
@@ -238,18 +430,33 @@ export async function runWorkflow({
     throw Error("Checkout does not match dispatch commit");
   if (!env.GITHUB_TOKEN || !env.GITHUB_ACTOR)
     throw Error("GitHub workflow credentials are required");
-  api ??= githubApi(request.repository, env.GITHUB_TOKEN);
-  const record = await allocateVersion(tagRepository(api), request);
+  const retryOptions = {
+    onRetry: (message, delay) =>
+      log(`${message}. Checking again in ${(delay / 1000).toFixed(1)}s`),
+    ...retryOverrides,
+  };
+  lookup ??= (...args) => existingImage(...args, fetcher, retryOptions);
+  api ??= githubApi(
+    request.repository,
+    env.GITHUB_TOKEN,
+    fetcher,
+    retryOptions,
+  );
+  const record = await allocateVersion(
+    tagRepository(api, retryOptions),
+    request,
+  );
+  log(`Reserved v${record.version} for run ${record.run}`);
   const source = `https://github.com/${request.repository}`;
   const digest = await publishRelease(record, {
     async image(r) {
-      const existing = await lookup(
-        request,
-        r,
-        env.GITHUB_TOKEN,
-        env.GITHUB_ACTOR,
-      );
-      if (existing) return existing;
+      const findImage = () =>
+        lookup(request, r, env.GITHUB_TOKEN, env.GITHUB_ACTOR);
+      const existing = await findImage();
+      if (existing) {
+        log(`Reusing verified v${r.version} image`);
+        return existing;
+      }
       const directory = mkdtempSync(join(tmpdir(), "release-"));
       try {
         const metadata = join(directory, "metadata.json");
@@ -279,42 +486,75 @@ export async function runWorkflow({
         // Build subprocess receives no GitHub API token. Registry credentials are
         // managed by docker/login-action outside the build context.
         const { GITHUB_TOKEN: _token, ...buildEnv } = env;
-        command("docker", [...args, "--push", "."], {
-          stdio: "inherit",
-          env: buildEnv,
-        });
-        return JSON.parse(readFileSync(metadata, "utf8"))[
-          "containerimage.digest"
-        ];
+        let pushError;
+        log(`Building and pushing v${r.version}`);
+        try {
+          await build("docker", [...args, "--push", "."], {
+            stdio: "inherit",
+            env: buildEnv,
+          });
+        } catch (error) {
+          pushError = error;
+          log(
+            `Docker build did not confirm the push for v${r.version}; checking GHCR`,
+          );
+        }
+        const expected = buildDigest(metadata);
+        if (!pushError && !expected)
+          throw Error("Docker build returned no digest metadata");
+        const digest = await waitForImage(findImage, retryOptions);
+        if (!digest)
+          throw (
+            pushError ||
+            Error("Pushed image is not visible in GHCR after polling")
+          );
+        if (expected && digest !== expected)
+          throw Error("GHCR image digest differs from the Docker build digest");
+        log(`Verified v${r.version} image in GHCR`);
+        return digest;
       } finally {
         rmSync(directory, { recursive: true, force: true });
       }
     },
     async release(r, imageDigest) {
-      const existing = await api(`/releases/tags/v${r.version}`);
       const reference = `${request.image}@${imageDigest}`;
-      if (existing) {
+      const digestLine = `Digest: \`${reference}\``;
+      const commitLine = `Commit: \`${r.sha}\``;
+      const reconcile = async () => {
+        const existing = await api(`/releases/tags/v${r.version}`);
+        if (!existing) return undefined;
+        const lines = existing.body?.split(/\r?\n/) || [];
         if (
           existing.draft ||
           existing.prerelease ||
-          !existing.body?.includes(reference)
+          !lines.includes(digestLine) ||
+          !lines.includes(commitLine)
         )
           throw Error("Existing GitHub release does not match published image");
-        return;
-      }
+        return true;
+      };
+      if (await reconcile()) return;
+      log(`Publishing GitHub release v${r.version}`);
       const notes = await api("/releases/generate-notes", "POST", {
         tag_name: `v${r.version}`,
         target_commitish: r.sha,
       });
-      await api("/releases", "POST", {
-        tag_name: `v${r.version}`,
-        target_commitish: r.sha,
-        name: `v${r.version}`,
-        body: `${notes.body}\n\nImage: \`${request.image}:${r.version}\`\nDigest: \`${reference}\`\nCommit: \`${r.sha}\``,
-        draft: false,
-        prerelease: false,
-        make_latest: "false",
-      });
+      if (typeof notes?.body !== "string")
+        throw Error("GitHub returned invalid release notes");
+      await retry(
+        () =>
+          api("/releases", "POST", {
+            tag_name: `v${r.version}`,
+            target_commitish: r.sha,
+            name: `v${r.version}`,
+            body: `${notes.body}\n\nImage: \`${request.image}:${r.version}\`\n${digestLine}\n${commitLine}`,
+            draft: false,
+            prerelease: false,
+            make_latest: "false",
+          }),
+        retryOptions,
+        reconcile,
+      );
     },
   });
   if (env.GITHUB_STEP_SUMMARY)
@@ -325,6 +565,15 @@ export async function runWorkflow({
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   runWorkflow().catch((error) => {
-    console.error(error.message);
+    // Keep stack frames for diagnosis without logging upstream error bodies or causes.
+    const frames =
+      error.stack?.split("\n").filter((line) => line.startsWith("    at ")) ||
+      [];
+    console.error(
+      [
+        error instanceof SyntaxError ? "Invalid release JSON" : error.message,
+        ...frames,
+      ].join("\n"),
+    );
     process.exitCode = 1;
   });
