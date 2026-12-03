@@ -4546,7 +4546,7 @@
      "total"
     ],
     "title": "ReceiptUpdate",
-    "description": "PUT body: the receipt fields plus the collection membership to set.\n\n``collection_ids`` distinguishes \"omitted\" (None -> leave memberships\nuntouched) from an explicit empty list (clear all memberships)."
+    "description": "PUT body with receipt fields and optional collection IDs. Omitting collection_ids preserves all memberships. An explicit empty list clears the memberships the caller can see."
    },
    "ReceiptWithDetails": {
     "properties": {

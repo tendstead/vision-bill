@@ -465,7 +465,9 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 		return nil, err
 	}
 
-	cr, err := s.Pool.Query(ctx, `SELECT collection_id::text FROM receipt_collections WHERE receipt_id = $1::uuid`, id)
+	collectionArgs := []any{id}
+	cr, err := s.Pool.Query(ctx, `SELECT c.id::text FROM receipt_collections rc JOIN collections c ON c.id = rc.collection_id
+		WHERE rc.receipt_id = $1::uuid`+scopeClause(sc, &collectionArgs, "c.user_id"), collectionArgs...)
 	if err != nil {
 		return nil, err
 	}

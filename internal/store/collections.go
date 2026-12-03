@@ -66,12 +66,13 @@ func (s *Store) CreateCollection(ctx context.Context, userID, name string, color
 	return out, err
 }
 
-func (s *Store) totalsFor(ctx context.Context, q interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, id string) ([]domain.CurrencyTotal, error) {
-	rows, err := q.Query(ctx, `SELECT r.currency, SUM(r.total)::text AS total
+func (s *Store) totalsFor(ctx context.Context, id string, sc Scope) ([]domain.CurrencyTotal, error) {
+	args := []any{id}
+	sql := `SELECT r.currency, SUM(r.total)::text AS total
 		FROM receipt_collections rc JOIN receipts r ON r.id = rc.receipt_id
-		WHERE rc.collection_id = $1::uuid GROUP BY r.currency ORDER BY SUM(r.total) DESC`, id)
+		WHERE rc.collection_id = $1::uuid` + scopeClause(sc, &args, "r.user_id") + `
+		GROUP BY r.currency ORDER BY SUM(r.total) DESC`
+	rows, err := s.Pool.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +93,9 @@ func (s *Store) totalsFor(ctx context.Context, q interface {
 // ListCollections returns collections ordered by name with counts and totals.
 func (s *Store) ListCollections(ctx context.Context, sc Scope) ([]domain.CollectionSummary, error) {
 	args := []any{}
-	sql := `SELECT ` + collectionCols + `, (SELECT COUNT(*)::int FROM receipt_collections rc WHERE rc.collection_id = c.id) AS cnt
+	sql := `SELECT ` + collectionCols + `, (SELECT COUNT(*)::int
+			FROM receipt_collections rc JOIN receipts r ON r.id = rc.receipt_id
+			WHERE rc.collection_id = c.id` + scopeClause(sc, &args, "r.user_id") + `) AS cnt
 		FROM collections c WHERE 1=1` + scopeClause(sc, &args, "c.user_id") + ` ORDER BY c.name`
 	rows, err := s.Pool.Query(ctx, sql, args...)
 	if err != nil {
@@ -114,7 +117,7 @@ func (s *Store) ListCollections(ctx context.Context, sc Scope) ([]domain.Collect
 	}
 	for i := range out {
 		if out[i].ReceiptCount > 0 {
-			t, err := s.totalsFor(ctx, s.Pool, out[i].ID)
+			t, err := s.totalsFor(ctx, out[i].ID, sc)
 			if err != nil {
 				return nil, err
 			}
@@ -136,7 +139,7 @@ func (s *Store) CollectionDetail(ctx context.Context, id string, sc Scope) (*dom
 	if err != nil || c == nil {
 		return nil, err
 	}
-	totals, err := s.totalsFor(ctx, s.Pool, id)
+	totals, err := s.totalsFor(ctx, id, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -188,9 +191,15 @@ func (s *Store) DeleteCollection(ctx context.Context, id string, sc Scope) (bool
 
 // CollectionExists reports whether the caller can see the collection.
 func (s *Store) CollectionExists(ctx context.Context, id string, sc Scope) (bool, error) {
+	return collectionExists(ctx, s.Pool, id, sc)
+}
+
+func collectionExists(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, id string, sc Scope) (bool, error) {
 	args := []any{id}
 	var x int
-	err := s.Pool.QueryRow(ctx, `SELECT 1 FROM collections c WHERE c.id = $1::uuid`+scopeClause(sc, &args, "c.user_id"), args...).Scan(&x)
+	err := q.QueryRow(ctx, `SELECT 1 FROM collections c WHERE c.id = $1::uuid`+scopeClause(sc, &args, "c.user_id"), args...).Scan(&x)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -257,28 +266,33 @@ func (s *Store) UnassignReceipt(ctx context.Context, collectionID, receiptID str
 	return tag.RowsAffected() > 0, err
 }
 
-// SetReceiptCollections replaces a receipt's memberships after verifying that
-// the receipt and every collection are visible to the caller. It returns
-// ErrNotFound with a message naming the missing entity.
+// SetReceiptCollections replaces the visible memberships of a visible receipt.
+// It returns ErrNotFound if the receipt or any requested collection is inaccessible.
 func (s *Store) SetReceiptCollections(ctx context.Context, receiptID string, collectionIDs []string, sc Scope) error {
-	r, err := s.ReceiptByID(ctx, receiptID, sc)
-	if err != nil {
-		return err
-	}
-	if r == nil {
-		return fmt.Errorf("Receipt not found: %w", ErrNotFound)
-	}
-	for _, c := range collectionIDs {
-		ok, err := s.CollectionExists(ctx, c, sc)
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		args := []any{receiptID}
+		var exists int
+		// Serialize replacements for the same receipt, including an empty selection.
+		err := tx.QueryRow(ctx, `SELECT 1 FROM receipts r WHERE r.id = $1::uuid`+
+			scopeClause(sc, &args, "r.user_id")+` FOR NO KEY UPDATE`, args...).Scan(&exists)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("Receipt not found: %w", ErrNotFound)
+		}
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return fmt.Errorf("Collection not found: %w", ErrNotFound)
+		for _, c := range collectionIDs {
+			ok, err := collectionExists(ctx, tx, c, sc)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("Collection not found: %w", ErrNotFound)
+			}
 		}
-	}
-	return s.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM receipt_collections WHERE receipt_id = $1::uuid`, receiptID); err != nil {
+		args = []any{receiptID}
+		if _, err := tx.Exec(ctx, `DELETE FROM receipt_collections rc USING collections c
+			WHERE rc.receipt_id = $1::uuid AND rc.collection_id = c.id`+scopeClause(sc, &args, "c.user_id"), args...); err != nil {
 			return err
 		}
 		for _, c := range collectionIDs {
