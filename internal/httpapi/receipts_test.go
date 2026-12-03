@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -279,4 +281,118 @@ func TestCollectionsAndTags(t *testing.T) {
 	if r := e.do("GET", "/api/v1/tags/categories", nil, alice.cookie); !strings.HasPrefix(r.Body.String(), `[{"code":"unknown"},{"code":"other"}`) {
 		t.Fatalf("categories: %s", r.Body)
 	}
+}
+
+func TestCollectionTotalsFollowReceiptVisibility(t *testing.T) {
+	e := newEnv(t, true)
+	alice, bob, admin := e.user(t, "alice", false), e.user(t, "bob", false), e.user(t, "admin", true)
+	visible := e.seed(t, alice, receiptBody, "verified")
+	hiddenEUR := e.seed(t, bob, receiptBody, "verified")
+	hiddenUSD := e.seed(t, bob, strings.Replace(receiptBody, `"EUR"`, `"USD"`, 1), "verified")
+	const path = "/api/v1/collections"
+	collectionID := e.do("POST", path, `{"name":"Mixed ownership"}`, alice.cookie).json(t)["id"].(string)
+	for _, id := range []string{visible, hiddenEUR, hiddenUSD} {
+		if err := e.st.AssignReceipt(t.Context(), collectionID, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.cfg.Update(func(c *configT) error { c.Auth.AdminCanSeeAll = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		viewer   actor
+		receipts []string
+		totals   []domain.CurrencyTotal
+	}{
+		{"owner", alice, []string{visible}, []domain.CurrencyTotal{{Currency: "EUR", Total: "3.57"}}},
+		{"admin with broader access", admin, []string{visible, hiddenEUR, hiddenUSD}, []domain.CurrencyTotal{{Currency: "EUR", Total: "7.14"}, {Currency: "USD", Total: "3.57"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			list := e.do("GET", path, nil, tc.viewer.cookie)
+			var summaries []struct {
+				ID           string
+				ReceiptCount int `json:"receipt_count"`
+				Totals       []domain.CurrencyTotal
+			}
+			if err := json.Unmarshal(list.Body.Bytes(), &summaries); list.Code != 200 || err != nil {
+				t.Fatalf("list: %d %s (%v)", list.Code, list.Body, err)
+			}
+			if len(summaries) != 1 || summaries[0].ID != collectionID || summaries[0].ReceiptCount != len(tc.receipts) || !slices.Equal(summaries[0].Totals, tc.totals) {
+				t.Errorf("unexpected collection summary: %s", list.Body)
+			}
+			detail := e.do("GET", path+"/"+collectionID, nil, tc.viewer.cookie)
+			var collection struct {
+				Receipts []struct{ ID string }
+				Totals   []domain.CurrencyTotal
+			}
+			if err := json.Unmarshal(detail.Body.Bytes(), &collection); detail.Code != 200 || err != nil {
+				t.Fatalf("detail: %d %s (%v)", detail.Code, detail.Body, err)
+			}
+			var ids []string
+			for _, receipt := range collection.Receipts {
+				ids = append(ids, receipt.ID)
+			}
+			wantIDs := slices.Clone(tc.receipts)
+			slices.Sort(ids)
+			slices.Sort(wantIDs)
+			if !slices.Equal(ids, wantIDs) || !slices.Equal(collection.Totals, tc.totals) {
+				t.Errorf("detail receipts = %v, totals = %v, want %v and %v", ids, collection.Totals, wantIDs, tc.totals)
+			}
+		})
+	}
+}
+
+func TestReceiptCollectionEditPreservesHiddenMemberships(t *testing.T) {
+	e := newEnv(t, true)
+	alice, bob, admin := e.user(t, "alice", false), e.user(t, "bob", false), e.user(t, "admin", true)
+	rid := e.seed(t, alice, receiptBody, "verified")
+	createCollection := func(name string, owner actor) string {
+		r := e.do("POST", "/api/v1/collections", map[string]string{"name": name}, owner.cookie)
+		if r.Code != 201 {
+			t.Fatalf("create collection: %d %s", r.Code, r.Body)
+		}
+		return r.json(t)["id"].(string)
+	}
+	old := createCollection("Previous", alice)
+	selected := createCollection("Selected", alice)
+	hidden := createCollection("Hidden", bob)
+	for _, id := range []string{old, hidden} {
+		if err := e.st.AssignReceipt(t.Context(), id, rid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.cfg.Update(func(c *configT) error { c.Auth.AdminCanSeeAll = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/receipts/" + rid
+	checkMemberships := func(viewer actor, want ...string) {
+		t.Helper()
+		r := e.do("GET", path, nil, viewer.cookie)
+		var receipt struct {
+			CollectionIDs []string `json:"collection_ids"`
+		}
+		if err := json.Unmarshal(r.Body.Bytes(), &receipt); r.Code != 200 || err != nil {
+			t.Fatalf("detail: %d %s (%v)", r.Code, r.Body, err)
+		}
+		slices.Sort(receipt.CollectionIDs)
+		slices.Sort(want)
+		if !slices.Equal(receipt.CollectionIDs, want) {
+			t.Errorf("viewer %s got memberships %v, want %v", viewer.id, receipt.CollectionIDs, want)
+		}
+	}
+	checkMemberships(alice, old)
+	setSelection := func(selection string) {
+		t.Helper()
+		body := strings.Replace(receiptBody, `"confidence": 90`, `"confidence": 90, "collection_ids": `+selection, 1)
+		if r := e.do("PUT", path, body, alice.cookie); r.Code != 200 {
+			t.Fatalf("edit selection %s: %d %s", selection, r.Code, r.Body)
+		}
+	}
+	setSelection(`["` + selected + `"]`)
+	checkMemberships(alice, selected)
+	checkMemberships(admin, hidden, selected)
+	setSelection(`[]`)
+	checkMemberships(alice)
+	checkMemberships(admin, hidden)
 }
