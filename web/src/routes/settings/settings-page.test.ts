@@ -1,0 +1,107 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import { queryClient } from '$lib/query/client';
+import type { LlmCatalogResult } from '$lib/types';
+import SettingsPage from './+page.svelte';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+
+const original = {
+	llm: {
+		provider: 'openai',
+		host: 'http://saved.example/v1',
+		model_name: 'original',
+		temperature: 0
+	},
+	allow_registration: false
+};
+
+afterEach(() => {
+	cleanup();
+	queryClient.clear();
+	vi.unstubAllGlobals();
+});
+
+function renderSettings(
+	models: LlmCatalogResult['models'],
+	result: Partial<LlmCatalogResult> = {}
+) {
+	const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+		if (path.endsWith('/llm/test')) {
+			return Response.json({
+				outcome: models.length ? 'listed' : 'unsupported',
+				reached: true,
+				authentication: 'accepted',
+				models,
+				...result
+			});
+		}
+		const settings = init?.method === 'PUT' ? JSON.parse(String(init.body)) : original;
+		return Response.json({ ...settings, restart_required: true, sources: {} });
+	});
+	vi.stubGlobal('fetch', fetch);
+	render(SettingsPage);
+	return fetch;
+}
+
+it('tests with no draft data and saves only after selecting and submitting an exact model ID', async () => {
+	const fetch = renderSettings([
+		{ id: 'namespace/Model:Tag', image_input: 'supported' },
+		{ id: 'text-only', image_input: 'unsupported' },
+		{ id: 'unspecified', image_input: 'unknown' }
+	]);
+	const input = (await screen.findByRole('textbox', { name: /Default model/ })) as HTMLInputElement;
+	const host = screen.getByRole('textbox', { name: /Host/ });
+	const test = screen.getByRole('button', { name: 'Test saved LLM connection' });
+	expect(fetch.mock.calls.filter(([path]) => path.endsWith('/llm/test'))).toHaveLength(0);
+	await fireEvent.input(host, { target: { value: 'http://unsaved.example' } });
+	await fireEvent.click(test);
+
+	const picker = (await screen.findByRole('combobox', {
+		name: 'Models from the saved endpoint'
+	})) as HTMLSelectElement;
+	expect(picker.disabled).toBe(true);
+	expect(input.value).toBe('original');
+	expect(fetch.mock.calls.find(([path]) => path.endsWith('/llm/test'))?.[1]).toMatchObject({
+		method: 'POST'
+	});
+	expect(fetch.mock.calls.find(([path]) => path.endsWith('/llm/test'))?.[1]?.body).toBeUndefined();
+
+	await fireEvent.input(host, { target: { value: original.llm.host } });
+	await fireEvent.change(picker, { target: { value: 'namespace/Model:Tag' } });
+	expect(input.value).toBe('namespace/Model:Tag');
+	expect(screen.getByRole('option', { name: /Image input unsupported/ })).toBeDefined();
+	expect(screen.getByRole('option', { name: /Image support unknown/ })).toBeDefined();
+	expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await screen.findByText('Settings saved.');
+	const save = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+	expect(save?.[0]).toBe('/api/v1/system/settings');
+	expect(JSON.parse(String(save?.[1]?.body))).toEqual({
+		...original,
+		llm: { ...original.llm, model_name: 'namespace/Model:Tag' }
+	});
+});
+
+it('preserves manual exact ID entry when catalog discovery is unavailable', async () => {
+	const fetch = renderSettings([]);
+	const input = await screen.findByRole('textbox', { name: /Default model/ });
+	await fireEvent.click(screen.getByRole('button', { name: 'Test saved LLM connection' }));
+	await screen.findByText('Model listing is unavailable for this saved connection.');
+	await fireEvent.input(input, { target: { value: 'custom:exact' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await screen.findByText('Settings saved.');
+	const save = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+	expect(JSON.parse(String(save?.[1]?.body)).llm.model_name).toBe('custom:exact');
+});
+
+it('explains that testing credentials at a changed endpoint requires a restart', async () => {
+	renderSettings([], { outcome: 'credentials_required', authentication: 'restart_required' });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Test saved LLM connection' }));
+	await screen.findByText('The endpoint denied the request without credentials.');
+	expect(
+		screen.getByText(/Restart the server to test the configured credentials at this endpoint/)
+	).toBeDefined();
+	expect(screen.queryByText(/Credentials rejected/)).toBeNull();
+});

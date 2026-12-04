@@ -7,7 +7,7 @@
 	import { t } from '$lib/i18n';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
-	import type { SettingsUpdate } from '$lib/types';
+	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '$lib/types';
 
 	const settings = createQuery(
 		() => ({
@@ -25,6 +25,38 @@
 	let saving = $state(false);
 	let saved = $state(false);
 	let error = $state('');
+	let testing = $state(false);
+	let catalogError = $state(false);
+	let catalog = $state<LlmCatalogResult>();
+	let testedConnection = $state<Pick<EditableLlmSettings, 'provider' | 'host'>>();
+
+	function sameConnection(
+		a: Pick<EditableLlmSettings, 'provider' | 'host'> | undefined,
+		b: Pick<EditableLlmSettings, 'provider' | 'host'> | undefined
+	): boolean {
+		return a !== undefined && b !== undefined && a.provider === b.provider && a.host === b.host;
+	}
+
+	const currentCatalog = $derived(
+		sameConnection(testedConnection, settings.data?.llm) ? catalog : undefined
+	);
+	const hasEndpointEdits = $derived(!sameConnection(form.llm, settings.data?.llm));
+
+	async function testConnection() {
+		if (testing || saving || !settings.data) return;
+		const { provider, host } = settings.data.llm;
+		testing = true;
+		catalog = undefined;
+		catalogError = false;
+		try {
+			catalog = await api.testSavedLlm();
+			testedConnection = { provider, host };
+		} catch {
+			catalogError = true;
+		} finally {
+			testing = false;
+		}
+	}
 
 	$effect(() => {
 		if (!initialized && settings.data) {
@@ -55,7 +87,7 @@
 	}
 
 	async function save() {
-		if (saving) return;
+		if (saving || testing) return;
 		saving = true;
 		saved = false;
 		error = '';
@@ -123,6 +155,56 @@
 							disabled={isLocked('llm.host')}
 						/>
 					</label>
+					<div class="space-y-2 text-sm">
+						<button
+							type="button"
+							class="rounded-lg border border-outline px-3 py-2 font-medium disabled:opacity-50"
+							disabled={testing || saving}
+							onclick={testConnection}
+						>
+							{testing ? $t('common.loading') : $t('settings.catalog.test')}
+						</button>
+						{#if hasEndpointEdits}
+							<p class="text-on-surface-variant">{$t('settings.catalog.savedOnly')}</p>
+						{/if}
+						{#if catalogError}
+							<p class="text-error" role="alert">{$t('settings.catalog.error')}</p>
+						{:else if currentCatalog}
+							<div role="status" class="space-y-1">
+								<p>{$t(`settings.catalog.outcome.${currentCatalog.outcome}`)}</p>
+								<p class="text-on-surface-variant">
+									{$t(
+										currentCatalog.reached
+											? 'settings.catalog.reached'
+											: 'settings.catalog.notReached'
+									)}
+									{$t(`settings.catalog.auth.${currentCatalog.authentication}`)}
+								</p>
+							</div>
+							{#if currentCatalog.models.length > 0}
+								<label class="block">
+									{$t('settings.catalog.choose')}
+									<select
+										class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2.5"
+										value={currentCatalog.models.some((model) => model.id === form.llm.model_name)
+											? form.llm.model_name
+											: ''}
+										disabled={hasEndpointEdits || saving || isLocked('llm.model_name')}
+										onchange={(event) => {
+											form.llm.model_name = event.currentTarget.value;
+										}}
+									>
+										<option value="" disabled>{$t('settings.catalog.placeholder')}</option>
+										{#each currentCatalog.models as model (model.id)}
+											<option value={model.id}>
+												{model.id} — {$t(`settings.catalog.image.${model.image_input}`)}
+											</option>
+										{/each}
+									</select>
+								</label>
+							{/if}
+						{/if}
+					</div>
 					<label class="block text-sm">
 						<span class="flex items-center justify-between gap-2"
 							><span>{$t('settings.model')}</span><span class="text-xs text-on-surface-variant"
@@ -184,7 +266,7 @@
 			<button
 				type="submit"
 				class="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary disabled:opacity-50"
-				disabled={saving}
+				disabled={saving || testing}
 			>
 				{saving ? $t('common.loading') : $t('common.save')}
 			</button>

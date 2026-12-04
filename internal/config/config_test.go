@@ -113,3 +113,28 @@ func TestDSNEscapes(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestLLMSnapshotMatchesStartupIdentity(t *testing.T) {
+	startup := LLM{Provider: "openai", Host: "https://example.test/first/v1"}
+	holder := NewHolder(&Config{LLM: startup})
+	for _, tc := range []struct {
+		provider, host string
+		matches        bool
+	}{
+		{startup.Provider, startup.Host, true},
+		{"ollama", startup.Host, false},
+		{startup.Provider, "https://example.test/second/v1", false},
+		{startup.Provider, startup.Host, true},
+	} {
+		if err := holder.Update(func(c *Config) error {
+			c.LLM.Provider, c.LLM.Host = tc.provider, tc.host
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		saved, matches := holder.LLMSnapshot()
+		if saved.Provider != tc.provider || saved.Host != tc.host || matches != tc.matches {
+			t.Fatalf("snapshot provider %s, host %s, startup match %t", saved.Provider, saved.Host, matches)
+		}
+	}
+}

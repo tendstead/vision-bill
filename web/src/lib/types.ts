@@ -210,6 +210,24 @@ export interface SettingsView {
 	restart_required: boolean;
 }
 
+export interface LlmCatalogResult {
+	reached: boolean;
+	authentication: 'unknown' | 'accepted' | 'rejected' | 'restart_required';
+	outcome:
+		| 'listed'
+		| 'empty'
+		| 'unsupported'
+		| 'credentials'
+		| 'credentials_required'
+		| 'invalid_endpoint'
+		| 'redirect'
+		| 'unreachable'
+		| 'timeout'
+		| 'server_error'
+		| 'invalid_response';
+	models: { id: string; image_input: 'supported' | 'unsupported' | 'unknown' }[];
+}
+
 export interface SettingsUpdate {
 	llm: EditableLlmSettings;
 	allow_registration: boolean;

@@ -487,7 +487,15 @@ func (h *Holder) Update(fn func(*Config) error) error {
 // RestartRequired reports whether the editable provider/host differs from the
 // identity the running process initialised with.
 func (h *Holder) RestartRequired() bool {
+	_, matchesStartup := h.LLMSnapshot()
+	return !matchesStartup
+}
+
+// LLMSnapshot returns the saved LLM configuration and whether its provider
+// and full base URL match the endpoint configured at process startup.
+func (h *Holder) LLMSnapshot() (LLM, bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return h.startupProvider != h.c.LLM.Provider || h.startupHost != h.c.LLM.Host
+	saved := h.c.LLM
+	return saved, h.startupProvider == saved.Provider && h.startupHost == saved.Host
 }

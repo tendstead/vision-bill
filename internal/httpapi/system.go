@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/tendstead/vision-bill/internal/config"
+	"github.com/tendstead/vision-bill/internal/llm"
 )
 
 type llmSettingsView struct {
@@ -27,6 +28,10 @@ func (s *Server) systemRoutes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, s.settingsView())
 	}))
 	mux.HandleFunc("PUT /api/v1/system/settings", s.admin(s.updateSettings))
+	mux.HandleFunc("POST /api/v1/system/settings/llm/test", s.admin(func(w http.ResponseWriter, r *http.Request, _ userView) {
+		saved, matchesStartup := s.opts.Config.LLMSnapshot()
+		writeJSON(w, http.StatusOK, llm.TestCatalog(r.Context(), saved, matchesStartup))
+	}))
 }
 
 // uiConfig is public and available even while the database is down.

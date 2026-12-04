@@ -166,7 +166,7 @@ func (o *Ollama) do(ctx context.Context, method, path string, body any, out any)
 // CheckConnection lists models; any failure means "unreachable".
 func (o *Ollama) CheckConnection(ctx context.Context) bool {
 	var out struct{}
-	return o.do(ctx, http.MethodGet, "/api/tags", nil, &out) == nil
+	return o.do(ctx, http.MethodGet, ollamaCatalogPath, nil, &out) == nil
 }
 
 // Models lists models having the vision capability.
@@ -181,7 +181,7 @@ func (o *Ollama) Models(ctx context.Context) ([]ModelInfo, error) {
 			} `json:"details"`
 		} `json:"models"`
 	}
-	if err := o.do(ctx, http.MethodGet, "/api/tags", nil, &list); err != nil {
+	if err := o.do(ctx, http.MethodGet, ollamaCatalogPath, nil, &list); err != nil {
 		return nil, err
 	}
 	if list.Models == nil {

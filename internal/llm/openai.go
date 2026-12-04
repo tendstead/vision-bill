@@ -109,7 +109,7 @@ func (o *OpenAI) do(ctx context.Context, method, p string, body any) ([]byte, er
 
 // CheckConnection lists models; any failure means "unreachable".
 func (o *OpenAI) CheckConnection(ctx context.Context) bool {
-	_, err := o.do(ctx, http.MethodGet, "/models", nil)
+	_, err := o.do(ctx, http.MethodGet, openAICatalogPath, nil)
 	return err == nil
 }
 
@@ -180,7 +180,7 @@ func stringList(v any) []string {
 // Models lists vision-capable models; llama.cpp's hybrid body (an Ollama-style
 // "models" array beside OpenAI's "data") is understood.
 func (o *OpenAI) Models(ctx context.Context) ([]ModelInfo, error) {
-	data, err := o.do(ctx, http.MethodGet, "/models", nil)
+	data, err := o.do(ctx, http.MethodGet, openAICatalogPath, nil)
 	if err != nil {
 		return nil, err
 	}

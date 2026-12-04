@@ -2246,6 +2246,93 @@
     }
    }
   },
+  "/api/v1/system/settings/llm/test": {
+   "post": {
+    "tags": [
+     "System"
+    ],
+    "summary": "Test saved LLM connection",
+    "description": "Admin only. Request the saved endpoint’s model catalog. Credentials are sent only when the saved provider and full base URL match the startup configuration.",
+    "operationId": "test_saved_llm_connection",
+    "responses": {
+     "200": {
+      "description": "Connection and model catalog results",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "reached",
+          "authentication",
+          "outcome",
+          "models"
+         ],
+         "properties": {
+          "reached": {
+           "type": "boolean"
+          },
+          "authentication": {
+           "type": "string",
+           "enum": [
+            "unknown",
+            "accepted",
+            "rejected",
+            "restart_required"
+           ]
+          },
+          "outcome": {
+           "type": "string",
+           "enum": [
+            "listed",
+            "empty",
+            "unsupported",
+            "credentials",
+            "credentials_required",
+            "invalid_endpoint",
+            "redirect",
+            "unreachable",
+            "timeout",
+            "server_error",
+            "invalid_response"
+           ]
+          },
+          "models": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "id",
+             "image_input"
+            ],
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "image_input": {
+              "type": "string",
+              "enum": [
+               "supported",
+               "unsupported",
+               "unknown"
+              ]
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "403": {
+      "description": "Administrator privileges required"
+     }
+    }
+   }
+  },
   "/api/v1/llm/models": {
    "get": {
     "tags": [

@@ -10,6 +10,7 @@ import type {
 	ImageListFilters,
 	ImageRow,
 	ItemSpendingStatistics,
+	LlmCatalogResult,
 	ProductSearchResponse,
 	ReceiptListFilters,
 	ReceiptRow,
@@ -148,6 +149,10 @@ export const api = {
 
 	getSettings(): Promise<SettingsView> {
 		return request<SettingsView>('/system/settings');
+	},
+
+	testSavedLlm(): Promise<LlmCatalogResult> {
+		return request<LlmCatalogResult>('/system/settings/llm/test', { method: 'POST' });
 	},
 
 	updateSettings(body: SettingsUpdate): Promise<SettingsView> {
