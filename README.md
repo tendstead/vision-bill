@@ -42,6 +42,8 @@ Since different LLMs perform differently at image extraction, the project includ
 - **Scoring:** Extracted data is compared against the verified values field by field; runs report per-model summaries (score, confidence, attempts, latency) and are durable across restarts.
 - **Customization:** Swap the provider, model, or temperature from the admin Settings page (or via `LLM__*` environment variables); `make script-context-budget` measures prompt token usage of a model.
 
+For hands-on extraction tests with a real vision model, use the [synthetic receipt generator](testdata/receipts/README.md).
+
 ### 📦 Tech Stack
 - **Backend:** Go (`net/http`, pgx), PostgreSQL with embedded SQL migrations
 - **Frontend:** SvelteKit SPA (TypeScript, Tailwind CSS)
