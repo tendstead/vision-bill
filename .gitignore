@@ -17,6 +17,11 @@ e2e/data/*
 !e2e/data/deposit_refund.png
 !e2e/data/deposit_refund.json
 
+# Local output from the synthetic receipt generator
+/testdata/receipts/generated/
+/testdata/receipts/damage-study/
+/testdata/receipts/kieselkorb-short.*
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
