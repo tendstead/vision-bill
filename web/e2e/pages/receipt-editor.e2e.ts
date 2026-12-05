@@ -159,15 +159,13 @@ test.describe('receipt editor', () => {
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
 	});
 
-	test('total mismatch warns but still saves', async ({ page, context }) => {
+	test('total mismatch warns but still verifies', async ({ page, context }) => {
 		test.setTimeout(120_000);
 		await uploadFixture(page, context, await loadFixture('a'), { verify: false });
-		// Expected total would be 3.50 - 0 + 0.36 + 0 = 3.86.
 		await page.locator('#re-total').fill('9.00');
-		await expect(page.getByText(/Does not match the entered total by/)).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
-		await page.getByRole('button', { name: 'Save', exact: true }).click();
-		await expect(page.getByText('Changes saved')).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText('Receipt total discrepancy')).toBeVisible();
+		await page.getByRole('button', { name: 'Save & verify' }).click();
+		await expect(page.getByText('Receipt verified')).toBeVisible({ timeout: 15_000 });
 	});
 
 	test('line items can be added, filled and removed', async ({ page, context }) => {

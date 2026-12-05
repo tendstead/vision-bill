@@ -183,3 +183,30 @@ describe('receipt spending category editor', () => {
 		expect(onSave.mock.calls[1][0].line_items[0]).not.toHaveProperty('remember_category');
 	});
 });
+
+it('refreshes financial findings and can verify with a discrepancy still present', async () => {
+	const onSaveAndVerify = vi.fn<(write: ReceiptWrite) => void>();
+	render(ReceiptEditor, {
+		receipt: { ...receipt, subtotal: '7', total: '5' },
+		lineItems: [{ ...line(), quantity: 3, total_price: '7' }],
+		taxes: [],
+		onSaveAndVerify
+	});
+
+	expect(screen.getByText('Receipt total discrepancy')).toBeTruthy();
+	expect(screen.getByText(/Expected .*6\.00.*extracted .*7\.00/)).toBeTruthy();
+	await fireEvent.input(screen.getByLabelText('Unit price'), { target: { value: '2.33' } });
+	expect(screen.queryByText(/Expected .*extracted/)).toBeNull();
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Save & verify' }));
+	expect(onSaveAndVerify).toHaveBeenCalledOnce();
+	expect(onSaveAndVerify.mock.calls[0][0]).toMatchObject({
+		total: '5',
+		line_items: [{ unit_price: '2.33', total_price: '7' }]
+	});
+	expect(screen.getByText('Receipt total discrepancy')).toBeTruthy();
+
+	await fireEvent.input(screen.getByLabelText('Discount'), { target: { value: '2' } });
+	expect(screen.queryByText('Receipt total discrepancy')).toBeNull();
+	expect(screen.getByText(/Separate discount/)).toBeTruthy();
+});

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { t, translate } from '$lib/i18n';
+	import { locale, t, translate } from '$lib/i18n';
+	import { reviewReceiptAmounts } from '$lib/receipt-financial-review';
 	import { api } from '$lib/api/client';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
@@ -277,32 +278,8 @@
 	});
 	let valid = $derived(errors.length === 0);
 
-	/** Subtotal − discount + tax + tip, computed with exact decimal math. */
-	let expectedTotal = $derived.by((): number | null => {
-		const subtotal = form.subtotal.trim();
-		if (!isSignedDecimal(subtotal)) {
-			return null;
-		}
-		const discount = form.discount_total.trim() || '0';
-		const taxTotal = form.tax_total.trim() || '0';
-		const tip = form.tip.trim() || '0';
-		if (!isPlainDecimal(discount) || !isPlainDecimal(taxTotal) || !isPlainDecimal(tip)) {
-			return null;
-		}
-		return parseFloat(subtotal) - parseFloat(discount) + parseFloat(taxTotal) + parseFloat(tip);
-	});
-
-	let totalMismatch = $derived.by((): number | null => {
-		if (expectedTotal === null) {
-			return null;
-		}
-		const entered = Number(form.total.trim());
-		if (!Number.isFinite(entered)) {
-			return null;
-		}
-		const diff = Math.abs(expectedTotal - entered);
-		return diff > 0.05 ? diff : null;
-	});
+	let financialReview = $derived(reviewReceiptAmounts(form));
+	let totalReview = $derived(financialReview.total);
 
 	let hasActions = $derived(Boolean(onSave) || Boolean(onSaveAndVerify));
 
@@ -578,19 +555,54 @@
 				</div>
 			{/each}
 		</div>
-		{#if expectedTotal !== null}
-			<p class="mt-3 text-sm text-on-surface-variant">
-				{$t('editor.expectedTotal')}:
-				<span class="font-medium">{expectedTotal} {form.currency}</span>
-				{#if totalMismatch !== null}
-					<span class="ml-2 font-medium text-error">
-						{$t('editor.totalMismatch', {
-							values: { diff: formatMoney(totalMismatch, form.currency) }
+		<div aria-live="polite">
+			{#if 'items' in totalReview && totalReview.kind !== 'matches'}
+				<div
+					class="mt-3 rounded-lg border p-3 text-sm {totalReview.kind === 'reconciled'
+						? 'border-outline-variant bg-surface-container'
+						: 'border-error bg-error-container text-on-error-container'}"
+				>
+					<p class="font-semibold">
+						{$t(
+							totalReview.kind === 'reconciled'
+								? 'editor.financial.reconciled'
+								: 'editor.financial.warning'
+						)}
+					</p>
+					<p class="mt-1">
+						{$t('editor.financial.items', {
+							values: {
+								amount: formatMoney(totalReview.items, form.currency, $locale ?? undefined)
+							}
 						})}
-					</span>
-				{/if}
-			</p>
-		{/if}
+						{#each totalReview.adjustments as adjustment (adjustment.kind)}
+							· {$t(`editor.financial.${adjustment.kind}`, {
+								values: {
+									amount: formatMoney(adjustment.amount, form.currency, $locale ?? undefined)
+								}
+							})}
+						{/each}
+						· {$t('editor.financial.printed', {
+							values: {
+								amount: formatMoney(totalReview.printed, form.currency, $locale ?? undefined)
+							}
+						})}
+						· {$t('editor.financial.difference', {
+							values: {
+								amount: formatMoney(totalReview.difference, form.currency, $locale ?? undefined)
+							}
+						})}
+					</p>
+					{#if totalReview.kind === 'taxBasis' || totalReview.kind === 'ambiguous'}
+						<p class="mt-1">{$t(`editor.financial.${totalReview.kind}`)}</p>
+					{/if}
+				</div>
+			{:else if totalReview.kind === 'missingItems' || totalReview.kind === 'missingTotal'}
+				<p class="mt-3 text-sm text-on-surface-variant">
+					{$t(`editor.financial.${totalReview.kind}`)}
+				</p>
+			{/if}
+		</div>
 	</div>
 
 	<!-- Line items -->
@@ -613,7 +625,12 @@
 		{:else}
 			<div class="space-y-3">
 				{#each form.lines as line, index (line)}
-					<div class="rounded-lg border border-outline-variant bg-surface-container-lowest p-3">
+					{@const finding = financialReview.lines[index]}
+					<div
+						class="rounded-lg border bg-surface-container-lowest p-3 {finding.kind === 'mismatch'
+							? 'border-error'
+							: 'border-outline-variant'}"
+					>
 						<div class="flex items-start gap-2">
 							<input
 								class="{inputClass} flex-1"
@@ -663,11 +680,46 @@
 								<label class={labelClass} for="li-{index}-total">{$t('editor.totalPrice')}</label>
 								<input
 									id="li-{index}-total"
+									aria-describedby={finding.kind === 'matches'
+										? undefined
+										: `li-${index}-financial`}
 									inputmode="decimal"
 									class={inputClass}
 									value={line.total_price}
 									oninput={(e) => (line.total_price = (e.currentTarget as HTMLInputElement).value)}
 								/>
+							</div>
+							<div class="col-span-2 sm:col-span-4 empty:hidden" aria-live="polite">
+								{#if finding.kind === 'mismatch'}
+									<p
+										id="li-{index}-financial"
+										class="rounded bg-error-container p-2 text-sm text-on-error-container"
+									>
+										{$t('editor.financial.line', {
+											values: {
+												expected: formatMoney(
+													finding.expected,
+													form.currency,
+													$locale ?? undefined
+												),
+												extracted: formatMoney(
+													finding.extracted,
+													form.currency,
+													$locale ?? undefined
+												),
+												difference: formatMoney(
+													finding.difference,
+													form.currency,
+													$locale ?? undefined
+												)
+											}
+										})}
+									</p>
+								{:else if finding.kind === 'missing'}
+									<p id="li-{index}-financial" class="text-sm text-on-surface-variant">
+										{$t('editor.financial.missingLine')}
+									</p>
+								{/if}
 							</div>
 							<div class="col-span-2 sm:col-span-4">
 								<label class={labelClass} for="li-{index}-category"

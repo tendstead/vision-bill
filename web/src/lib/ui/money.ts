@@ -33,15 +33,15 @@ interface Scaled {
 	digits: number;
 }
 
-function toScaled(value: string): Scaled {
+export function toScaled(value: string): Scaled {
 	const [intPart, fracPart = ''] = value.trim().split('.');
 	return {
-		int: BigInt(intPart || '0') * 10n ** BigInt(fracPart.length),
+		int: BigInt(intPart + fracPart),
 		digits: fracPart.length
 	};
 }
 
-function formatScaled(int: bigint, digits: number): string {
+export function formatScaled(int: bigint, digits: number): string {
 	const sign = int < 0n ? '-' : '';
 	const abs = int < 0n ? -int : int;
 	const base = 10n ** BigInt(digits);
