@@ -44,7 +44,7 @@ function renderSettings(
 	return fetch;
 }
 
-it('tests with no draft data and saves only after selecting and submitting an exact model ID', async () => {
+it('tests the edited endpoint and saves only after selecting and submitting an exact model ID', async () => {
 	const fetch = renderSettings([
 		{ id: 'namespace/Model:Tag', image_input: 'supported' },
 		{ id: 'text-only', image_input: 'unsupported' },
@@ -52,27 +52,30 @@ it('tests with no draft data and saves only after selecting and submitting an ex
 	]);
 	const input = (await screen.findByRole('textbox', { name: /Default model/ })) as HTMLInputElement;
 	const host = screen.getByRole('textbox', { name: /Host/ });
-	const test = screen.getByRole('button', { name: 'Test saved LLM connection' });
+	const test = screen.getByRole('button', { name: 'Test LLM connection' });
 	expect(fetch.mock.calls.filter(([path]) => path.endsWith('/llm/test'))).toHaveLength(0);
 	await fireEvent.input(host, { target: { value: 'http://unsaved.example' } });
 	await fireEvent.click(test);
+	expect(fetch.mock.calls.find(([path]) => path.endsWith('/llm/test'))?.[1]?.body).toBe(
+		JSON.stringify({ provider: 'openai', host: 'http://unsaved.example' })
+	);
 
 	const picker = (await screen.findByRole('combobox', {
-		name: 'Models from the saved endpoint'
+		name: 'Models from the tested endpoint'
 	})) as HTMLSelectElement;
-	expect(picker.disabled).toBe(true);
+	expect(picker.disabled).toBe(false);
 	expect(input.value).toBe('original');
 	expect(fetch.mock.calls.find(([path]) => path.endsWith('/llm/test'))?.[1]).toMatchObject({
 		method: 'POST'
 	});
-	expect(fetch.mock.calls.find(([path]) => path.endsWith('/llm/test'))?.[1]?.body).toBeUndefined();
-
-	await fireEvent.input(host, { target: { value: original.llm.host } });
 	await fireEvent.change(picker, { target: { value: 'namespace/Model:Tag' } });
 	expect(input.value).toBe('namespace/Model:Tag');
 	expect(screen.getByRole('option', { name: /Image input unsupported/ })).toBeDefined();
 	expect(screen.getByRole('option', { name: /Image support unknown/ })).toBeDefined();
 	expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+	await fireEvent.input(host, { target: { value: 'http://another.example' } });
+	expect(screen.queryByRole('combobox', { name: 'Models from the tested endpoint' })).toBeNull();
+	await fireEvent.input(host, { target: { value: 'http://unsaved.example' } });
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 	await screen.findByText('Settings saved.');
@@ -80,15 +83,15 @@ it('tests with no draft data and saves only after selecting and submitting an ex
 	expect(save?.[0]).toBe('/api/v1/system/settings');
 	expect(JSON.parse(String(save?.[1]?.body))).toEqual({
 		...original,
-		llm: { ...original.llm, model_name: 'namespace/Model:Tag' }
+		llm: { ...original.llm, host: 'http://unsaved.example', model_name: 'namespace/Model:Tag' }
 	});
 });
 
 it('preserves manual exact ID entry when catalog discovery is unavailable', async () => {
 	const fetch = renderSettings([]);
 	const input = await screen.findByRole('textbox', { name: /Default model/ });
-	await fireEvent.click(screen.getByRole('button', { name: 'Test saved LLM connection' }));
-	await screen.findByText('Model listing is unavailable for this saved connection.');
+	await fireEvent.click(screen.getByRole('button', { name: 'Test LLM connection' }));
+	await screen.findByText('Model listing is unavailable for this connection.');
 	await fireEvent.input(input, { target: { value: 'custom:exact' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 	await screen.findByText('Settings saved.');
@@ -98,7 +101,7 @@ it('preserves manual exact ID entry when catalog discovery is unavailable', asyn
 
 it('explains that testing credentials at a changed endpoint requires a restart', async () => {
 	renderSettings([], { outcome: 'credentials_required', authentication: 'restart_required' });
-	await fireEvent.click(await screen.findByRole('button', { name: 'Test saved LLM connection' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Test LLM connection' }));
 	await screen.findByText('The endpoint denied the request without credentials.');
 	expect(
 		screen.getByText(/Restart the server to test the configured credentials at this endpoint/)

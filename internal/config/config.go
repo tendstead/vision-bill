@@ -497,5 +497,10 @@ func (h *Holder) LLMSnapshot() (LLM, bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	saved := h.c.LLM
-	return saved, h.startupProvider == saved.Provider && h.startupHost == saved.Host
+	return saved, h.LLMEndpointMatchesStartup(saved)
+}
+
+// LLMEndpointMatchesStartup checks the immutable startup provider and full base URL.
+func (h *Holder) LLMEndpointMatchesStartup(candidate LLM) bool {
+	return h.startupProvider == candidate.Provider && h.startupHost == candidate.Host
 }

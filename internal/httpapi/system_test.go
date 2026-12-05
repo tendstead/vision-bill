@@ -108,6 +108,18 @@ func TestSavedLLMConnection(t *testing.T) {
 	if requests.Load() != 0 {
 		t.Fatal("an unauthorized request called the endpoint")
 	}
+	before := readSaved()
+	draftHost := other.URL + "/trusted/v1"
+	draft := e.do("POST", route, map[string]string{"provider": "openai", "host": draftHost}, admin)
+	if draft.Code != 200 || draft.json(t)["authentication"] != "restart_required" ||
+		draft.json(t)["outcome"] != "listed" || !strings.Contains(draft.Body.String(), "model/exact:alias") ||
+		strings.Contains(draft.Body.String(), key) || requests.Load() != 1 {
+		t.Fatalf("unexpected draft connection result: HTTP %d %s", draft.Code, draft.Body)
+	}
+	if e.cfg.Get().LLM.Host != saved.LLM.Host || applications != 0 || !bytes.Equal(before, readSaved()) {
+		t.Fatal("draft connection test modified or applied settings")
+	}
+
 	for i, tc := range []struct {
 		name, host, outcome, auth string
 	}{
@@ -127,13 +139,13 @@ func TestSavedLLMConnection(t *testing.T) {
 				}
 			}
 			before := readSaved()
-			r := e.do("POST", route, map[string]string{"host": "http://unsaved.example", "model_name": "draft"}, admin)
+			r := e.do("POST", route, nil, admin)
 			if r.Code != 200 {
 				t.Fatalf("saved connection: HTTP %d", r.Code)
 			}
 			result := r.json(t)
 			if result["reached"] != true || result["outcome"] != tc.outcome || result["authentication"] != tc.auth ||
-				strings.Contains(r.Body.String(), key) || requests.Load() != int32(i+1) {
+				strings.Contains(r.Body.String(), key) || requests.Load() != int32(i+2) {
 				t.Fatal("unexpected saved connection result")
 			}
 			if tc.outcome == "listed" && !strings.Contains(r.Body.String(), "model/exact:alias") {

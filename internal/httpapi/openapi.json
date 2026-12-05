@@ -2251,9 +2251,23 @@
     "tags": [
      "System"
     ],
-    "summary": "Test saved LLM connection",
-    "description": "Admin only. Request the saved endpoint’s model catalog. Credentials are sent only when the saved provider and full base URL match the startup configuration.",
+    "summary": "Test an LLM connection",
+    "description": "Admin only. Request the model catalog for the supplied provider and host without saving them. Omit the body to test the saved connection. Credentials are sent only when the provider and full base URL match the startup configuration.",
     "operationId": "test_saved_llm_connection",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": ["provider", "host"],
+        "properties": {
+         "provider": { "type": "string" },
+         "host": { "type": "string" }
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Connection and model catalog results",
@@ -2329,6 +2343,12 @@
      },
      "403": {
       "description": "Administrator privileges required"
+     },
+     "415": {
+      "description": "The request body requires application/json"
+     },
+     "422": {
+      "description": "Invalid connection test request"
      }
     }
    }

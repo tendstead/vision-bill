@@ -37,20 +37,20 @@
 		return a !== undefined && b !== undefined && a.provider === b.provider && a.host === b.host;
 	}
 
-	const currentCatalog = $derived(
-		sameConnection(testedConnection, settings.data?.llm) ? catalog : undefined
-	);
+	const matchesTestedConnection = $derived(sameConnection(testedConnection, form.llm));
+	const currentCatalog = $derived(matchesTestedConnection ? catalog : undefined);
 	const hasEndpointEdits = $derived(!sameConnection(form.llm, settings.data?.llm));
 
 	async function testConnection() {
 		if (testing || saving || !settings.data) return;
-		const { provider, host } = settings.data.llm;
+		const { provider, host } = form.llm;
+		const connection = { provider, host };
 		testing = true;
 		catalog = undefined;
 		catalogError = false;
+		testedConnection = connection;
 		try {
-			catalog = await api.testSavedLlm();
-			testedConnection = { provider, host };
+			catalog = await api.testLlmConnection(connection);
 		} catch {
 			catalogError = true;
 		} finally {
@@ -156,18 +156,20 @@
 						/>
 					</label>
 					<div class="space-y-2 text-sm">
-						<button
-							type="button"
-							class="rounded-lg border border-outline px-3 py-2 font-medium disabled:opacity-50"
-							disabled={testing || saving}
-							onclick={testConnection}
-						>
-							{testing ? $t('common.loading') : $t('settings.catalog.test')}
-						</button>
-						{#if hasEndpointEdits}
-							<p class="text-on-surface-variant">{$t('settings.catalog.savedOnly')}</p>
-						{/if}
-						{#if catalogError}
+						<div class="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+							<button
+								type="button"
+								class="shrink-0 rounded-lg border border-outline px-3 py-2 font-medium disabled:opacity-50"
+								disabled={testing || saving}
+								onclick={testConnection}
+							>
+								{testing ? $t('common.loading') : $t('settings.catalog.test')}
+							</button>
+							<p class="rounded-lg bg-warning-container p-3 text-on-warning-container">
+								{$t('settings.providerWarning')}
+							</p>
+						</div>
+						{#if catalogError && matchesTestedConnection}
 							<p class="text-error" role="alert">{$t('settings.catalog.error')}</p>
 						{:else if currentCatalog}
 							<div role="status" class="space-y-1">
@@ -178,7 +180,13 @@
 											? 'settings.catalog.reached'
 											: 'settings.catalog.notReached'
 									)}
-									{$t(`settings.catalog.auth.${currentCatalog.authentication}`)}
+									{#if currentCatalog.reached}
+										{$t(
+											currentCatalog.authentication === 'restart_required' && hasEndpointEdits
+												? 'settings.catalog.draftCredentials'
+												: `settings.catalog.auth.${currentCatalog.authentication}`
+										)}
+									{/if}
 								</p>
 							</div>
 							{#if currentCatalog.models.length > 0}
@@ -189,7 +197,7 @@
 										value={currentCatalog.models.some((model) => model.id === form.llm.model_name)
 											? form.llm.model_name
 											: ''}
-										disabled={hasEndpointEdits || saving || isLocked('llm.model_name')}
+										disabled={saving || isLocked('llm.model_name')}
 										onchange={(event) => {
 											form.llm.model_name = event.currentTarget.value;
 										}}
@@ -234,9 +242,6 @@
 						/>
 					</label>
 				</div>
-				<p class="mt-4 rounded-lg bg-warning-container p-3 text-sm text-on-warning-container">
-					{$t('settings.providerWarning')}
-				</p>
 			</fieldset>
 
 			<fieldset class="rounded-xl border border-outline-variant bg-surface-container-low p-5">
