@@ -345,6 +345,39 @@
 		"allowRegistration": "Neue Registrierungen erlauben",
 		"providerWarning": "Eine Änderung des Anbieters oder Hosts erfordert einen Neustart des Servers. Modell und Temperatur gelten sofort.",
 		"restartRequired": "Der laufende Anbieter unterscheidet sich vom konfigurierten Anbieter oder Host. Starten Sie den Server neu, um die Änderung anzuwenden.",
+		"catalog": {
+			"test": "LLM-Verbindung testen",
+			"draftCredentials": "Für diesen Test wurden die konfigurierten Zugangsdaten nicht gesendet. Speichere die neue Verbindung und starte den Server neu, um sie mit Zugangsdaten zu testen.",
+			"error": "Der Verbindungstest konnte nicht ausgeführt werden.",
+			"reached": "Endpunkt erreicht.",
+			"notReached": "Keine Antwort vom Endpunkt.",
+			"choose": "Modelle des getesteten Endpunkts",
+			"placeholder": "Modell auswählen",
+			"outcome": {
+				"listed": "Modelle abgerufen.",
+				"empty": "Der Endpunkt hat einen leeren Modellkatalog zurückgegeben.",
+				"unsupported": "Für diese Verbindung ist keine Modellliste verfügbar.",
+				"credentials": "Der Endpunkt hat die Authentifizierung abgelehnt. Prüfe die konfigurierten Zugangsdaten.",
+				"credentials_required": "Der Endpunkt hat die Anfrage ohne Zugangsdaten abgelehnt.",
+				"invalid_endpoint": "Der Endpunkt muss eine gültige HTTP- oder HTTPS-Basis-URL sein.",
+				"redirect": "Der Endpunkt hat die Anfrage umgeleitet. Prüfe die Basis-URL.",
+				"unreachable": "Der Endpunkt ist nicht erreichbar.",
+				"timeout": "Die Anfrage nach der Modellliste hat zu lange gedauert.",
+				"server_error": "Der Endpunkt hat beim Abruf der Modellliste einen Fehler zurückgegeben.",
+				"invalid_response": "Der Endpunkt hat einen ungültigen Modellkatalog zurückgegeben."
+			},
+			"auth": {
+				"unknown": "Authentifizierung nicht bestätigt.",
+				"restart_required": "Starte den Server neu, um die konfigurierten Zugangsdaten an diesem Endpunkt zu testen.",
+				"accepted": "Die Anfrage mit den konfigurierten Zugangsdaten war erfolgreich.",
+				"rejected": "Zugangsdaten abgelehnt."
+			},
+			"image": {
+				"supported": "Bildeingabe unterstützt",
+				"unsupported": "Bildeingabe nicht unterstützt",
+				"unknown": "Bildunterstützung unbekannt"
+			}
+		},
 		"sourceEnvironment": "Umgebung",
 		"sourceConfig": "Konfiguration",
 		"sourceDefault": "Standard"

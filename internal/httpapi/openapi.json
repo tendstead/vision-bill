@@ -2246,6 +2246,113 @@
     }
    }
   },
+  "/api/v1/system/settings/llm/test": {
+   "post": {
+    "tags": [
+     "System"
+    ],
+    "summary": "Test an LLM connection",
+    "description": "Admin only. Request the model catalog for the supplied provider and host without saving them. Omit the body to test the saved connection. Credentials are sent only when the provider and full base URL match the startup configuration.",
+    "operationId": "test_saved_llm_connection",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": ["provider", "host"],
+        "properties": {
+         "provider": { "type": "string" },
+         "host": { "type": "string" }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Connection and model catalog results",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "reached",
+          "authentication",
+          "outcome",
+          "models"
+         ],
+         "properties": {
+          "reached": {
+           "type": "boolean"
+          },
+          "authentication": {
+           "type": "string",
+           "enum": [
+            "unknown",
+            "accepted",
+            "rejected",
+            "restart_required"
+           ]
+          },
+          "outcome": {
+           "type": "string",
+           "enum": [
+            "listed",
+            "empty",
+            "unsupported",
+            "credentials",
+            "credentials_required",
+            "invalid_endpoint",
+            "redirect",
+            "unreachable",
+            "timeout",
+            "server_error",
+            "invalid_response"
+           ]
+          },
+          "models": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "id",
+             "image_input"
+            ],
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "image_input": {
+              "type": "string",
+              "enum": [
+               "supported",
+               "unsupported",
+               "unknown"
+              ]
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "403": {
+      "description": "Administrator privileges required"
+     },
+     "415": {
+      "description": "The request body requires application/json"
+     },
+     "422": {
+      "description": "Invalid connection test request"
+     }
+    }
+   }
+  },
   "/api/v1/llm/models": {
    "get": {
     "tags": [

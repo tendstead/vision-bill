@@ -345,6 +345,39 @@
 		"allowRegistration": "Allow new registrations",
 		"providerWarning": "Changing the provider or host requires a server restart. The model and temperature apply immediately.",
 		"restartRequired": "The running provider differs from the configured provider or host. Restart the server to apply that change.",
+		"catalog": {
+			"test": "Test LLM connection",
+			"draftCredentials": "This test omitted the configured credentials. Save the new connection and restart the server to test with them.",
+			"error": "Could not run the connection test.",
+			"reached": "Endpoint reached.",
+			"notReached": "No endpoint response.",
+			"choose": "Models from the tested endpoint",
+			"placeholder": "Choose a model",
+			"outcome": {
+				"listed": "Models listed.",
+				"empty": "The endpoint returned an empty model catalog.",
+				"unsupported": "Model listing is unavailable for this connection.",
+				"credentials": "The endpoint rejected authentication. Check the configured credentials.",
+				"credentials_required": "The endpoint denied the request without credentials.",
+				"invalid_endpoint": "The endpoint must be a valid HTTP or HTTPS base URL.",
+				"redirect": "The endpoint redirected the model-list request. Check the base URL.",
+				"unreachable": "Could not connect to the endpoint.",
+				"timeout": "The model-list request timed out.",
+				"server_error": "The endpoint returned an error while listing models.",
+				"invalid_response": "The endpoint returned an invalid model catalog."
+			},
+			"auth": {
+				"unknown": "Authentication unverified.",
+				"restart_required": "Restart the server to test the configured credentials at this endpoint.",
+				"accepted": "The request with configured credentials succeeded.",
+				"rejected": "Credentials rejected."
+			},
+			"image": {
+				"supported": "Image input supported",
+				"unsupported": "Image input unsupported",
+				"unknown": "Image support unknown"
+			}
+		},
 		"sourceEnvironment": "Environment",
 		"sourceConfig": "Config",
 		"sourceDefault": "Default"

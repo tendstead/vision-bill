@@ -6,10 +6,12 @@ import type {
 	CollectionDetail,
 	CollectionSummary,
 	CollectionUpdate,
+	EditableLlmSettings,
 	ImageCreated,
 	ImageListFilters,
 	ImageRow,
 	ItemSpendingStatistics,
+	LlmCatalogResult,
 	ProductSearchResponse,
 	ReceiptListFilters,
 	ReceiptRow,
@@ -148,6 +150,16 @@ export const api = {
 
 	getSettings(): Promise<SettingsView> {
 		return request<SettingsView>('/system/settings');
+	},
+
+	testLlmConnection(
+		connection: Pick<EditableLlmSettings, 'provider' | 'host'>
+	): Promise<LlmCatalogResult> {
+		return request<LlmCatalogResult>('/system/settings/llm/test', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(connection)
+		});
 	},
 
 	updateSettings(body: SettingsUpdate): Promise<SettingsView> {

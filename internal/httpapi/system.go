@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"mime"
 	"net/http"
 	"strings"
 
 	"github.com/tendstead/vision-bill/internal/config"
+	"github.com/tendstead/vision-bill/internal/llm"
 )
 
 type llmSettingsView struct {
@@ -27,6 +29,40 @@ func (s *Server) systemRoutes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, s.settingsView())
 	}))
 	mux.HandleFunc("PUT /api/v1/system/settings", s.admin(s.updateSettings))
+	mux.HandleFunc("POST /api/v1/system/settings/llm/test", s.admin(s.testLLMConnection))
+}
+
+func (s *Server) testLLMConnection(w http.ResponseWriter, r *http.Request, _ userView) {
+	candidate := s.cfg().LLM
+	if r.ContentLength != 0 {
+		contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || contentType != "application/json" {
+			writeError(w, http.StatusUnsupportedMediaType, "Expected application/json")
+			return
+		}
+		var body struct {
+			Provider *string `json:"provider"`
+			Host     *string `json:"host"`
+		}
+		if !decodeJSON(w, r, &body) {
+			return
+		}
+		var errs validationErrors
+		if body.Provider == nil {
+			errs.add(fieldError{Type: "missing", Loc: bodyLoc("provider"), Msg: "Field required"})
+		}
+		if body.Host == nil {
+			errs.add(fieldError{Type: "missing", Loc: bodyLoc("host"), Msg: "Field required"})
+		}
+		if len(errs) > 0 {
+			errs.write(w)
+			return
+		}
+		candidate.Provider = *body.Provider
+		candidate.Host = *body.Host
+	}
+	matchesStartup := s.opts.Config.LLMEndpointMatchesStartup(candidate)
+	writeJSON(w, http.StatusOK, llm.TestCatalog(r.Context(), candidate, matchesStartup))
 }
 
 // uiConfig is public and available even while the database is down.
