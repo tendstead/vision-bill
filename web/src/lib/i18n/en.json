@@ -181,6 +181,12 @@
 		"loadError": "Could not load the queue."
 	},
 	"receipt": {
+		"reviewWorkspace": "Receipt review",
+		"editTab": "Edit",
+		"photosTab": "Photos",
+		"photoPosition": "Photo {number} of {total}",
+		"zoomPhoto": "Zoom in",
+		"resetPhoto": "Reset photo view",
 		"verified": "Verified",
 		"unverified": "Unverified",
 		"verify": "Verify",
