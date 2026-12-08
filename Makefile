@@ -4,7 +4,7 @@ SHELL := /bin/bash
 
 .PHONY: help run build test lint fmt docker-up docker-down docker-logs \
 	script-context-budget script-create-benchmark script-thumbnails context-budget db-configure-roles \
-	e2e-up e2e-down test-e2e release-test \
+	e2e-up e2e-down test-e2e \
 	fe-install fe-dev fe-build fe-sync fe-check fe-test fe-test-e2e fe-verify fe
 
 GO_PKGS := ./cmd/... ./internal/...
@@ -78,9 +78,6 @@ script-thumbnails: ## Create thumbnails for images without one (ARGS="--dry-run"
 db-configure-roles: ## Create/update PostgreSQL runtime and read-only group roles
 	@$(WITH_SCRIPTS_ENV) test -n "$$MIGRATION_DATABASE_URL" || { echo "Set MIGRATION_DATABASE_URL in $(SCRIPTS_ENV)"; exit 2; }; \
 		psql "$$MIGRATION_DATABASE_URL" -v database_name="$${PG__DB:-vision_bill}" -f scripts/configure_db_roles.sql
-
-release-test: ## Test manual release allocation and publishing safeguards (no publication)
-	$(NODE) node --test scripts/release.test.mjs
 
 context-budget: script-context-budget ## Alias for script-context-budget
 

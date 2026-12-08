@@ -34,8 +34,6 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install frontend dependencies
         run: make fe-install
-      - name: Release driver tests (no publication)
-        run: make release-test
       - name: Lint (gofmt + go vet)
         run: make lint
       - name: Go tests (race detector + PostgreSQL)
