@@ -151,20 +151,12 @@ test('restores both views through repeated mobile switching and supports photo g
 			type,
 			touchPoints: points.map(([x, y], id) => ({ x, y, id }))
 		});
-	const swipePhoto = async () => {
-		const before = await scroll();
-		await client.send('Input.synthesizeScrollGesture', {
-			...(await gestureOrigin()),
-			yDistance: -150,
-			gestureSourceType: 'touch',
-			preventFling: true
-		});
-		await expect
-			.poll(scroll, { message: 'A one-finger swipe scrolls the unzoomed page' })
-			.toBeGreaterThan(before);
-	};
-	await swipePhoto();
+	const expectVerticalTouchAllowed = () =>
+		expect(photo.locator('..')).toHaveCSS('touch-action', 'pan-y');
+	await expectVerticalTouchAllowed();
+	await page.evaluate(() => window.scrollTo({ top: 150, behavior: 'instant' }));
 	const photoScroll = await scroll();
+	expect(photoScroll).toBeGreaterThan(0);
 	expect(photoScroll).toBeLessThan(editScroll);
 
 	const { x, y } = await gestureOrigin();
@@ -209,6 +201,7 @@ test('restores both views through repeated mobile switching and supports photo g
 
 	await page.getByRole('button', { name: 'Reset photo view' }).tap();
 	await expect.poll(transform).toBe('matrix(1, 0, 0, 1, 0, 0)');
+	await expectVerticalTouchAllowed();
 	await page.evaluate(() => window.scrollTo(0, 0));
 	await page.getByRole('button', { name: 'Photo 3', exact: true }).tap();
 	await expect(page.getByText('Photo 3 of 3')).toBeVisible();
@@ -216,7 +209,6 @@ test('restores both views through repeated mobile switching and supports photo g
 	await expect
 		.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
 		.toBeGreaterThan(0);
-	await swipePhoto();
 });
 
 test('clears local review state when navigating between receipts and switching accounts', async ({

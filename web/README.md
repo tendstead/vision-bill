@@ -52,4 +52,6 @@ npm run test:e2e -- --config playwright.review.config.ts
 
 The tests intercept the API and use a long receipt with three generated photos. The local Vite server needs no database, uploads, credentials, or inference endpoint. Attach `mobile-edit.png` and `mobile-photos.png` from the first test's directory under `test-results/` to the PR.
 
+Playwright exercises pinch and pan with Chromium touch events and sets document scroll positions directly to test tab restoration. The component test checks that the photo viewer leaves unzoomed one-finger movement uncanceled.
+
 For physical-device review, repeat the flow in iOS Safari and Android Chrome. Scroll through a long receipt with one finger, pinch a selected photo, then drag it and switch tabs twice. Check that the page stays put during panning, the tabs and reset control stay reachable, and scrolling works again after reset. Repeat with the keyboard open while editing midway through the receipt to check tab placement and scroll restoration as the keyboard closes.
