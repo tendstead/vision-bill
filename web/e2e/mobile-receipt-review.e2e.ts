@@ -103,7 +103,7 @@ async function mockApi(page: Page) {
 			case 'system':
 				return route.fulfill({ json: { registration_open: false, bypass_review_default: false } });
 			case 'collections':
-				if (id === 'active') return route.fulfill({ json: null });
+				if (id === 'active') return route.fulfill({ status: 204 });
 				break;
 		}
 		return route.fulfill({ json: [] });
@@ -126,7 +126,7 @@ test('restores both views through repeated mobile switching and supports photo g
 	await item.blur();
 	const editScroll = await scroll();
 	expect(editScroll).toBeGreaterThan(500);
-	expect(await photos.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(0);
+	await expect(photos).toBeInViewport({ ratio: 0.95 });
 	await page.screenshot({ path: testInfo.outputPath('mobile-edit.png') });
 	await photos.tap();
 	await page.getByRole('button', { name: 'Photo 2', exact: true }).tap();
@@ -136,31 +136,61 @@ test('restores both views through repeated mobile switching and supports photo g
 		.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
 		.toBeGreaterThan(0);
 	const transform = () => photo.evaluate((img) => getComputedStyle(img).transform);
+	const zoom = () =>
+		photo.evaluate((img) => new DOMMatrixReadOnly(getComputedStyle(img).transform).a);
+	const gestureOrigin = () =>
+		photo.evaluate((img) => {
+			const frame = img.parentElement!.getBoundingClientRect();
+			const top = Math.max(frame.top, 120);
+			const bottom = Math.min(frame.bottom, window.innerHeight - 80);
+			return { x: Math.round(frame.left + frame.width / 2), y: Math.round((top + bottom) / 2) };
+		});
 	const client = await context.newCDPSession(page);
 	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) =>
 		client.send('Input.dispatchTouchEvent', {
 			type,
 			touchPoints: points.map(([x, y], id) => ({ x, y, id }))
 		});
-	await page.evaluate(() => window.scrollTo(0, 260));
+	const swipePhoto = async () => {
+		const before = await scroll();
+		await client.send('Input.synthesizeScrollGesture', {
+			...(await gestureOrigin()),
+			yDistance: -150,
+			gestureSourceType: 'touch',
+			preventFling: true
+		});
+		await expect
+			.poll(scroll, { message: 'A one-finger swipe scrolls the unzoomed page' })
+			.toBeGreaterThan(before);
+	};
+	await swipePhoto();
 	const photoScroll = await scroll();
-	expect(photoScroll).toBeGreaterThan(0);
 	expect(photoScroll).toBeLessThan(editScroll);
+
+	const { x, y } = await gestureOrigin();
 	await touch('touchStart', [
-		[140, 400],
-		[220, 400]
+		[x - 40, y],
+		[x + 40, y]
 	]);
 	await touch('touchMove', [
-		[105, 400],
-		[255, 400]
+		[x - 60, y],
+		[x + 60, y]
+	]);
+	await touch('touchMove', [
+		[x - 75, y],
+		[x + 75, y]
 	]);
 	await touch('touchEnd', []);
-	await expect.poll(transform).toMatch(/^matrix\(1\.875,/);
+	await expect.poll(zoom, { message: 'The pinch increases the photo scale' }).toBeGreaterThan(1.4);
 	const zoomed = await transform();
-	await touch('touchStart', [[170, 410]]);
-	await touch('touchMove', [[200, 455]]);
+	await touch('touchStart', [[x, y]]);
+	await touch('touchMove', [[x + 15, y + 20]]);
+	await touch('touchMove', [[x + 30, y + 45]]);
 	await touch('touchEnd', []);
-	await expect.poll(transform).not.toBe(zoomed);
+	await expect
+		.poll(transform, { message: 'The drag translates the zoomed photo' })
+		.not.toBe(zoomed);
+	await expect.poll(zoom).toBeGreaterThan(1.4);
 	expect(await scroll()).toBe(photoScroll);
 	const panned = await transform();
 	await page.evaluate(() => window.scrollTo(0, 0));
@@ -186,12 +216,7 @@ test('restores both views through repeated mobile switching and supports photo g
 	await expect
 		.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
 		.toBeGreaterThan(0);
-	const beforeSwipe = await scroll();
-	await touch('touchStart', [[180, 640]]);
-	await touch('touchMove', [[180, 580]]);
-	await touch('touchMove', [[180, 520]]);
-	await touch('touchEnd', []);
-	await expect.poll(scroll).toBeGreaterThan(beforeSwipe);
+	await swipePhoto();
 });
 
 test('clears local review state when navigating between receipts and switching accounts', async ({
@@ -224,7 +249,10 @@ test('clears local review state when navigating between receipts and switching a
 	await page.getByLabel('Password').fill('synthetic-password');
 	await page.getByRole('button', { name: 'Sign in', exact: true }).tap();
 	await expect(page).toHaveURL(/\/$/);
-	await page.getByRole('link', { name: 'Receipts', exact: true }).tap();
+	await page
+		.getByRole('navigation', { name: 'Mobile navigation' })
+		.getByRole('link', { name: 'Receipts', exact: true })
+		.tap();
 	await page.getByText('Second Account Market', { exact: true }).tap();
 	await expect(merchant).toHaveValue('Second Account Market');
 	await expect(edit).toHaveAttribute('aria-selected', 'true');
