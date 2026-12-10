@@ -3,47 +3,47 @@
 	import { api } from '$lib/api/client';
 	import { queryClient } from '$lib/query/client';
 	import { t } from '$lib/i18n';
-	import ReceiptImage from './ReceiptImage.svelte';
+	import ReceiptPhotoViewer from './ReceiptPhotoViewer.svelte';
 
 	let {
 		imageId,
-		thumbnailPath,
-		alt
-	}: { imageId: string; thumbnailPath: string | null; alt: string } = $props();
-	let selected = $state(0);
+		viewerId,
+		alt,
+		thumbnailPath
+	}: { imageId: string; viewerId: string; alt: string; thumbnailPath: string | null } = $props();
 	const image = createQuery(
-		() => ({ queryKey: ['image', imageId], queryFn: () => api.getImage(imageId) }),
+		() => ({ queryKey: ['image', imageId, viewerId], queryFn: () => api.getImage(imageId) }),
 		() => queryClient
 	);
 	let count = $derived(1 + (image.data?.additional_images?.length ?? 0));
+	let selected = $state(0);
+	let part = $derived(Math.min(selected, count - 1));
 </script>
 
 {#if count > 1}
-	<div class="mb-3 flex flex-wrap gap-2" aria-label={$t('submission.photos')}>
-		{#each Array.from({ length: count }, (_, i) => i) as part (part)}
-			<button
-				type="button"
-				class="rounded-lg border border-outline-variant px-3 py-2 text-sm"
-				class:bg-primary-container={selected === part}
-				aria-pressed={selected === part}
-				onclick={() => (selected = part)}
-				>{$t('submission.photo', { values: { number: part + 1 } })}</button
-			>
-		{/each}
+	<div class="mb-2">
+		<p class="mb-1 text-sm font-medium" aria-live="polite">
+			{$t('receipt.photoPosition', { values: { number: part + 1, total: count } })}
+		</p>
+		<div class="flex flex-wrap gap-2" role="group" aria-label={$t('submission.photos')}>
+			{#each Array.from({ length: count }, (_, i) => i) as index (index)}
+				<button
+					type="button"
+					class="min-h-11 rounded-lg border border-outline-variant px-3 text-sm"
+					class:bg-primary-container={part === index}
+					class:text-on-primary-container={part === index}
+					aria-pressed={part === index}
+					onclick={() => (selected = index)}
+					>{$t('submission.photo', { values: { number: index + 1 } })}</button
+				>
+			{/each}
+		</div>
 	</div>
 {/if}
-{#if selected === 0}
-	<ReceiptImage
-		{imageId}
-		{thumbnailPath}
+{#key part}
+	<ReceiptPhotoViewer
+		src={api.imageFileUrl(imageId, part)}
 		{alt}
-		class="mx-auto block h-auto max-w-full rounded-xl border border-outline-variant bg-surface-container object-contain lg:max-h-[calc(100vh-10rem)] lg:w-full"
-		clickable={false}
+		fallbackSrc={part === 0 && thumbnailPath ? api.imageThumbUrl(imageId) : undefined}
 	/>
-{:else}
-	<img
-		src={api.imageFileUrl(imageId, selected)}
-		{alt}
-		class="mx-auto block h-auto max-w-full rounded-xl border border-outline-variant object-contain lg:max-h-[calc(100vh-10rem)]"
-	/>
-{/if}
+{/key}

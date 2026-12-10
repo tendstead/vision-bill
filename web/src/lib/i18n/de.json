@@ -181,6 +181,12 @@
 		"loadError": "Warteschlange konnte nicht geladen werden."
 	},
 	"receipt": {
+		"reviewWorkspace": "Belegprüfung",
+		"editTab": "Bearbeiten",
+		"photosTab": "Fotos",
+		"photoPosition": "Foto {number} von {total}",
+		"zoomPhoto": "Vergrößern",
+		"resetPhoto": "Fotoansicht zurücksetzen",
 		"verified": "Geprüft",
 		"unverified": "Nicht geprüft",
 		"verify": "Prüfen",
