@@ -414,12 +414,25 @@ func TestVATReviewAndProfileIsolation(t *testing.T) {
 		}
 		return "/api/v1/receipts/" + row.ID
 	}
-	details := func(owner actor, path string) domain.ReceiptWithDetails {
+	type vatDetails struct {
+		Receipt struct {
+			Verified bool `json:"verified"`
+		} `json:"receipt"`
+		Taxes    []domain.TaxLineRow    `json:"taxes"`
+		KnownVAT []domain.VATRateOption `json:"known_vat_rates"`
+	}
+	details := func(owner actor, path string) vatDetails {
 		t.Helper()
 		got := e.do("GET", path, nil, owner.cookie)
-		var d domain.ReceiptWithDetails
-		if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &d) != nil || len(d.Taxes) != 1 {
+		if got.Code != http.StatusOK {
 			t.Fatalf("receipt details: %d %s", got.Code, got.Body)
+		}
+		var d vatDetails
+		if err := json.Unmarshal(got.Body.Bytes(), &d); err != nil {
+			t.Fatalf("decode VAT receipt details: %v", err)
+		}
+		if len(d.Taxes) != 1 {
+			t.Fatalf("want one tax row, got %d: %+v", len(d.Taxes), d.Taxes)
 		}
 		return d
 	}
