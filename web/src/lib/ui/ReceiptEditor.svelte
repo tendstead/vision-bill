@@ -61,6 +61,9 @@
 	}
 
 	interface EditorTax {
+		id?: string;
+		originalName?: string;
+		pendingVAT?: boolean;
 		name: string;
 		rate: string;
 		amount: string;
@@ -123,6 +126,9 @@
 				tags: [...(line.tags ?? [])]
 			})),
 			taxLines: taxes.map((tax) => ({
+				id: tax.id,
+				originalName: tax.original_name,
+				pendingVAT: Boolean(tax.vat_review),
 				name: tax.name,
 				rate: tax.rate === null ? '' : String(tax.rate),
 				amount: String(tax.amount)
@@ -267,7 +273,10 @@
 			if (!isPlainDecimal(tax.amount)) {
 				set.add('editor.invalidAmount');
 			}
-			if (tax.rate.trim() !== '') {
+			if (
+				tax.rate.trim() !== '' &&
+				!snapshot.taxLines.some((old) => old.id === tax.id && tax.id && old.rate === tax.rate)
+			) {
 				const rate = Number(tax.rate);
 				if (!Number.isFinite(rate) || rate < 0 || rate > 1) {
 					set.add('editor.invalidRate');
@@ -304,6 +313,7 @@
 				tags: line.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0)
 			})),
 			taxes: form.taxLines.map((tax) => ({
+				...(tax.id ? { id: tax.id } : {}),
 				name: tax.name.trim(),
 				rate: tax.rate.trim() === '' ? null : Number(tax.rate),
 				amount: tax.amount.trim()
@@ -809,8 +819,14 @@
 								id="tax-{index}-name"
 								class={inputClass}
 								value={tax.name}
+								disabled={tax.pendingVAT}
 								oninput={(e) => (tax.name = (e.currentTarget as HTMLInputElement).value)}
 							/>
+							{#if tax.originalName && !tax.pendingVAT && tax.originalName !== tax.name}
+								<p class="text-xs text-on-surface-variant">
+									{$t('vat.sourceLabel', { values: { label: tax.originalName } })}
+								</p>
+							{/if}
 						</div>
 						<div>
 							<label class={labelClass} for="tax-{index}-rate">{$t('editor.taxRate')}</label>
@@ -819,6 +835,7 @@
 								inputmode="decimal"
 								class={inputClass}
 								value={tax.rate}
+								disabled={tax.pendingVAT}
 								oninput={(e) => (tax.rate = (e.currentTarget as HTMLInputElement).value)}
 							/>
 						</div>

@@ -302,7 +302,7 @@ func (s *Server) uploadImage(w http.ResponseWriter, r *http.Request, u userView)
 		s.internalError(w, r, err)
 		return
 	}
-	if bypass {
+	if rec.Verified {
 		if err := s.opts.Analysis.MovePermanent(actx, st, claimed, rec.ID); err != nil {
 			s.opts.Logger.Error("failed to move bypass-reviewed image to permanent storage", "image", row.ID, "err", err)
 		}

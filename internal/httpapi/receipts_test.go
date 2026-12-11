@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tendstead/vision-bill/internal/domain"
+	"github.com/tendstead/vision-bill/internal/llm"
 )
 
 type actor struct {
@@ -395,4 +396,135 @@ func TestReceiptCollectionEditPreservesHiddenMemberships(t *testing.T) {
 	setSelection(`[]`)
 	checkMemberships(alice)
 	checkMemberships(admin, hidden)
+}
+
+func TestVATReviewAndProfileIsolation(t *testing.T) {
+	e := newEnv(t, true)
+	alice, bob := e.user(t, "alice", false), e.user(t, "bob", false)
+	makeReceipt := func(owner actor, raw string) string {
+		t.Helper()
+		body := strings.Replace(receiptBody, `"rate": 0.19`, `"rate": `+raw, 1)
+		extracted, err := llm.ParseResponse(body, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row, err := e.st.PersistReceipt(context.Background(), extracted, nil, "verified", true, &owner.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "/api/v1/receipts/" + row.ID
+	}
+	type vatDetails struct {
+		Receipt struct {
+			Verified bool `json:"verified"`
+		} `json:"receipt"`
+		Taxes    []domain.TaxLineRow    `json:"taxes"`
+		KnownVAT []domain.VATRateOption `json:"known_vat_rates"`
+	}
+	details := func(owner actor, path string) vatDetails {
+		t.Helper()
+		got := e.do("GET", path, nil, owner.cookie)
+		if got.Code != http.StatusOK {
+			t.Fatalf("receipt details: %d %s", got.Code, got.Body)
+		}
+		var d vatDetails
+		if err := json.Unmarshal(got.Body.Bytes(), &d); err != nil {
+			t.Fatalf("decode VAT receipt details: %v", err)
+		}
+		if len(d.Taxes) != 1 {
+			t.Fatalf("want one tax row, got %d: %+v", len(d.Taxes), d.Taxes)
+		}
+		return d
+	}
+	review := func(owner actor, path, taxID, body string, status int) {
+		t.Helper()
+		got := e.do("POST", path+"/taxes/"+taxID+"/review", body, owner.cookie)
+		if got.Code != status {
+			t.Fatalf("review: got %d, want %d: %s", got.Code, status, got.Body)
+		}
+	}
+
+	known := details(alice, makeReceipt(alice, "7"))
+	if known.Taxes[0].Name != "VAT 7%" || !known.Receipt.Verified || known.Taxes[0].VATReview != nil {
+		t.Fatalf("single known rate lost bypass: %+v", known)
+	}
+	unfamiliar := makeReceipt(alice, `"8%"`)
+	unknown := details(alice, unfamiliar)
+	tax := unknown.Taxes[0]
+	if unknown.Receipt.Verified || tax.VATReview == nil || *tax.VATReview != "unfamiliar" ||
+		tax.OriginalName == nil || *tax.OriginalName != "VAT" || tax.ExtractedRate == nil || *tax.ExtractedRate != "8%" ||
+		tax.Rate == nil || *tax.Rate != 0.08 || tax.Name != "VAT 8%" ||
+		len(unknown.KnownVAT) != 2 || unknown.KnownVAT[0].Label != "VAT 19%" || unknown.KnownVAT[1].Label != "VAT 7%" {
+		t.Fatalf("unfamiliar review missing evidence: %+v", unknown)
+	}
+	if got := e.do("POST", unfamiliar+"/verify", nil, alice.cookie); got.Code != 409 {
+		t.Fatalf("verified pending VAT: %d %s", got.Code, got.Body)
+	}
+	edit := strings.Replace(receiptBody, `"name": "VAT", "rate": 0.19`,
+		`"id":"`+tax.ID+`","name":"VAT 8%","rate":0.08`, 1)
+	if got := e.do("PUT", unfamiliar, edit, alice.cookie); got.Code != 200 {
+		t.Fatalf("receipt edit failed: %d %s", got.Code, got.Body)
+	}
+	if saved := details(alice, unfamiliar).Taxes[0]; saved.ID != tax.ID || saved.VATReview == nil ||
+		saved.OriginalName == nil || *saved.OriginalName != "VAT" {
+		t.Fatalf("receipt edit lost VAT evidence: %+v", saved)
+	}
+	review(bob, unfamiliar, tax.ID, `{"action":"remember"}`, 404)
+	review(alice, unfamiliar, tax.ID, `{"action":"use"}`, 204)
+	if got := details(alice, unfamiliar).Taxes[0]; got.VATReview != nil || got.Rate == nil || *got.Rate != 0.08 {
+		t.Fatalf("receipt-only confirmation changed rate: %+v", got)
+	}
+	if got := e.do("POST", unfamiliar+"/verify", nil, alice.cookie); got.Code != 200 {
+		t.Fatalf("confirmed VAT cannot verify: %d %s", got.Code, got.Body)
+	}
+
+	rememberPath := makeReceipt(alice, "8")
+	rememberTax := details(alice, rememberPath).Taxes[0]
+	review(alice, rememberPath, rememberTax.ID, `{"action":"remember"}`, 204)
+	if !details(alice, makeReceipt(alice, "0.08")).Receipt.Verified {
+		t.Fatal("remembered rate still needs review for the owner")
+	}
+	if details(bob, makeReceipt(bob, "0.08")).Receipt.Verified {
+		t.Fatal("remembered rate leaked to a different profile")
+	}
+
+	for _, raw := range []string{"1", "null"} {
+		path := makeReceipt(alice, raw)
+		row := details(alice, path).Taxes[0]
+		want := "ambiguous"
+		if raw == "null" {
+			want = "missing"
+		}
+		if row.Rate != nil || row.VATReview == nil || *row.VATReview != want {
+			t.Fatalf("rate %s should require %s review: %+v", raw, want, row)
+		}
+		review(alice, path, row.ID, `{"action":"remember"}`, 422)
+		review(alice, path, row.ID, `{"action":"correct","rate":"0.07"}`, 204)
+		corrected := details(alice, path).Taxes[0]
+		if corrected.VATReview != nil || corrected.Name != "VAT 7%" || corrected.Rate == nil || *corrected.Rate != 0.07 {
+			t.Fatalf("correction not saved: %+v", corrected)
+		}
+	}
+	missing := makeReceipt(alice, "null")
+	missingTax := details(alice, missing).Taxes[0]
+	review(alice, missing, missingTax.ID, `{"action":"unknown"}`, 204)
+	if got := details(alice, missing).Taxes[0]; got.Rate != nil || got.VATReview != nil {
+		t.Fatalf("keeping the rate unknown introduced a value or review: %+v", got)
+	}
+}
+
+func TestManualTaxEditsKeepRecordedRateAndLabel(t *testing.T) {
+	e := newEnv(t, true)
+	owner := e.user(t, "owner", false)
+	id := e.seed(t, owner, receiptBody, "unverified")
+	path := "/api/v1/receipts/" + id
+	body := strings.Replace(receiptBody, `"name": "VAT", "rate": 0.19`, `"name": "Custom VAT", "rate": 19`, 1)
+	if got := e.do("PUT", path, body, owner.cookie); got.Code != 200 {
+		t.Fatalf("manual edit: %d %s", got.Code, got.Body)
+	}
+	got := e.do("GET", path, nil, owner.cookie)
+	if got.Code != 200 || !strings.Contains(got.Body.String(), `"name":"Custom VAT","rate":19`) ||
+		strings.Contains(got.Body.String(), `"vat_review"`) {
+		t.Fatalf("manual rate unexpectedly normalized: %d %s", got.Code, got.Body)
+	}
 }

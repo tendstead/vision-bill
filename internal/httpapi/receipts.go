@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/shopspring/decimal"
 
 	"github.com/tendstead/vision-bill/internal/domain"
 	"github.com/tendstead/vision-bill/internal/store"
@@ -14,6 +17,7 @@ func (s *Server) receiptRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/receipts/{receipt_id}", s.authed(s.getReceipt))
 	mux.HandleFunc("PUT /api/v1/receipts/{receipt_id}", s.authed(s.updateReceipt))
 	mux.HandleFunc("POST /api/v1/receipts/{receipt_id}/verify", s.authed(s.verifyReceipt))
+	mux.HandleFunc("POST /api/v1/receipts/{receipt_id}/taxes/{tax_id}/review", s.authed(s.reviewVAT))
 	mux.HandleFunc("DELETE /api/v1/receipts/{receipt_id}", s.authed(s.deleteReceipt))
 }
 
@@ -133,6 +137,15 @@ func (s *Server) verifyReceipt(w http.ResponseWriter, r *http.Request, u userVie
 		writeError(w, http.StatusConflict, "Receipt already verified")
 		return
 	}
+	pending, err := st.HasPendingVAT(r.Context(), id)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if pending {
+		writeError(w, http.StatusConflict, store.ErrPendingVAT.Error())
+		return
+	}
 	if row.ImageID != nil {
 		img, err := st.ImageByID(r.Context(), *row.ImageID, sc)
 		if err != nil {
@@ -147,6 +160,10 @@ func (s *Server) verifyReceipt(w http.ResponseWriter, r *http.Request, u userVie
 		}
 	}
 	verified, err := st.VerifyReceipt(r.Context(), id, sc)
+	if errors.Is(err, store.ErrPendingVAT) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -194,4 +211,36 @@ func (s *Server) deleteReceipt(w http.ResponseWriter, r *http.Request, u userVie
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": id})
+}
+
+func (s *Server) reviewVAT(w http.ResponseWriter, r *http.Request, u userView) {
+	p := newParams(r)
+	id, taxID := p.pathUUID("receipt_id"), p.pathUUID("tax_id")
+	if !p.ok(w) {
+		return
+	}
+	_, raw, ok := readObject(w, r)
+	if !ok {
+		return
+	}
+	var decision struct {
+		Action string           `json:"action"`
+		Rate   *decimal.Decimal `json:"rate"`
+	}
+	if err := json.Unmarshal(raw, &decision); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "Invalid VAT review decision")
+		return
+	}
+	err := s.db().ReviewVAT(r.Context(), id, taxID, decision.Action, decision.Rate, scopeOf(u))
+	var invalid *store.ValidationError
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "Tax row not found")
+	case errors.As(err, &invalid):
+		writeError(w, http.StatusUnprocessableEntity, invalid.Msg)
+	case err != nil:
+		s.internalError(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }

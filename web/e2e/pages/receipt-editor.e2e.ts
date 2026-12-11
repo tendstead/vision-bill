@@ -249,7 +249,7 @@ test.describe('receipt editor', () => {
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(page.getByText('Changes saved')).toBeVisible({ timeout: 15_000 });
 		await page.reload();
-		await expect(page.locator('#tax-0-name')).toHaveValue('VAT');
+		await expect(page.locator('#tax-0-name')).toHaveValue('VAT 19%');
 		await expect(page.locator('#tax-1-name')).toHaveCount(0);
 	});
 

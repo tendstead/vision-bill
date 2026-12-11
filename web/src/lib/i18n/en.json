@@ -1,4 +1,20 @@
 {
+	"vat": {
+		"confirm": "Is {rate} correct for this receipt?",
+		"missing": "The VAT rate is missing. Check the receipt and enter the rate.",
+		"ambiguous": "The VAT rate could not be determined. Check the receipt and enter the rate.",
+		"sourceLabel": "Extracted label: {label}",
+		"amount": "Tax amount: {amount}",
+		"extractedRate": "Extracted rate: {rate}",
+		"use": "Use for this receipt",
+		"remember": "Use and save to my VAT profile",
+		"enterRate": "Rate as a decimal fraction (0.19 for 19%)",
+		"resolve": "Set rate",
+		"keepUnknown": "Keep rate unknown",
+		"knownRate": "Known VAT rate",
+		"select": "Select a rate",
+		"correct": "Use selected rate"
+	},
 	"submission": {
 		"captureHint": "Long receipt? Add up to 10 clear close-up photos of the same receipt. Arrange them from top to bottom, with a few overlapping rows. Include the header and total.",
 		"limits": "Use at most 10 photos, each no larger than 20 MB.",
@@ -149,8 +165,8 @@
 		"takePhoto": "Take photo",
 		"dropHint": "or drop an image here",
 		"supportedTypes": "JPG, PNG, WebP, AVIF or HEIC",
-		"bypassLabel": "Skip review – save directly as verified",
-		"bypassHint": "The receipt is stored as verified without a manual review step.",
+		"bypassLabel": "Skip routine review",
+		"bypassHint": "The receipt is saved as verified unless a VAT rate needs review.",
 		"upload": "Upload",
 		"uploading": "Uploading {file}…",
 		"processingTitle": "Reading your receipt",

@@ -19,7 +19,7 @@ import (
 
 // Versions recorded with every run.
 const (
-	PromptVersion        = "4"
+	PromptVersion        = "5"
 	LegacyScoringVersion = "2"
 	DetailScoringVersion = "3"
 )

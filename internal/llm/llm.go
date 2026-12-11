@@ -158,7 +158,7 @@ func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
 		return nil, &UnreadableError{Message: truncateRunes(msg, 1000)}
 	}
 	if imageCount > 1 {
-		r, issues := domain.ParseReceipt([]byte(raw), domain.Options{MultiImage: true})
+		r, issues := domain.ParseReceipt([]byte(raw), domain.Options{MultiImage: true, Extraction: true})
 		if issues != nil {
 			return nil, &ValidationFailure{Detail: issues.Error()}
 		}
@@ -168,7 +168,7 @@ func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
 		}
 		return out, nil
 	}
-	r, issues := domain.ParseReceipt([]byte(raw), domain.Options{})
+	r, issues := domain.ParseReceipt([]byte(raw), domain.Options{Extraction: true})
 	if issues != nil {
 		return nil, &ValidationFailure{Detail: issues.Error()}
 	}
