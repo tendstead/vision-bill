@@ -199,7 +199,7 @@ func (s *Scheduler) analyzeOne(ctx context.Context, img *domain.ImageRow, model 
 		_ = st.MarkImageFailed(rec, img.ID, msg)
 		return Result{ImageID: img.ID, Status: "failed", Error: &msg}
 	}
-	if bypass {
+	if row.Verified {
 		if err := s.svc.MovePermanent(rec, st, img, row.ID); err != nil {
 			log.Error("failed to move bypass-reviewed image to permanent storage", "image", img.ID, "err", err)
 		}

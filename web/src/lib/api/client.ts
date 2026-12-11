@@ -114,7 +114,7 @@ function toQueryString(params: Record<string, string | number | undefined>): str
 export const api = {
 	/**
 	 * Upload a receipt image. With `bypassReview` the receipt is persisted
-	 * directly as `verified` (no manual review step).
+	 * as `verified` unless a VAT rate needs review.
 	 */
 	async uploadImage(file: File | File[], bypassReview = false): Promise<ImageCreated> {
 		const form = new FormData();
@@ -245,6 +245,19 @@ export const api = {
 				collection_id: filters.collection_id
 			})}`
 		);
+	},
+
+	reviewVAT(
+		receiptId: string,
+		taxId: string,
+		action: 'use' | 'remember' | 'correct' | 'resolve' | 'unknown',
+		rate?: string
+	): Promise<void> {
+		return request<void>(`/receipts/${receiptId}/taxes/${taxId}/review`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ action, rate })
+		});
 	},
 
 	getReceipt(id: string): Promise<ReceiptWithDetails> {

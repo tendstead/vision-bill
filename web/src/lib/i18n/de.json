@@ -1,4 +1,20 @@
 {
+	"vat": {
+		"confirm": "Ist {rate} für diesen Beleg korrekt?",
+		"missing": "Der Mehrwertsteuersatz fehlt. Prüfe den Beleg und gib den Satz ein.",
+		"ambiguous": "Der Mehrwertsteuersatz ist nicht eindeutig. Prüfe den Beleg und gib den Satz ein.",
+		"sourceLabel": "Erkannte Bezeichnung: {label}",
+		"amount": "Steuerbetrag: {amount}",
+		"extractedRate": "Erkannter Satz: {rate}",
+		"use": "Für diesen Beleg verwenden",
+		"remember": "Verwenden und in meinem MwSt.-Profil speichern",
+		"enterRate": "Satz als Dezimalzahl (0.19 für 19 %)",
+		"resolve": "Satz festlegen",
+		"keepUnknown": "Satz unbekannt lassen",
+		"knownRate": "Bekannter Mehrwertsteuersatz",
+		"select": "Satz auswählen",
+		"correct": "Ausgewählten Satz verwenden"
+	},
 	"submission": {
 		"captureHint": "Langer Beleg? Füge bis zu 10 scharfe Nahaufnahmen desselben Belegs hinzu. Ordne sie von oben nach unten mit einigen überlappenden Zeilen an. Kopf und Gesamtbetrag müssen enthalten sein.",
 		"limits": "Maximal 10 Fotos mit jeweils höchstens 20 MB.",
@@ -149,8 +165,8 @@
 		"takePhoto": "Foto aufnehmen",
 		"dropHint": "oder ein Bild hierher ziehen",
 		"supportedTypes": "JPG, PNG, WebP, AVIF oder HEIC",
-		"bypassLabel": "Prüfung überspringen – direkt als geprüft speichern",
-		"bypassHint": "Der Beleg wird ohne manuelle Prüfung direkt als geprüft gespeichert.",
+		"bypassLabel": "Routineprüfung überspringen",
+		"bypassHint": "Der Beleg wird als geprüft gespeichert, sofern kein Mehrwertsteuersatz geprüft werden muss.",
 		"upload": "Hochladen",
 		"uploading": "{file} wird hochgeladen…",
 		"processingTitle": "Dein Beleg wird gelesen",

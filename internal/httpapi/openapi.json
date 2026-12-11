@@ -460,6 +460,9 @@
        }
       }
      },
+     "409": {
+      "description": "Receipt is already verified or has pending VAT review"
+     },
      "422": {
       "description": "Validation Error",
       "content": {
@@ -469,6 +472,76 @@
         }
        }
       }
+     }
+    }
+   }
+  },
+  "/api/v1/receipts/{receipt_id}/taxes/{tax_id}/review": {
+   "post": {
+    "tags": [
+     "Receipts"
+    ],
+    "summary": "Review an extracted VAT rate",
+    "operationId": "review_receipt_vat_rate",
+    "description": "Confirm the detected rate for this receipt, save a confirmed rate to the receipt owner’s German VAT profile, correct to a known rate, or resolve a missing or ambiguous rate (including keeping it unknown). Only the owner can save a rate to the profile.",
+    "parameters": [
+     {
+      "name": "receipt_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "tax_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "action"
+        ],
+        "properties": {
+         "action": {
+          "type": "string",
+          "enum": [
+           "use",
+           "remember",
+           "correct",
+           "resolve",
+           "unknown"
+          ]
+         },
+         "rate": {
+          "type": "string",
+          "description": "Decimal fraction required with correct or resolve, for example 0.19 for 19%."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "VAT decision saved"
+     },
+     "404": {
+      "description": "Receipt or row not found"
+     },
+     "422": {
+      "description": "Invalid VAT decision"
      }
     }
    }
@@ -4657,6 +4730,24 @@
    },
    "ReceiptWithDetails": {
     "properties": {
+     "known_vat_rates": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "rate",
+        "label"
+       ],
+       "properties": {
+        "rate": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        }
+       }
+      }
+     },
      "receipt": {
       "$ref": "#/components/schemas/ReceiptRow"
      },
@@ -4768,6 +4859,11 @@
    },
    "TaxLine": {
     "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Existing tax row ID. Send it when editing a row to preserve its extraction evidence."
+     },
      "name": {
       "type": "string",
       "title": "Name",
@@ -4809,6 +4905,22 @@
    },
    "TaxLineRow": {
     "properties": {
+     "vat_review": {
+      "type": "string",
+      "enum": [
+       "unfamiliar",
+       "ambiguous",
+       "missing"
+      ]
+     },
+     "extracted_rate": {
+      "type": "string",
+      "description": "VAT rate before normalization."
+     },
+     "original_name": {
+      "type": "string",
+      "description": "Tax label as extracted from the receipt."
+     },
      "id": {
       "type": "string",
       "format": "uuid",

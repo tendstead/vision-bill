@@ -171,8 +171,9 @@ func insertChildren(ctx context.Context, tx pgx.Tx, receiptID string, r *domain.
 			s := domain.Rate(*t.Rate).StringFixed(domain.RateScale)
 			rate = &s
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO taxes (receipt_id, name, rate, amount) VALUES ($1::uuid,$2,$3::numeric,$4::numeric)`,
-			receiptID, t.Name, rate, domain.Money(t.Amount).StringFixed(domain.MoneyScale)); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO taxes (receipt_id, name, rate, amount, id, original_name, extracted_rate, vat_review)
+			VALUES ($1::uuid,$2,$3::numeric,$4::numeric,COALESCE($5::uuid,gen_random_uuid()),$6,NULLIF($7, ''),NULLIF($8, ''))`,
+			receiptID, t.Name, rate, domain.Money(t.Amount).StringFixed(domain.MoneyScale), t.ID, t.OriginalName, t.ExtractedRate, t.VATReview); err != nil {
 			return err
 		}
 	}
@@ -227,6 +228,23 @@ func (s *Store) PersistReceipt(ctx context.Context, r *domain.Receipt, imageID *
 	}
 	var id string
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
+		for _, tax := range r.Taxes {
+			if tax.OriginalName == nil {
+				continue
+			}
+			known, err := knownVATRates(ctx, tx, userID)
+			if err != nil {
+				return err
+			}
+			copy := *r
+			var needsReview bool
+			copy.Taxes, needsReview = classifyExtractedVAT(r.Taxes, known)
+			r = &copy
+			if needsReview {
+				status, verified = "unverified", false
+			}
+			break
+		}
 		found := false
 		if imageID != nil {
 			args := append(a.values(), status, verified, userID, *imageID)
@@ -440,7 +458,7 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 		return nil, err
 	}
 
-	tx, err := s.Pool.Query(ctx, `SELECT id::text, receipt_id::text, name, rate::text, amount::text FROM taxes WHERE receipt_id = $1::uuid ORDER BY id`, id)
+	tx, err := s.Pool.Query(ctx, `SELECT id::text, receipt_id::text, name, rate::text, amount::text, original_name, extracted_rate, vat_review FROM taxes WHERE receipt_id = $1::uuid ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -448,7 +466,7 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 		var t domain.TaxLineRow
 		var rate *string
 		var amount string
-		if err := tx.Scan(&t.ID, &t.ReceiptID, &t.Name, &rate, &amount); err != nil {
+		if err := tx.Scan(&t.ID, &t.ReceiptID, &t.Name, &rate, &amount, &t.OriginalName, &t.ExtractedRate, &t.VATReview); err != nil {
 			tx.Close()
 			return nil, err
 		}
@@ -463,6 +481,18 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 	tx.Close()
 	if err := tx.Err(); err != nil {
 		return nil, err
+	}
+	for _, tax := range d.Taxes {
+		if tax.VATReview != nil {
+			known, err := knownVATRates(ctx, s.Pool, reviewProfileOwner(row.UserID, sc))
+			if err != nil {
+				return nil, err
+			}
+			for _, rate := range known {
+				d.KnownVAT = append(d.KnownVAT, domain.VATRateOption{Rate: rate.String(), Label: domain.VATLabel(rate)})
+			}
+			break
+		}
 	}
 
 	collectionArgs := []any{id}
@@ -620,6 +650,9 @@ func (s *Store) UpdateReceipt(ctx context.Context, id string, r *domain.Receipt,
 		if _, e := tx.Exec(ctx, `DELETE FROM line_items WHERE receipt_id = $1::uuid`, id); e != nil {
 			return e
 		}
+		if e := preserveTaxEvidence(ctx, tx, id, r.Taxes); e != nil {
+			return e
+		}
 		if _, e := tx.Exec(ctx, `DELETE FROM taxes WHERE receipt_id = $1::uuid`, id); e != nil {
 			return e
 		}
@@ -640,16 +673,32 @@ func uniqueKeys(a, b string) []string {
 
 // VerifyReceipt marks a receipt verified; (nil, nil) when not visible.
 func (s *Store) VerifyReceipt(ctx context.Context, id string, sc Scope) (*domain.ReceiptRow, error) {
-	args := []any{id}
-	sql := `UPDATE receipts SET status = 'verified', verified = TRUE WHERE id = $1::uuid` + scopeClause(sc, &args, "user_id") + ` RETURNING id::text`
-	var got string
-	if err := s.Pool.QueryRow(ctx, sql, args...).Scan(&got); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
+	var found bool
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		args := []any{id}
+		sql := `SELECT id::text FROM receipts WHERE id = $1::uuid` + scopeClause(sc, &args, "user_id") + ` FOR UPDATE`
+		var got string
+		if err := tx.QueryRow(ctx, sql, args...).Scan(&got); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
 		}
+		found = true
+		pending, err := hasPendingVAT(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if pending {
+			return ErrPendingVAT
+		}
+		_, err = tx.Exec(ctx, `UPDATE receipts SET status = 'verified', verified = TRUE WHERE id = $1::uuid`, id)
+		return err
+	})
+	if err != nil || !found {
 		return nil, err
 	}
-	return s.ReceiptByID(ctx, got, Scope{CanSeeAll: true})
+	return s.ReceiptByID(ctx, id, Scope{CanSeeAll: true})
 }
 
 // DeleteReceipt deletes a receipt and returns the removed row, or nil.

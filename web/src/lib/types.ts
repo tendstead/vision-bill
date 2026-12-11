@@ -104,6 +104,9 @@ export interface ItemSpendingStatistics {
 }
 
 export interface TaxLineRow {
+	original_name?: string;
+	extracted_rate?: string;
+	vat_review?: 'unfamiliar' | 'ambiguous' | 'missing';
 	id: string;
 	receipt_id: string;
 	name: string;
@@ -112,6 +115,7 @@ export interface TaxLineRow {
 }
 
 export interface ReceiptWithDetails {
+	known_vat_rates?: { rate: string; label: string }[];
 	receipt: ReceiptRow;
 	line_items: LineItemRow[];
 	taxes: TaxLineRow[];
@@ -245,6 +249,7 @@ export interface LineItemWrite {
 }
 
 export interface TaxLineWrite {
+	id?: string;
 	name: string;
 	rate?: number | null;
 	amount: string;

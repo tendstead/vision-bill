@@ -51,9 +51,13 @@ type LineItem struct {
 
 // TaxLine is one tax row.
 type TaxLine struct {
-	Name   string
-	Rate   *decimal.Decimal
-	Amount decimal.Decimal
+	ID            *string
+	OriginalName  *string
+	ExtractedRate string
+	VATReview     string
+	Name          string
+	Rate          *decimal.Decimal
+	Amount        decimal.Decimal
 }
 
 // Receipt is the validated receipt schema (LLM output and edit requests).
@@ -119,6 +123,7 @@ type Options struct {
 	Update bool
 	// MultiImage requires source_image and duplicate_candidates.
 	MultiImage bool
+	Extraction bool
 }
 
 type parser struct {
@@ -380,7 +385,21 @@ func (p *parser) taxLine(v any, loc []any) (TaxLine, bool) {
 		return t, false
 	}
 	t.Name, _ = p.reqString(m, "name", loc)
-	if rv, present := m["rate"]; present && rv != nil {
+	if p.opts.Update {
+		if v := m["id"]; v != nil {
+			if id, ok := p.uuidVal(v, with(loc, "id")); ok {
+				t.ID = &id
+			}
+		}
+	}
+	if p.opts.Extraction {
+		rate, raw, issue := ExtractedTaxRate(m["rate"], t.Name)
+		t.Rate = rate
+		if IsVAT(t.Name) {
+			original := t.Name
+			t.OriginalName, t.ExtractedRate, t.VATReview = &original, raw, issue
+		}
+	} else if rv, present := m["rate"]; present && rv != nil {
 		if d, ok := p.decimalFromFloatLike(rv, with(loc, "rate")); ok {
 			t.Rate = &d
 		}

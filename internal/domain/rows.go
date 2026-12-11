@@ -46,18 +46,28 @@ type LineItemRow struct {
 
 // TaxLineRow mirrors the taxes table.
 type TaxLineRow struct {
-	ID        string     `json:"id"`
-	ReceiptID string     `json:"receipt_id"`
-	Name      string     `json:"name"`
-	Rate      *float64   `json:"rate"`
-	Amount    DecimalStr `json:"amount"`
+	OriginalName  *string    `json:"original_name,omitempty"`
+	ExtractedRate *string    `json:"extracted_rate,omitempty"`
+	VATReview     *string    `json:"vat_review,omitempty"`
+	ID            string     `json:"id"`
+	ReceiptID     string     `json:"receipt_id"`
+	Name          string     `json:"name"`
+	Rate          *float64   `json:"rate"`
+	Amount        DecimalStr `json:"amount"`
 }
 
 // ReceiptWithDetails is the receipt detail response.
 type ReceiptWithDetails struct {
-	Receipt       ReceiptRow    `json:"receipt"`
-	LineItems     []LineItemRow `json:"line_items"`
-	Taxes         []TaxLineRow  `json:"taxes"`
-	ImagePath     *string       `json:"image_path"`
-	CollectionIDs []string      `json:"collection_ids"`
+	KnownVAT      []VATRateOption `json:"known_vat_rates,omitempty"`
+	Receipt       ReceiptRow      `json:"receipt"`
+	LineItems     []LineItemRow   `json:"line_items"`
+	Taxes         []TaxLineRow    `json:"taxes"`
+	ImagePath     *string         `json:"image_path"`
+	CollectionIDs []string        `json:"collection_ids"`
+}
+
+// VATRateOption carries an exact rate and its display label.
+type VATRateOption struct {
+	Rate  string `json:"rate"`
+	Label string `json:"label"`
 }

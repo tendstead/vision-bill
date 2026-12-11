@@ -177,7 +177,7 @@ func TestBenchmarkRunLifecycle(t *testing.T) {
 	run := r.json(t)
 	runID := run["id"].(string)
 	if r.Header().Get("Location") != "/api/v1/benchmarks/"+runID || run["status"] != "queued" ||
-		run["receipt_ids"].([]any)[0] != rid || run["model_ids"].([]any)[0] != "vis:1" || run["scoring_version"] != "3" || run["prompt_version"] != "4" {
+		run["receipt_ids"].([]any)[0] != rid || run["model_ids"].([]any)[0] != "vis:1" || run["scoring_version"] != "3" || run["prompt_version"] != "5" {
 		t.Fatalf("run %v", run)
 	}
 	exp := run["experiment"].(map[string]any)
