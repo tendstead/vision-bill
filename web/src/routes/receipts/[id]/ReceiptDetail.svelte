@@ -10,6 +10,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import ReceiptEditor from '$lib/ui/ReceiptEditor.svelte';
 	import VATReview from '$lib/ui/VATReview.svelte';
+	import VATRateManager from '$lib/ui/VATRateManager.svelte';
 	import ReceiptPhotos from '$lib/ui/ReceiptPhotos.svelte';
 	import ReceiptWorkspace from '$lib/ui/ReceiptWorkspace.svelte';
 	import type { ReceiptWrite } from '$lib/types';
@@ -48,6 +49,18 @@
 		saving = true;
 		try {
 			await api.reviewVAT(id, taxId, action, rate);
+			await refresh();
+		} catch {
+			snackbar.notify('error', translate('receipt.saveFailed'));
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function setVATRateArchived(rate: string, archived: boolean) {
+		saving = true;
+		try {
+			await api.setVATRateArchived(rate, archived);
 			await refresh();
 		} catch {
 			snackbar.notify('error', translate('receipt.saveFailed'));
@@ -177,15 +190,6 @@
 		</div>
 
 		{#snippet edit()}
-			{#each pendingVAT as tax (tax.id)}
-				<VATReview
-					{tax}
-					knownRates={data.known_vat_rates}
-					canRemember={data.receipt.user_id === viewerId}
-					disabled={editorDirty || saving || verifying}
-					onDecision={(action, rate) => decideVAT(tax.id, action, rate)}
-				/>
-			{/each}
 			<ReceiptEditor
 				receipt={data.receipt}
 				revision={editorRevision}
@@ -197,7 +201,33 @@
 				onSave={saveOnly}
 				onSaveAndVerify={canVerify && pendingVAT.length === 0 ? saveAndVerify : undefined}
 				onDirtyChange={(dirty) => (editorDirty = dirty)}
-			/>
+		>
+			{#snippet taxReview(taxId: string)}
+				{@const tax = pendingVAT.find((row) => row.id === taxId)}
+				{#if tax}
+					{#key `${tax.id}:${tax.rate}`}
+						<VATReview
+							{tax}
+							knownRates={data.known_vat_rates}
+							archivedRates={data.archived_vat_rates}
+							canRemember={data.receipt.user_id === viewerId}
+							disabled={editorDirty || saving || verifying}
+							onDecision={(action, rate) => decideVAT(tax.id, action, rate)}
+						/>
+					{/key}
+				{/if}
+			{/snippet}
+			{#snippet taxRateManager()}
+				{#if data.receipt.user_id === viewerId}
+					<VATRateManager
+						active={data.known_vat_rates}
+						archived={data.archived_vat_rates}
+						disabled={editorDirty || saving || verifying}
+						onArchiveChange={setVATRateArchived}
+					/>
+				{/if}
+			{/snippet}
+		</ReceiptEditor>
 		{/snippet}
 		{#snippet photos()}
 			{#if data.receipt.image_id !== null}

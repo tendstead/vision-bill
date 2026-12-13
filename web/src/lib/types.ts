@@ -114,8 +114,14 @@ export interface TaxLineRow {
 	amount: string;
 }
 
+export interface VATRateOption {
+	rate: string;
+	label: string;
+}
+
 export interface ReceiptWithDetails {
-	known_vat_rates?: { rate: string; label: string }[];
+	known_vat_rates?: VATRateOption[];
+	archived_vat_rates?: VATRateOption[];
 	receipt: ReceiptRow;
 	line_items: LineItemRow[];
 	taxes: TaxLineRow[];

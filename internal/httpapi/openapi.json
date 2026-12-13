@@ -483,7 +483,7 @@
     ],
     "summary": "Review an extracted VAT rate",
     "operationId": "review_receipt_vat_rate",
-    "description": "Confirm the detected rate for this receipt, save a confirmed rate to the receipt owner’s German VAT profile, correct to a known rate, or resolve a missing or ambiguous rate (including keeping it unknown). Only the owner can save a rate to the profile.",
+    "description": "Confirm the detected rate, save or restore it in the receipt owner's VAT profile, correct to an active rate, enter a rate, or keep an unresolved rate unknown. Only the owner can change their VAT profile.",
     "parameters": [
      {
       "name": "receipt_id",
@@ -519,6 +519,7 @@
           "enum": [
            "use",
            "remember",
+           "restore",
            "correct",
            "resolve",
            "unknown"
@@ -543,6 +544,32 @@
      "422": {
       "description": "Invalid VAT decision"
      }
+    }
+   }
+  },
+  "/api/v1/vat-profile/rates": {
+   "put": {
+    "tags": ["Receipts"],
+    "summary": "Archive or restore a VAT rate for the signed-in user",
+    "operationId": "set_vat_rate_archived",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": ["rate", "archived"],
+        "properties": {
+         "rate": { "type": "string", "example": "0.19" },
+         "archived": { "type": "boolean" }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": { "description": "VAT profile updated" },
+     "422": { "description": "Invalid VAT rate or archive status" }
     }
    }
   },
@@ -4728,25 +4755,23 @@
     "title": "ReceiptUpdate",
     "description": "PUT body with receipt fields and optional collection IDs. Omitting collection_ids preserves all memberships. An explicit empty list clears the memberships the caller can see."
    },
+   "VATRateOption": {
+    "type": "object",
+    "required": ["rate", "label"],
+    "properties": {
+     "rate": { "type": "string" },
+     "label": { "type": "string" }
+    }
+   },
    "ReceiptWithDetails": {
     "properties": {
+     "archived_vat_rates": {
+      "type": "array",
+      "items": { "$ref": "#/components/schemas/VATRateOption" }
+     },
      "known_vat_rates": {
       "type": "array",
-      "items": {
-       "type": "object",
-       "required": [
-        "rate",
-        "label"
-       ],
-       "properties": {
-        "rate": {
-         "type": "string"
-        },
-        "label": {
-         "type": "string"
-        }
-       }
-      }
+      "items": { "$ref": "#/components/schemas/VATRateOption" }
      },
      "receipt": {
       "$ref": "#/components/schemas/ReceiptRow"

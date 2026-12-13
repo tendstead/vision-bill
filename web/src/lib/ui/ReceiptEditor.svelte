@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { locale, t, translate } from '$lib/i18n';
@@ -145,6 +146,8 @@
 		savedRevision = 0,
 		collectionIds = [],
 		busy = false,
+		taxReview,
+		taxRateManager,
 		onSave,
 		onSaveAndVerify,
 		onDirtyChange
@@ -160,6 +163,8 @@
 		collectionIds?: string[];
 		/** Disable the action buttons while a request is in flight. */
 		busy?: boolean;
+		taxReview?: Snippet<[taxId: string]>;
+		taxRateManager?: Snippet;
 		/** Offered when the page wants a plain save (no verify). */
 		onSave?: (write: ReceiptWrite) => void;
 		/** Offered when the receipt can still be verified. */
@@ -822,11 +827,6 @@
 								disabled={tax.pendingVAT}
 								oninput={(e) => (tax.name = (e.currentTarget as HTMLInputElement).value)}
 							/>
-							{#if tax.originalName && !tax.pendingVAT && tax.originalName !== tax.name}
-								<p class="text-xs text-on-surface-variant">
-									{$t('vat.sourceLabel', { values: { label: tax.originalName } })}
-								</p>
-							{/if}
 						</div>
 						<div>
 							<label class={labelClass} for="tax-{index}-rate">{$t('editor.taxRate')}</label>
@@ -857,10 +857,20 @@
 						>
 							<Icon icon="trash" />
 						</button>
+						{#if tax.pendingVAT && tax.id && taxReview}
+							<div class="col-span-full">
+								{@render taxReview(tax.id)}
+							</div>
+						{:else if tax.originalName && tax.originalName !== tax.name}
+							<p class="col-span-full text-xs text-on-surface-variant">
+								{$t('vat.sourceLabel', { values: { label: tax.originalName } })}
+							</p>
+						{/if}
 					</div>
 				{/each}
 			</div>
 		{/if}
+		{@render taxRateManager?.()}
 	</div>
 
 	<!-- Action bar -->

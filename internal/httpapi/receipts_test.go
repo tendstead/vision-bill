@@ -418,8 +418,9 @@ func TestVATReviewAndProfileIsolation(t *testing.T) {
 		Receipt struct {
 			Verified bool `json:"verified"`
 		} `json:"receipt"`
-		Taxes    []domain.TaxLineRow    `json:"taxes"`
-		KnownVAT []domain.VATRateOption `json:"known_vat_rates"`
+		Taxes       []domain.TaxLineRow    `json:"taxes"`
+		KnownVAT    []domain.VATRateOption `json:"known_vat_rates"`
+		ArchivedVAT []domain.VATRateOption `json:"archived_vat_rates"`
 	}
 	details := func(owner actor, path string) vatDetails {
 		t.Helper()
@@ -486,6 +487,46 @@ func TestVATReviewAndProfileIsolation(t *testing.T) {
 	}
 	if details(bob, makeReceipt(bob, "0.08")).Receipt.Verified {
 		t.Fatal("remembered rate leaked to a different profile")
+	}
+
+	setArchived := func(owner actor, body string, status int) {
+		t.Helper()
+		if got := e.do("PUT", "/api/v1/vat-profile/rates", body, owner.cookie); got.Code != status {
+			t.Fatalf("archive rate: got %d, want %d: %s", got.Code, status, got.Body)
+		}
+	}
+	setArchived(bob, `{"rate":"0.08","archived":true}`, 422)
+	setArchived(alice, `{"rate":"0.19","archived":true}`, 204)
+	setArchived(alice, `{"rate":"0.08","archived":true}`, 204)
+	if old := details(alice, unfamiliar); !old.Receipt.Verified || old.Taxes[0].VATReview != nil {
+		t.Fatal("archiving reopened a prior VAT decision")
+	}
+	archivedPath := makeReceipt(alice, "19")
+	archived := details(alice, archivedPath)
+	if archived.Receipt.Verified || archived.Taxes[0].VATReview == nil || len(archived.ArchivedVAT) != 2 ||
+		archived.ArchivedVAT[0].Rate != "0.19" || archived.ArchivedVAT[1].Rate != "0.08" ||
+		len(archived.KnownVAT) != 1 || archived.KnownVAT[0].Rate != "0.07" {
+		t.Fatalf("archived rates did not return as separate review choices: %+v", archived)
+	}
+	if !details(bob, makeReceipt(bob, "19")).Receipt.Verified {
+		t.Fatal("archiving a default rate affected another user")
+	}
+	review(alice, archivedPath, archived.Taxes[0].ID, `{"action":"correct","rate":"0.19"}`, 422)
+	review(alice, archivedPath, archived.Taxes[0].ID, `{"action":"remember"}`, 422)
+	review(alice, archivedPath, archived.Taxes[0].ID, `{"action":"use"}`, 204)
+	restorePath := makeReceipt(alice, "19")
+	restoredRow := details(alice, restorePath).Taxes[0]
+	if restoredRow.VATReview == nil {
+		t.Fatal("using an archived rate once restored it")
+	}
+	review(alice, restorePath, restoredRow.ID, `{"action":"restore"}`, 204)
+	if details(alice, restorePath).Taxes[0].VATReview != nil ||
+		!details(alice, makeReceipt(alice, "19")).Receipt.Verified {
+		t.Fatal("restoring a rate did not resolve the row and reactivate the rate")
+	}
+	setArchived(alice, `{"rate":"0.08","archived":false}`, 204)
+	if !details(alice, makeReceipt(alice, "8")).Receipt.Verified {
+		t.Fatal("restoring a remembered rate did not reactivate it")
 	}
 
 	for _, raw := range []string{"1", "null"} {

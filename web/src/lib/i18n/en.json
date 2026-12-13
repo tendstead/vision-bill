@@ -11,9 +11,17 @@
 		"enterRate": "Rate as a decimal fraction (0.19 for 19%)",
 		"resolve": "Set rate",
 		"keepUnknown": "Keep rate unknown",
-		"knownRate": "Known VAT rate",
+		"rate": "VAT rate",
 		"select": "Select a rate",
-		"correct": "Use selected rate"
+		"suggestedRate": "{rate} (suggested)",
+		"archivedRate": "{rate} (archived suggestion)",
+		"otherRate": "Enter another rate",
+		"manageRates": "Manage VAT rates",
+		"activeRates": "Active rates",
+		"archivedRates": "Archived rates",
+		"archiveRate": "Archive {rate}",
+		"restoreRate": "Restore {rate}",
+		"restoreAndUse": "Restore and use"
 	},
 	"submission": {
 		"captureHint": "Long receipt? Add up to 10 clear close-up photos of the same receipt. Arrange them from top to bottom, with a few overlapping rows. Include the header and total.",

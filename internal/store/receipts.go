@@ -232,7 +232,7 @@ func (s *Store) PersistReceipt(ctx context.Context, r *domain.Receipt, imageID *
 			if tax.OriginalName == nil {
 				continue
 			}
-			known, err := knownVATRates(ctx, tx, userID)
+			known, _, err := vatRates(ctx, tx, userID)
 			if err != nil {
 				return err
 			}
@@ -482,17 +482,15 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 	if err := tx.Err(); err != nil {
 		return nil, err
 	}
-	for _, tax := range d.Taxes {
-		if tax.VATReview != nil {
-			known, err := knownVATRates(ctx, s.Pool, reviewProfileOwner(row.UserID, sc))
-			if err != nil {
-				return nil, err
-			}
-			for _, rate := range known {
-				d.KnownVAT = append(d.KnownVAT, domain.VATRateOption{Rate: rate.String(), Label: domain.VATLabel(rate)})
-			}
-			break
-		}
+	known, archived, err := vatRates(ctx, s.Pool, reviewProfileOwner(row.UserID, sc))
+	if err != nil {
+		return nil, err
+	}
+	for _, rate := range known {
+		d.KnownVAT = append(d.KnownVAT, domain.VATRateOption{Rate: rate.String(), Label: domain.VATLabel(rate)})
+	}
+	for _, rate := range archived {
+		d.ArchivedVAT = append(d.ArchivedVAT, domain.VATRateOption{Rate: rate.String(), Label: domain.VATLabel(rate)})
 	}
 
 	collectionArgs := []any{id}

@@ -11,9 +11,17 @@
 		"enterRate": "Satz als Dezimalzahl (0.19 für 19 %)",
 		"resolve": "Satz festlegen",
 		"keepUnknown": "Satz unbekannt lassen",
-		"knownRate": "Bekannter Mehrwertsteuersatz",
+		"rate": "Mehrwertsteuersatz",
 		"select": "Satz auswählen",
-		"correct": "Ausgewählten Satz verwenden"
+		"suggestedRate": "{rate} (Vorschlag)",
+		"archivedRate": "{rate} (archivierter Vorschlag)",
+		"otherRate": "Anderen Satz eingeben",
+		"manageRates": "Mehrwertsteuersätze verwalten",
+		"activeRates": "Aktive Sätze",
+		"archivedRates": "Archivierte Sätze",
+		"archiveRate": "{rate} archivieren",
+		"restoreRate": "{rate} wiederherstellen",
+		"restoreAndUse": "Wiederherstellen und verwenden"
 	},
 	"submission": {
 		"captureHint": "Langer Beleg? Füge bis zu 10 scharfe Nahaufnahmen desselben Belegs hinzu. Ordne sie von oben nach unten mit einigen überlappenden Zeilen an. Kopf und Gesamtbetrag müssen enthalten sein.",

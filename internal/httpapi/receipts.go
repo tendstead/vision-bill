@@ -18,6 +18,7 @@ func (s *Server) receiptRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/receipts/{receipt_id}", s.authed(s.updateReceipt))
 	mux.HandleFunc("POST /api/v1/receipts/{receipt_id}/verify", s.authed(s.verifyReceipt))
 	mux.HandleFunc("POST /api/v1/receipts/{receipt_id}/taxes/{tax_id}/review", s.authed(s.reviewVAT))
+	mux.HandleFunc("PUT /api/v1/vat-profile/rates", s.authed(s.setVATRateArchived))
 	mux.HandleFunc("DELETE /api/v1/receipts/{receipt_id}", s.authed(s.deleteReceipt))
 }
 
@@ -236,6 +237,31 @@ func (s *Server) reviewVAT(w http.ResponseWriter, r *http.Request, u userView) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "Tax row not found")
+	case errors.As(err, &invalid):
+		writeError(w, http.StatusUnprocessableEntity, invalid.Msg)
+	case err != nil:
+		s.internalError(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Server) setVATRateArchived(w http.ResponseWriter, r *http.Request, u userView) {
+	_, raw, ok := readObject(w, r)
+	if !ok {
+		return
+	}
+	var update struct {
+		Rate     *decimal.Decimal `json:"rate"`
+		Archived *bool            `json:"archived"`
+	}
+	if err := json.Unmarshal(raw, &update); err != nil || update.Archived == nil {
+		writeError(w, http.StatusUnprocessableEntity, "Provide a VAT rate and its archive status")
+		return
+	}
+	err := s.db().SetVATRateArchived(r.Context(), u.ID, update.Rate, *update.Archived)
+	var invalid *store.ValidationError
+	switch {
 	case errors.As(err, &invalid):
 		writeError(w, http.StatusUnprocessableEntity, invalid.Msg)
 	case err != nil:

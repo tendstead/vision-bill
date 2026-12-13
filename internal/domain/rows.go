@@ -58,6 +58,7 @@ type TaxLineRow struct {
 
 // ReceiptWithDetails is the receipt detail response.
 type ReceiptWithDetails struct {
+	ArchivedVAT   []VATRateOption `json:"archived_vat_rates,omitempty"`
 	KnownVAT      []VATRateOption `json:"known_vat_rates,omitempty"`
 	Receipt       ReceiptRow      `json:"receipt"`
 	LineItems     []LineItemRow   `json:"line_items"`

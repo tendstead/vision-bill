@@ -22,18 +22,57 @@ type vatQuerier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
-func knownVATRates(ctx context.Context, db vatQuerier, owner *string) ([]decimal.Decimal, error) {
-	rows, err := db.Query(ctx, `SELECT rate::text FROM (`+knownVATSQL+`) rates ORDER BY rate DESC`, vatProfile, owner)
+func vatRates(ctx context.Context, db vatQuerier, owner *string) (active, archived []decimal.Decimal, err error) {
+	rows, err := db.Query(ctx, `SELECT rates.rate::text, archive.rate IS NOT NULL
+		FROM (`+knownVATSQL+`) rates
+		LEFT JOIN user_archived_vat_rates archive
+			ON archive.user_id = $2::uuid AND archive.profile = $1 AND archive.rate = rates.rate
+		ORDER BY rates.rate DESC`, vatProfile, owner)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (decimal.Decimal, error) {
-		var rate string
-		if err := row.Scan(&rate); err != nil {
-			return decimal.Zero, err
+	var raw string
+	var isArchived bool
+	_, err = pgx.ForEachRow(rows, []any{&raw, &isArchived}, func() error {
+		rate, err := decimal.NewFromString(raw)
+		if err != nil {
+			return err
 		}
-		return decimal.NewFromString(rate)
+		if isArchived {
+			archived = append(archived, rate)
+		} else {
+			active = append(active, rate)
+		}
+		return nil
 	})
+	return active, archived, err
+}
+
+func validVATRate(rate *decimal.Decimal) bool {
+	return rate != nil && !rate.IsNegative() && !rate.GreaterThan(decimal.NewFromInt(1)) &&
+		rate.Equal(domain.Rate(*rate))
+}
+
+// SetVATRateArchived changes a known rate's availability for one user's profile.
+func (s *Store) SetVATRateArchived(ctx context.Context, userID string, rate *decimal.Decimal, archived bool) error {
+	if !validVATRate(rate) {
+		return &ValidationError{"Enter a decimal VAT rate from 0 to 1 with up to four decimal places"}
+	}
+	if !archived {
+		_, err := s.Pool.Exec(ctx, `DELETE FROM user_archived_vat_rates
+			WHERE profile = $1 AND user_id = $2::uuid AND rate = $3::numeric`, vatProfile, userID, rate.String())
+		return err
+	}
+	tag, err := s.Pool.Exec(ctx, `INSERT INTO user_archived_vat_rates (profile, user_id, rate)
+		SELECT $1, $2::uuid, rate FROM (`+knownVATSQL+`) rates WHERE rate = $3::numeric
+		ON CONFLICT (user_id, profile, rate) DO UPDATE SET rate = EXCLUDED.rate`, vatProfile, userID, rate.String())
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return &ValidationError{"Choose a known VAT rate"}
+	}
+	return nil
 }
 
 // reviewProfileOwner limits access to user-saved rates to the receipt owner.
@@ -109,7 +148,7 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 			}
 			_, err := tx.Exec(ctx, `UPDATE taxes SET vat_review = NULL WHERE id = $1::uuid`, taxID)
 			return err
-		case "use", "remember":
+		case "use", "remember", "restore":
 			if *review != "unfamiliar" || existing == nil || correction != nil {
 				return &ValidationError{"Resolve the VAT rate first"}
 			}
@@ -117,9 +156,26 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 			if err != nil {
 				return err
 			}
+			if action != "use" && reviewProfileOwner(owner, sc) == nil {
+				return &ValidationError{"Only the receipt owner can change their VAT profile"}
+			}
+			if action == "restore" {
+				tag, err := tx.Exec(ctx, `DELETE FROM user_archived_vat_rates
+					WHERE profile = $1 AND user_id = $2::uuid AND rate = $3::numeric`, vatProfile, sc.UserID, rate.String())
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() == 0 {
+					return &ValidationError{"This VAT rate is no longer archived"}
+				}
+			}
 			if action == "remember" {
-				if owner == nil || *owner != sc.UserID {
-					return &ValidationError{"Only the receipt owner can save a rate to their VAT profile"}
+				_, archived, err := vatRates(ctx, tx, owner)
+				if err != nil {
+					return err
+				}
+				if containsRate(archived, rate) {
+					return &ValidationError{"Restore this VAT rate to use it in your profile"}
 				}
 				if _, err := tx.Exec(ctx, `INSERT INTO user_vat_profile_rates (user_id, profile, rate)
 					VALUES ($1::uuid, $2, $3::numeric) ON CONFLICT DO NOTHING`, *owner, vatProfile, rate.String()); err != nil {
@@ -127,12 +183,11 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 				}
 			}
 		case "correct", "resolve":
-			if correction == nil || correction.IsNegative() || correction.GreaterThan(decimal.NewFromInt(1)) ||
-				!correction.Equal(domain.Rate(*correction)) {
+			if !validVATRate(correction) {
 				return &ValidationError{"Enter a decimal VAT rate from 0 to 1 with up to four decimal places"}
 			}
 			rate = *correction
-			known, err := knownVATRates(ctx, tx, reviewProfileOwner(owner, sc))
+			known, _, err := vatRates(ctx, tx, reviewProfileOwner(owner, sc))
 			if err != nil {
 				return err
 			}
@@ -140,14 +195,9 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 			if action == "correct" && !isKnown {
 				return &ValidationError{"Choose a known VAT rate"}
 			}
-			if action == "resolve" {
-				if *review == "unfamiliar" {
-					return &ValidationError{"Choose a known rate to correct an unfamiliar VAT rate"}
-				}
-				if !isKnown {
-					pending := "unfamiliar"
-					nextReview = &pending
-				}
+			if action == "resolve" && !isKnown {
+				pending := "unfamiliar"
+				nextReview = &pending
 			}
 		default:
 			return &ValidationError{"Invalid VAT review action"}

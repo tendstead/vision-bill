@@ -250,7 +250,7 @@ export const api = {
 	reviewVAT(
 		receiptId: string,
 		taxId: string,
-		action: 'use' | 'remember' | 'correct' | 'resolve' | 'unknown',
+		action: 'use' | 'remember' | 'restore' | 'correct' | 'resolve' | 'unknown',
 		rate?: string
 	): Promise<void> {
 		return request<void>(`/receipts/${receiptId}/taxes/${taxId}/review`, {
@@ -262,6 +262,14 @@ export const api = {
 
 	getReceipt(id: string): Promise<ReceiptWithDetails> {
 		return request<ReceiptWithDetails>(`/receipts/${id}`);
+	},
+
+	setVATRateArchived(rate: string, archived: boolean): Promise<void> {
+		return request<void>('/vat-profile/rates', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ rate, archived })
+		});
 	},
 
 	/** PUT /receipts/{id} returns the updated receipt row (without line items). */
