@@ -23,6 +23,19 @@
 		"restoreRate": "Restore {rate}",
 		"restoreAndUse": "Restore and use"
 	},
+	"photoEditor": {
+		"edit": "Edit photo",
+		"left": "Rotate left",
+		"right": "Rotate right",
+		"reset": "Reset",
+		"apply": "Apply",
+		"hint": "Drag the corners to crop. Only the edited photo will be uploaded.",
+		"tl": "Top left",
+		"tr": "Top right",
+		"bl": "Bottom left",
+		"br": "Bottom right",
+		"error": "Cannot edit this image here. You can still upload the original."
+	},
 	"submission": {
 		"captureHint": "Long receipt? Add up to 10 clear close-up photos of the same receipt. Arrange them from top to bottom, with a few overlapping rows. Include the header and total.",
 		"limits": "Use at most 10 photos, each no larger than 20 MB.",
