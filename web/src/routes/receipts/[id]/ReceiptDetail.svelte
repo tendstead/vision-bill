@@ -201,33 +201,33 @@
 				onSave={saveOnly}
 				onSaveAndVerify={canVerify && pendingVAT.length === 0 ? saveAndVerify : undefined}
 				onDirtyChange={(dirty) => (editorDirty = dirty)}
-		>
-			{#snippet taxReview(taxId: string)}
-				{@const tax = pendingVAT.find((row) => row.id === taxId)}
-				{#if tax}
-					{#key `${tax.id}:${tax.rate}`}
-						<VATReview
-							{tax}
-							knownRates={data.known_vat_rates}
-							archivedRates={data.archived_vat_rates}
-							canRemember={data.receipt.user_id === viewerId}
+			>
+				{#snippet taxReview(taxId: string)}
+					{@const tax = pendingVAT.find((row) => row.id === taxId)}
+					{#if tax}
+						{#key `${tax.id}:${tax.rate}`}
+							<VATReview
+								{tax}
+								knownRates={data.known_vat_rates}
+								archivedRates={data.archived_vat_rates}
+								canRemember={data.receipt.user_id === viewerId}
+								disabled={editorDirty || saving || verifying}
+								onDecision={(action, rate) => decideVAT(tax.id, action, rate)}
+							/>
+						{/key}
+					{/if}
+				{/snippet}
+				{#snippet taxRateManager()}
+					{#if data.receipt.user_id === viewerId}
+						<VATRateManager
+							active={data.known_vat_rates}
+							archived={data.archived_vat_rates}
 							disabled={editorDirty || saving || verifying}
-							onDecision={(action, rate) => decideVAT(tax.id, action, rate)}
+							onArchiveChange={setVATRateArchived}
 						/>
-					{/key}
-				{/if}
-			{/snippet}
-			{#snippet taxRateManager()}
-				{#if data.receipt.user_id === viewerId}
-					<VATRateManager
-						active={data.known_vat_rates}
-						archived={data.archived_vat_rates}
-						disabled={editorDirty || saving || verifying}
-						onArchiveChange={setVATRateArchived}
-					/>
-				{/if}
-			{/snippet}
-		</ReceiptEditor>
+					{/if}
+				{/snippet}
+			</ReceiptEditor>
 		{/snippet}
 		{#snippet photos()}
 			{#if data.receipt.image_id !== null}

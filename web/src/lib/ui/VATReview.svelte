@@ -27,7 +27,9 @@
 	let validRate = $derived(/^(?:0?(?:\.\d{1,4})|0|1(?:\.0{1,4})?)$/.test(decimalRate));
 	let unfamiliar = $derived(tax.vat_review === 'unfamiliar');
 	let suggestedRate = $derived(unfamiliar && tax.rate !== null ? String(tax.rate) : '');
-	let hasSuggestion = $derived(suggestedRate !== '' && !knownRates.some((rate) => rate.rate === suggestedRate));
+	let hasSuggestion = $derived(
+		suggestedRate !== '' && !knownRates.some((rate) => rate.rate === suggestedRate)
+	);
 	let suggestionArchived = $derived(archivedRates.some((rate) => rate.rate === suggestedRate));
 	let selection = $derived(
 		choice === 'other' || knownRates.some((rate) => rate.rate === choice) ? choice : suggestedRate
