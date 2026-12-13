@@ -23,6 +23,19 @@
 		"restoreRate": "{rate} wiederherstellen",
 		"restoreAndUse": "Wiederherstellen und verwenden"
 	},
+	"photoEditor": {
+		"edit": "Foto bearbeiten",
+		"left": "Nach links drehen",
+		"right": "Nach rechts drehen",
+		"reset": "Zurücksetzen",
+		"apply": "Übernehmen",
+		"hint": "Ziehe die Ecken zum Zuschneiden. Nur das bearbeitete Foto wird hochgeladen.",
+		"tl": "Oben links",
+		"tr": "Oben rechts",
+		"bl": "Unten links",
+		"br": "Unten rechts",
+		"error": "Dieses Bild lässt sich hier nicht bearbeiten. Du kannst das Original hochladen."
+	},
 	"submission": {
 		"captureHint": "Langer Beleg? Füge bis zu 10 scharfe Nahaufnahmen desselben Belegs hinzu. Ordne sie von oben nach unten mit einigen überlappenden Zeilen an. Kopf und Gesamtbetrag müssen enthalten sein.",
 		"limits": "Maximal 10 Fotos mit jeweils höchstens 20 MB.",
