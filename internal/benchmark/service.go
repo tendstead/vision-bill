@@ -267,6 +267,10 @@ func expectedFromDetails(d *domain.ReceiptWithDetails) (*domain.Receipt, error) 
 		if t.Rate != nil {
 			rate, _ := decimal.NewFromString(strconv.FormatFloat(*t.Rate, 'f', -1, 64))
 			tl.Rate = &rate
+			// Compare the receipt text when its stored name is the generated display label.
+			if t.OriginalName != nil && t.Name == domain.VATLabel(rate) {
+				tl.Name = *t.OriginalName
+			}
 		}
 		out.Taxes = append(out.Taxes, tl)
 	}

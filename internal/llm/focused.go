@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/tendstead/vision-bill/internal/domain"
 )
 
 //go:embed focused_schema.json
@@ -67,9 +69,14 @@ func parseFocusedResponse(response string) (*FocusedReceipt, error) {
 	var receipt struct {
 		FocusedReceipt
 		MerchantName *string `json:"merchant_name"`
+		Taxes        []struct {
+			Rate   any              `json:"rate"`
+			Amount *decimal.Decimal `json:"amount"`
+		} `json:"taxes"`
 	}
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.DisallowUnknownFields()
+	dec.UseNumber()
 	if err := dec.Decode(&receipt); err != nil {
 		return nil, &ValidationFailure{Detail: err.Error()}
 	}
@@ -84,10 +91,13 @@ func parseFocusedResponse(response string) (*FocusedReceipt, error) {
 			return nil, &ValidationFailure{Detail: fmt.Sprintf("line_items[%d] requires a positive quantity, unit_price and total_price", i)}
 		}
 	}
+	receipt.FocusedReceipt.Taxes = make([]FocusedTax, 0, len(receipt.Taxes))
 	for i, tax := range receipt.Taxes {
 		if tax.Amount == nil {
 			return nil, &ValidationFailure{Detail: fmt.Sprintf("taxes[%d] requires amount", i)}
 		}
+		rate, _, _ := domain.ExtractedTaxRate(tax.Rate, "")
+		receipt.FocusedReceipt.Taxes = append(receipt.FocusedReceipt.Taxes, FocusedTax{Rate: rate, Amount: tax.Amount})
 	}
 	receipt.FocusedReceipt.MerchantName = *receipt.MerchantName
 	return &receipt.FocusedReceipt, nil

@@ -52,7 +52,7 @@ export async function uploadFixture(
 	await ensureSession(context);
 	await page.goto('/upload');
 	if (opts.bypass) {
-		await page.getByLabel(/Skip review/).check();
+		await page.getByRole('checkbox', { name: /^Skip routine review\b/ }).check();
 	}
 	await page
 		.locator('input[type="file"]')

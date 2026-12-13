@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { locale, t, translate } from '$lib/i18n';
@@ -61,6 +62,9 @@
 	}
 
 	interface EditorTax {
+		id?: string;
+		originalName?: string;
+		pendingVAT?: boolean;
 		name: string;
 		rate: string;
 		amount: string;
@@ -123,6 +127,9 @@
 				tags: [...(line.tags ?? [])]
 			})),
 			taxLines: taxes.map((tax) => ({
+				id: tax.id,
+				originalName: tax.original_name,
+				pendingVAT: Boolean(tax.vat_review),
 				name: tax.name,
 				rate: tax.rate === null ? '' : String(tax.rate),
 				amount: String(tax.amount)
@@ -139,6 +146,8 @@
 		savedRevision = 0,
 		collectionIds = [],
 		busy = false,
+		taxReview,
+		taxRateManager,
 		onSave,
 		onSaveAndVerify,
 		onDirtyChange
@@ -154,6 +163,8 @@
 		collectionIds?: string[];
 		/** Disable the action buttons while a request is in flight. */
 		busy?: boolean;
+		taxReview?: Snippet<[taxId: string]>;
+		taxRateManager?: Snippet;
 		/** Offered when the page wants a plain save (no verify). */
 		onSave?: (write: ReceiptWrite) => void;
 		/** Offered when the receipt can still be verified. */
@@ -267,7 +278,10 @@
 			if (!isPlainDecimal(tax.amount)) {
 				set.add('editor.invalidAmount');
 			}
-			if (tax.rate.trim() !== '') {
+			if (
+				tax.rate.trim() !== '' &&
+				!snapshot.taxLines.some((old) => old.id === tax.id && tax.id && old.rate === tax.rate)
+			) {
 				const rate = Number(tax.rate);
 				if (!Number.isFinite(rate) || rate < 0 || rate > 1) {
 					set.add('editor.invalidRate');
@@ -304,6 +318,7 @@
 				tags: line.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0)
 			})),
 			taxes: form.taxLines.map((tax) => ({
+				...(tax.id ? { id: tax.id } : {}),
 				name: tax.name.trim(),
 				rate: tax.rate.trim() === '' ? null : Number(tax.rate),
 				amount: tax.amount.trim()
@@ -809,6 +824,7 @@
 								id="tax-{index}-name"
 								class={inputClass}
 								value={tax.name}
+								disabled={tax.pendingVAT}
 								oninput={(e) => (tax.name = (e.currentTarget as HTMLInputElement).value)}
 							/>
 						</div>
@@ -819,6 +835,7 @@
 								inputmode="decimal"
 								class={inputClass}
 								value={tax.rate}
+								disabled={tax.pendingVAT}
 								oninput={(e) => (tax.rate = (e.currentTarget as HTMLInputElement).value)}
 							/>
 						</div>
@@ -840,10 +857,20 @@
 						>
 							<Icon icon="trash" />
 						</button>
+						{#if tax.pendingVAT && tax.id && taxReview}
+							<div class="col-span-full">
+								{@render taxReview(tax.id)}
+							</div>
+						{:else if tax.originalName && tax.originalName !== tax.name}
+							<p class="col-span-full text-xs text-on-surface-variant">
+								{$t('vat.sourceLabel', { values: { label: tax.originalName } })}
+							</p>
+						{/if}
 					</div>
 				{/each}
 			</div>
 		{/if}
+		{@render taxRateManager?.()}
 	</div>
 
 	<!-- Action bar -->

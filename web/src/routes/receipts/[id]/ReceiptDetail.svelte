@@ -9,6 +9,8 @@
 	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import ReceiptEditor from '$lib/ui/ReceiptEditor.svelte';
+	import VATReview from '$lib/ui/VATReview.svelte';
+	import VATRateManager from '$lib/ui/VATRateManager.svelte';
 	import ReceiptPhotos from '$lib/ui/ReceiptPhotos.svelte';
 	import ReceiptWorkspace from '$lib/ui/ReceiptWorkspace.svelte';
 	import type { ReceiptWrite } from '$lib/types';
@@ -37,6 +39,35 @@
 	);
 	let data = $derived(detail.data ?? null);
 	let canVerify = $derived(data !== null && data.receipt.status === 'unverified');
+	let pendingVAT = $derived(data?.taxes.filter((tax) => tax.vat_review) ?? []);
+
+	async function decideVAT(
+		taxId: string,
+		action: Parameters<typeof api.reviewVAT>[2],
+		rate?: string
+	) {
+		saving = true;
+		try {
+			await api.reviewVAT(id, taxId, action, rate);
+			await refresh();
+		} catch {
+			snackbar.notify('error', translate('receipt.saveFailed'));
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function setVATRateArchived(rate: string, archived: boolean) {
+		saving = true;
+		try {
+			await api.setVATRateArchived(rate, archived);
+			await refresh();
+		} catch {
+			snackbar.notify('error', translate('receipt.saveFailed'));
+		} finally {
+			saving = false;
+		}
+	}
 
 	async function refresh(): Promise<void> {
 		const fresh = await api.getReceipt(id);
@@ -143,7 +174,7 @@
 				<button
 					type="button"
 					class="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
-					disabled={editorDirty || saving || verifying}
+					disabled={editorDirty || saving || verifying || pendingVAT.length > 0}
 					onclick={() => (verifyOpen = true)}
 				>
 					<Icon icon="check" />
@@ -168,9 +199,35 @@
 				collectionIds={data.collection_ids}
 				busy={saving || verifying}
 				onSave={saveOnly}
-				onSaveAndVerify={canVerify ? saveAndVerify : undefined}
+				onSaveAndVerify={canVerify && pendingVAT.length === 0 ? saveAndVerify : undefined}
 				onDirtyChange={(dirty) => (editorDirty = dirty)}
-			/>
+			>
+				{#snippet taxReview(taxId: string)}
+					{@const tax = pendingVAT.find((row) => row.id === taxId)}
+					{#if tax}
+						{#key `${tax.id}:${tax.rate}`}
+							<VATReview
+								{tax}
+								knownRates={data.known_vat_rates}
+								archivedRates={data.archived_vat_rates}
+								canRemember={data.receipt.user_id === viewerId}
+								disabled={editorDirty || saving || verifying}
+								onDecision={(action, rate) => decideVAT(tax.id, action, rate)}
+							/>
+						{/key}
+					{/if}
+				{/snippet}
+				{#snippet taxRateManager()}
+					{#if data.receipt.user_id === viewerId}
+						<VATRateManager
+							active={data.known_vat_rates}
+							archived={data.archived_vat_rates}
+							disabled={editorDirty || saving || verifying}
+							onArchiveChange={setVATRateArchived}
+						/>
+					{/if}
+				{/snippet}
+			</ReceiptEditor>
 		{/snippet}
 		{#snippet photos()}
 			{#if data.receipt.image_id !== null}

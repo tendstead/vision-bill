@@ -90,7 +90,9 @@ func extractionPrompt(imageCount int) string {
 		"Preserve genuinely repeated purchases. Copy product names and abbreviations as printed; " +
 		"do not expand, translate, categorize or tag them. Read merchant_name from printed text, " +
 		"never guess from a logo. Positive prices are purchases; refunds and returned deposits " +
-		"have negative prices. Do not invent missing values. If unreadable, return only " +
+		"have negative prices. " +
+		"Return tax rates as decimal fractions (0.19 for 19%) or null if missing. Copy tax labels as printed. " +
+		"Do not invent missing values. If unreadable, return only " +
 		`{"error":{"code":"unreadable","message":"Which part needs a clearer photo"}}. ` +
 		"Return only JSON matching this schema: " + string(text)
 }
@@ -148,6 +150,7 @@ func BuildPrompt(tags []string, imageCount int, opts PromptOptions) string {
 		"    Use positive unit_price and total_price for deposit/Pfand charges; use negative prices\n" +
 		"    for refunds, credits, or deposits returned to the customer.\n" +
 		"    Tag every deposit charge or return with `deposit`, and set spending_category to deposit.\n" +
+		"    Return tax rates as decimal fractions (0.19 for 19%) or null if missing. Copy tax labels as printed.\n" +
 		"    Do not add any additional text or commentary. Only provide the JSON response matching this schema:\n" +
 		"\n" +
 		"    " + schema + "\n" +

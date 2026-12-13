@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -300,5 +301,59 @@ func TestFocusedAnalysisUsesReducedSchema(t *testing.T) {
 		if !strings.Contains(first, required) {
 			t.Errorf("focused extraction omits %q", required)
 		}
+	}
+}
+
+func TestExtractedTaxRates(t *testing.T) {
+	for _, tc := range []struct{ name, label, rate, want string }{
+		{"fraction", "VAT", "0.19", "0.19"},
+		{"decimal comma", "MwSt", `"0,19"`, "0.19"},
+		{"percentage scale", "VAT", "19", "0.19"},
+		{"reduced rate", "MwSt", "7", "0.07"},
+		{"explicit percent", "VAT", `"8,5 %"`, "0.085"},
+		{"ambiguous", "VAT", "1", ""},
+		{"printed evidence", "USt A 1%", "1", "0.01"},
+		{"missing", "VAT 19%", "null", ""},
+		{"other tax", "Sales tax", "7", "0.07"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reply := fmt.Sprintf(`{"confidence":90,"merchant_name":"Shop","date":"2025-01-01","subtotal":10,"total":11,"line_items":[],"taxes":[{"name":%q,"rate":%s,"amount":1}]}`, tc.label, tc.rate)
+			provider := receiptReplyProvider{reply: reply}
+			got, err := Analyse(context.Background(), provider, "vis:1", testImages("receipt.png"), nil, PromptOptions{}, ChatOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rate := ""
+			if d := got.Receipt.Taxes[0].Rate; d != nil {
+				rate = d.String()
+			}
+			if rate != tc.want || got.Attempts != 1 {
+				t.Fatalf("rate %q, want %q, attempts %d", rate, tc.want, got.Attempts)
+			}
+		})
+	}
+}
+
+type receiptReplyProvider struct {
+	Provider
+	reply string
+}
+
+func (p receiptReplyProvider) Chat(context.Context, string, []Message, ChatOptions) (string, error) {
+	return p.reply, nil
+}
+
+func TestFocusedTaxRatesNormalizeLocally(t *testing.T) {
+	provider := receiptReplyProvider{reply: `{"merchant_name":"Shop","line_items":[],"taxes":[
+		{"rate":19,"amount":"1.00"},{"rate":"7%","amount":"0.50"},{"rate":1,"amount":"0.25"},{"amount":"0.20"}
+	]}`}
+	got, err := Analyse(context.Background(), provider, "vis:1", testImages("receipt.png"), nil, PromptOptions{NumbersOnly: true}, ChatOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	taxes := got.Focused.Taxes
+	if got.Attempts != 1 || len(taxes) != 4 || taxes[0].Rate == nil || taxes[0].Rate.String() != "0.19" ||
+		taxes[1].Rate == nil || taxes[1].Rate.String() != "0.07" || taxes[2].Rate != nil || taxes[3].Rate != nil {
+		t.Fatalf("unexpected focused rates after %d attempts: %+v", got.Attempts, taxes)
 	}
 }

@@ -27,7 +27,7 @@ test.describe('upload, edit, save, verify', () => {
 				.evaluateAll((els, d) => (els as HTMLInputElement[]).findIndex((e) => e.value === d), desc);
 		expect(await lineIndex('Milk')).toBeGreaterThanOrEqual(0);
 		expect(await lineIndex('Bread')).toBeGreaterThanOrEqual(0);
-		await expect(page.locator('#tax-0-name')).toHaveValue('VAT');
+		await expect(page.locator('#tax-0-name')).toHaveValue('VAT 19%');
 		await expect(page.locator('#tax-0-amount')).toHaveValue('0.36');
 
 		// Dirty state reveals the action bar.

@@ -187,3 +187,25 @@ func TestNumberScoreAlignsRowsAfterMissingMiddlePurchase(t *testing.T) {
 		t.Fatalf("scores %v, want numeric score %v", detail.Scores, want)
 	}
 }
+
+func TestVATDisplayLabelDoesNotChangeExpectedExtraction(t *testing.T) {
+	date, err := domain.ParseDate("2025-03-04")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := "VAT"
+	rate := 0.19
+	detail := &domain.ReceiptWithDetails{
+		Receipt: domain.ReceiptRow{Date: date},
+		Taxes:   []domain.TaxLineRow{{Name: "VAT 19%", OriginalName: &source, Rate: &rate, Amount: "0.57"}},
+	}
+	expected, err := expectedFromDetails(detail)
+	if err != nil || expected.Taxes[0].Name != "VAT" {
+		t.Fatalf("want the receipt's source label in the benchmark target: %+v, %v", expected, err)
+	}
+	detail.Taxes[0].Name = "Manually edited"
+	expected, err = expectedFromDetails(detail)
+	if err != nil || expected.Taxes[0].Name != "Manually edited" {
+		t.Fatalf("want manual label in the benchmark target: %+v, %v", expected, err)
+	}
+}
