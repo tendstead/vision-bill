@@ -147,6 +147,7 @@ func BuildPrompt(tags []string, imageCount int, opts PromptOptions) string {
 		"    " + categories + ".\n" +
 		"    Use unknown when the text does not support a category; use deposit for Pfand lines.\n" +
 		"    Set the top-level category to the single best category for the whole purchase.\n" +
+		"    Preserve printed unit prices to four decimal places when present. Copy line totals as printed.\n" +
 		"    Use positive unit_price and total_price for deposit/Pfand charges; use negative prices\n" +
 		"    for refunds, credits, or deposits returned to the customer.\n" +
 		"    Tag every deposit charge or return with `deposit`, and set spending_category to deposit.\n" +

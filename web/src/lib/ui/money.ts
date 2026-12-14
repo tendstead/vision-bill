@@ -68,7 +68,8 @@ export function decMul(quantity: number, unitPrice: string): string {
 export function formatMoney(
 	value: string | number | null | undefined,
 	currency: string,
-	locale?: string
+	locale?: string,
+	unitPrice = false
 ): string {
 	if (value === null || value === undefined || value === '') {
 		return '';
@@ -79,8 +80,21 @@ export function formatMoney(
 	}
 	const code = /^[A-Za-z]{3}$/.test(currency) ? currency : 'USD';
 	try {
-		return new Intl.NumberFormat(locale, { style: 'currency', currency: code }).format(num);
+		return new Intl.NumberFormat(locale, {
+			style: 'currency',
+			currency: code,
+			...(unitPrice ? { minimumFractionDigits: 2, maximumFractionDigits: 4 } : {})
+		}).format(unitPrice && typeof value === 'string' ? (value as `${number}`) : num);
 	} catch {
 		return `${num.toFixed(2)} ${code}`;
 	}
+}
+
+/** Format a unit price with two to four decimal places. */
+export function formatUnitPrice(
+	value: string | null | undefined,
+	currency: string,
+	locale?: string
+) {
+	return formatMoney(value, currency, locale, true);
 }

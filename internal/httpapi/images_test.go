@@ -513,3 +513,39 @@ func TestTimeoutIsRetriedWithBackoff(t *testing.T) {
 		t.Fatalf("final retry: %v", res)
 	}
 }
+
+func TestUnitPriceSurvivesExtractionAndReceiptEdits(t *testing.T) {
+	e := newEnv(t, true)
+	owner := e.user(t, "fuel", false)
+	const fuel = `{"confidence":90,"merchant_name":"Fuel Stop","date":"2025-03-04",
+		"currency":"EUR","category":"fuel","subtotal":"71.16","total":"71.16",
+		"line_items":[{"description":"Fuel","quantity":40,"unit_price":1.779,"total_price":"71.16"}]}`
+	e.provider.set(false, fuel)
+	upload := e.upload(t, owner, "", pngData)
+	if upload.Code != 201 {
+		t.Fatalf("upload: %d %s", upload.Code, upload.Body)
+	}
+	path := "/api/v1/receipts/" + upload.json(t)["receipt_id"].(string)
+
+	assertPrice := func(want string) {
+		t.Helper()
+		r := e.do("GET", path, nil, owner.cookie)
+		if r.Code != 200 {
+			t.Fatalf("reload: %d %s", r.Code, r.Body)
+		}
+		body := r.json(t)
+		l := body["line_items"].([]any)[0].(map[string]any)
+		if l["unit_price"] != want || l["total_price"] != "71.16" ||
+			body["receipt"].(map[string]any)["total"] != "71.16" {
+			t.Fatalf("want unit price %s and unchanged printed totals, got %s", want, r.Body)
+		}
+	}
+	assertPrice("1.779")
+	for _, price := range []string{"1.78", "1.779", "0.3245"} {
+		edit := strings.Replace(fuel, "1.779", `"`+price+`"`, 1)
+		if r := e.do("PUT", path, edit, owner.cookie); r.Code != 200 {
+			t.Fatalf("edit: %d %s", r.Code, r.Body)
+		}
+		assertPrice(price)
+	}
+}

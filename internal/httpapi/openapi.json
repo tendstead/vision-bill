@@ -3962,7 +3962,8 @@
      "unit_price": {
       "type": "string",
       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-      "title": "Unit Price"
+      "title": "Unit Price",
+      "description": "Unit price with two to four decimal places"
      },
      "total_price": {
       "type": "string",
@@ -4059,7 +4060,7 @@
        }
       ],
       "title": "Unit Price",
-      "description": "Price per unit"
+      "description": "Unit price stored to four decimal places"
      },
      "total_price": {
       "anyOf": [
@@ -4072,7 +4073,7 @@
        }
       ],
       "title": "Total Price",
-      "description": "quantity * unit_price, line total"
+      "description": "Printed line total"
      },
      "tags": {
       "items": {
@@ -4225,7 +4226,8 @@
      "unit_price": {
       "type": "string",
       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-      "title": "Unit Price"
+      "title": "Unit Price",
+      "description": "Unit price with two to four decimal places"
      },
      "currency": {
       "type": "string",

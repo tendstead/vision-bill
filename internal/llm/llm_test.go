@@ -357,3 +357,21 @@ func TestFocusedTaxRatesNormalizeLocally(t *testing.T) {
 		t.Fatalf("unexpected focused rates after %d attempts: %+v", got.Attempts, taxes)
 	}
 }
+
+func TestExtractionPreservesPrintedUnitPricePrecision(t *testing.T) {
+	provider := receiptReplyProvider{reply: `{"confidence":90,"merchant_name":"Shop","date":"2025-01-01",
+		"currency":"EUR","subtotal":"152.29","total":"152.29","line_items":[
+			{"description":"Fuel","quantity":40,"unit_price":1.779,"total_price":"71.16"},
+			{"description":"Electricity","quantity":250,"unit_price":"0.3245","total_price":"81.13"}
+		]}`}
+	got, err := Analyse(context.Background(), provider, "vis:1", testImages("receipt.png"), nil, PromptOptions{}, ChatOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []struct{ unit, total string }{{"1.779", "71.16"}, {"0.3245", "81.13"}} {
+		line := got.Receipt.LineItems[i]
+		if line.UnitPrice.String() != want.unit || line.TotalPrice.String() != want.total {
+			t.Errorf("line %d: unit price %s and total %s, want %s and %s", i, line.UnitPrice, line.TotalPrice, want.unit, want.total)
+		}
+	}
+}

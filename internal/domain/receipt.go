@@ -14,9 +14,10 @@ import (
 
 // Column scales; amounts are rounded half away from zero to these on write.
 const (
-	MoneyScale    = 2
-	QuantityScale = 4
-	RateScale     = 4
+	MoneyScale     = 2
+	UnitPriceScale = 4
+	QuantityScale  = 4
+	RateScale      = 4
 )
 
 // Date is a calendar date serialised as YYYY-MM-DD.

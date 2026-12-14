@@ -210,3 +210,38 @@ it('refreshes financial findings and can verify with a discrepancy still present
 	expect(screen.queryByText('Receipt total discrepancy')).toBeNull();
 	expect(screen.getByText(/Separate discount/)).toBeTruthy();
 });
+
+it('saves and reloads a corrected fuel price without changing the printed totals', async () => {
+	const onSave = vi.fn<(write: ReceiptWrite) => void>();
+	const fuelReceipt = { ...receipt, subtotal: '71.16', total: '71.16' };
+	const fuelLine = { ...line(), quantity: 40, unit_price: '1.78', total_price: '71.16' };
+	const editor = render(ReceiptEditor, {
+		receipt: fuelReceipt,
+		lineItems: [fuelLine],
+		taxes: [],
+		onSave
+	});
+
+	expect(screen.getByText(/Expected .*71\.20.*extracted .*71\.16/)).toBeTruthy();
+	expect(screen.queryByText('Receipt total discrepancy')).toBeNull();
+	await fireEvent.input(screen.getByLabelText('Unit price'), { target: { value: '1.779' } });
+	expect(screen.queryByText(/Expected .*extracted/)).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+	expect(onSave).toHaveBeenCalledOnce();
+	const [saved] = onSave.mock.calls[0];
+	expect(saved).toMatchObject({
+		total: '71.16',
+		line_items: [{ unit_price: '1.779', total_price: '71.16' }]
+	});
+	editor.unmount();
+	render(ReceiptEditor, {
+		receipt: fuelReceipt,
+		lineItems: [{ ...fuelLine, unit_price: saved.line_items[0].unit_price }],
+		taxes: [],
+		onSave
+	});
+	expect((screen.getByLabelText('Unit price') as HTMLInputElement).value).toBe('1.779');
+	expect(screen.queryByText(/Expected .*extracted/)).toBeNull();
+	expect(screen.queryByText('Receipt total discrepancy')).toBeNull();
+});

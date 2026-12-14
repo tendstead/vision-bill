@@ -169,7 +169,7 @@ describe('receipt financial review', () => {
 		expect(
 			reviewReceiptAmounts({ ...receipt, lines: [line('-1.03', '1.005', '-1')] }).lines[0]
 		).toMatchObject({ kind: 'mismatch', expected: '-1.01', difference: '0.02' });
-		expect(reviewReceiptAmounts({ ...receipt, total: '19.95' }).total.kind).toBe('matches');
+		expect(reviewReceiptAmounts({ ...receipt, total: '20.00' }).total.kind).toBe('matches');
 		expect(reviewReceiptAmounts({ ...receipt, total: '19.94' }).total.kind).toBe('mismatch');
 		expect(
 			reviewReceiptAmounts({
@@ -183,4 +183,53 @@ describe('receipt financial review', () => {
 			'mismatch'
 		);
 	});
+});
+
+it.each([
+	['40', '1.779', '71.16'],
+	['250', '0.3245', '81.13'],
+	['2', '1.50', '3.00'],
+	['1.25', '1.50', '1.88']
+])('balances %s units at %s with printed total %s', (quantity, price, total) => {
+	expect(
+		reviewReceiptAmounts({ ...receipt, total, lines: [line(total, quantity, price)] })
+	).toMatchObject({ total: { kind: 'matches' }, lines: [{ kind: 'matches' }] });
+});
+
+it('checks unit price edits independently of the printed bill total', () => {
+	const fuel = line('71.16', '40', '1.779');
+	const edited = { ...receipt, total: '71.16', lines: [fuel] };
+	fuel.unit_price = '1.78';
+	expect(reviewReceiptAmounts(edited)).toMatchObject({
+		total: { kind: 'matches' },
+		lines: [{ kind: 'mismatch', expected: '71.2', extracted: '71.16', difference: '0.04' }]
+	});
+	fuel.unit_price = '1.779';
+	expect(reviewReceiptAmounts(edited)).toMatchObject({
+		total: { kind: 'matches' },
+		lines: [{ kind: 'matches' }]
+	});
+});
+
+it('reports a one-cent EUR bill difference when both printed lines balance', () => {
+	expect(
+		reviewReceiptAmounts({
+			...receipt,
+			total: '73.17',
+			subtotal: '73.16',
+			lines: [line('71.16', '40', '1.779'), line('2.00')]
+		})
+	).toMatchObject({
+		total: { kind: 'mismatch', items: '73.16', printed: '73.17', difference: '0.01' },
+		lines: [{ kind: 'matches' }, { kind: 'matches' }]
+	});
+});
+
+it('requires a separate adjustment to reconcile the EUR bill to the cent', () => {
+	const adjusted = { ...receipt, tax_total: '0.04', total: '20.04' };
+	expect(reviewReceiptAmounts(adjusted).total).toMatchObject({
+		kind: 'reconciled',
+		adjustments: [{ kind: 'tax', amount: '0.04' }]
+	});
+	expect(reviewReceiptAmounts({ ...adjusted, total: '20.05' }).total.kind).toBe('mismatch');
 });
