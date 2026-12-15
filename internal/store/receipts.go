@@ -159,7 +159,7 @@ func insertChildren(ctx context.Context, tx pgx.Tx, receiptID string, r *domain.
 		}
 		if _, err := tx.Exec(ctx, insertLineItemSQL, receiptID, item.Description,
 			domain.Quantity(item.Quantity).StringFixed(domain.QuantityScale),
-			domain.Money(item.UnitPrice).StringFixed(domain.MoneyScale),
+			item.UnitPrice.StringFixed(domain.UnitPriceScale),
 			domain.Money(item.TotalPrice).StringFixed(domain.MoneyScale),
 			tags, i, d.id, d.category, d.source, d.original); err != nil {
 			return err
@@ -446,7 +446,7 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 			return nil, err
 		}
 		f, _ := strconv.ParseFloat(q, 64)
-		r.Quantity, r.UnitPrice, r.TotalPrice = f, domain.DecimalStr(up), domain.DecimalStr(tp)
+		r.Quantity, r.UnitPrice, r.TotalPrice = f, unitPriceText(up), domain.DecimalStr(tp)
 		if tags == nil {
 			tags = []string{}
 		}
@@ -799,4 +799,14 @@ func (s *Store) ReceiptImageIDs(ctx context.Context, ids []string) (map[string]*
 		out[id] = image
 	}
 	return out, rows.Err()
+}
+
+// unitPriceText keeps at least two decimals in the API's unit price strings.
+func unitPriceText(price string) domain.DecimalStr {
+	if dot := strings.IndexByte(price, '.'); dot >= 0 {
+		for len(price) > dot+1+domain.MoneyScale && strings.HasSuffix(price, "0") {
+			price = price[:len(price)-1]
+		}
+	}
+	return domain.DecimalStr(price)
 }

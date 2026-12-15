@@ -38,7 +38,7 @@ func (s *Store) SearchProducts(ctx context.Context, query string, sc Scope) (*do
 			return nil, err
 		}
 		p.Quantity, _ = strconv.ParseFloat(qty, 64)
-		p.UnitPrice = domain.DecimalStr(price)
+		p.UnitPrice = unitPriceText(price)
 		p.Date = domain.Date{Time: date}
 		if tod.Valid {
 			t := domain.FormatTimeOfDay(tod.Microseconds)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPlainDecimal, isSignedDecimal } from './money';
+import { formatMoney, formatUnitPrice, isPlainDecimal, isSignedDecimal } from './money';
 
 describe('isPlainDecimal', () => {
 	it('accepts plain non-negative decimals', () => {
@@ -34,4 +34,11 @@ describe('isSignedDecimal', () => {
 		expect(isSignedDecimal('')).toBe(false);
 		expect(isSignedDecimal(null)).toBe(false);
 	});
+});
+
+it('formats unit prices with significant precision and totals with cents', () => {
+	expect(formatUnitPrice('1.5000', 'EUR', 'en-IE')).toBe('€1.50');
+	expect(formatUnitPrice('1.7790', 'EUR', 'en-IE')).toBe('€1.779');
+	expect(formatUnitPrice('0.3245', 'EUR', 'en-IE')).toBe('€0.3245');
+	expect(formatMoney('71.2', 'EUR', 'en-IE')).toBe('€71.20');
 });

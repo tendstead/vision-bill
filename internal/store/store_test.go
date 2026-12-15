@@ -51,12 +51,25 @@ func TestAdoptExistingDatabase(t *testing.T) {
 	if _, err := pool.Exec(ctx, "INSERT INTO users (username, hashed_password) VALUES ('keep', 'h')"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `
+		WITH existing_receipt AS (
+			INSERT INTO receipts (merchant_name, date) VALUES ('Shop', '2025-03-04') RETURNING id
+		)
+		INSERT INTO line_items (receipt_id, description, original_description, quantity, unit_price, total_price)
+		SELECT id, 'Item', 'Item', 1, 999999999999.99, 999999999999.99 FROM existing_receipt
+	`); err != nil {
+		t.Fatal(err)
+	}
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	var n int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("data lost: %d %v", n, err)
+	}
+	var price string
+	if err := pool.QueryRow(ctx, "SELECT unit_price::text FROM line_items").Scan(&price); err != nil || price != "999999999999.9900" {
+		t.Fatalf("existing unit price after migration: %q, %v", price, err)
 	}
 }
 

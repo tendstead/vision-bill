@@ -55,8 +55,8 @@ function round(value: ReturnType<typeof toScaled>, digits: number): bigint {
 
 /**
  * Compare in currency minor units, rounding half away from zero without
- * changing source values. Allow one minor unit on a line and five on a
- * receipt total (the financial review contract's EUR tolerances).
+ * changing source values. Allow one minor unit on a line. EUR receipt totals
+ * must match to the cent. Other currencies retain the five-unit tolerance.
  */
 export function reviewReceiptAmounts(receipt: ReviewReceipt) {
 	const { maximumFractionDigits: digits = 2 } = new Intl.NumberFormat('en', {
@@ -107,7 +107,8 @@ export function reviewReceiptAmounts(receipt: ReviewReceipt) {
 		const items = round({ int: sum, digits: sumDigits }, digits);
 		const difference = abs(items - printed);
 		const summary = { items: show(items), printed: show(printed), difference: show(difference) };
-		const withinTolerance = (left: bigint, right: bigint) => abs(left - right) <= 5n;
+		const tolerance = receipt.currency.toUpperCase() === 'EUR' ? 0n : 5n;
+		const withinTolerance = (left: bigint, right: bigint) => abs(left - right) <= tolerance;
 		if (withinTolerance(items, printed)) return { ...summary, kind: 'matches', adjustments: [] };
 
 		const tax = money(receipt.tax_total);
@@ -159,7 +160,7 @@ export function reviewReceiptAmounts(receipt: ReviewReceipt) {
 					items + adjustments.reduce((sum, adjustment) => sum + adjustment.value, 0n) - printed
 				)
 			}))
-			.filter(({ remainder }) => remainder <= 5n);
+			.filter(({ remainder }) => remainder <= tolerance);
 		const exact = matches.filter(({ remainder }) => remainder === 0n);
 		const explanations = exact.length ? exact : matches;
 		if (explanations.length === 1) {

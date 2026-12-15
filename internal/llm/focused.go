@@ -54,6 +54,7 @@ func focusedPrompt(imageCount int) string {
 	return fmt.Sprintf("Read the merchant and monetary values from ONE receipt in %d ordered photos. ", imageCount) +
 		order + "Keep genuinely repeated purchase rows. Use positive quantities and negative prices for refunds and returned deposits. " +
 		"Use quantity 1 for a single item and use its line total for unit_price if no separate price is printed. " +
+		"Preserve printed unit prices to four decimal places when present. " +
 		"Read totals from printed values. Express tax rates as decimals (0.19 for 19%). " +
 		"Copy merchant_name from printed text, or use an empty string if there is no printed name. " +
 		"Use null for absent totals and tax rates, and [] when no rows apply. Do not invent missing values. " +

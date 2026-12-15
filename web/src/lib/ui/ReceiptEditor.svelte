@@ -270,6 +270,9 @@
 			if (line.quantity.trim() === '' || !Number.isFinite(quantity) || quantity <= 0) {
 				set.add('editor.invalidQuantity');
 			}
+			if (/\.\d{5,}$/.test(line.unit_price.trim())) {
+				set.add('editor.invalidUnitPricePrecision');
+			}
 			if (!isSignedDecimal(line.unit_price) || !isSignedDecimal(line.total_price)) {
 				set.add('editor.invalidNumber');
 			}
