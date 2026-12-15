@@ -245,3 +245,24 @@ it('saves and reloads a corrected fuel price without changing the printed totals
 	expect(screen.queryByText(/Expected .*extracted/)).toBeNull();
 	expect(screen.queryByText('Receipt total discrepancy')).toBeNull();
 });
+
+it('blocks both save actions until the unit price has at most four decimal places', async () => {
+	render(ReceiptEditor, {
+		receipt,
+		lineItems: [line()],
+		taxes: [],
+		onSave: vi.fn(),
+		onSaveAndVerify: vi.fn()
+	});
+	const input = screen.getByLabelText('Unit price');
+	await fireEvent.input(input, { target: { value: '0.32454' } });
+	const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+	const verify = screen.getByRole('button', { name: 'Save & verify' }) as HTMLButtonElement;
+	expect(save.disabled).toBe(true);
+	expect(verify.disabled).toBe(true);
+	expect(screen.getByText(/at most four decimal places/)).toBeTruthy();
+
+	await fireEvent.input(input, { target: { value: '-0.3245' } });
+	expect(save.disabled).toBe(false);
+	expect(verify.disabled).toBe(false);
+});

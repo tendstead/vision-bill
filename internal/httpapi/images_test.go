@@ -548,4 +548,12 @@ func TestUnitPriceSurvivesExtractionAndReceiptEdits(t *testing.T) {
 		}
 		assertPrice(price)
 	}
+	for _, price := range []string{"0.32454", `"-0.32454"`, "1e-5"} {
+		edit := strings.Replace(fuel, "1.779", price, 1)
+		r := e.do("PUT", path, edit, owner.cookie)
+		if r.Code != 422 || !strings.Contains(r.Body.String(), `"unit_price"`) {
+			t.Fatalf("expected unit price error for %s, got %d %s", price, r.Code, r.Body)
+		}
+		assertPrice("0.3245")
+	}
 }

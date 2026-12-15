@@ -339,6 +339,9 @@ func (p *parser) lineItem(v any, loc []any) (LineItem, bool) {
 		}
 	}
 	item.UnitPrice, _ = p.reqDecimal(m, "unit_price", loc)
+	if p.opts.Update && item.UnitPrice.Exponent() < -UnitPriceScale {
+		p.add(l("unit_price"), "decimal_max_places", "Unit price must have at most four decimal places", m["unit_price"], map[string]any{"decimal_places": UnitPriceScale})
+	}
 	item.TotalPrice, _ = p.reqDecimal(m, "total_price", loc)
 	if tv, present := m["tags"]; present {
 		if arr, ok := tv.([]any); !ok {
