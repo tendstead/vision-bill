@@ -17,6 +17,7 @@ interface ReviewReceipt {
 	tax_total: Amount;
 	tip: Amount;
 	lines: ReviewLine[];
+	taxLines?: { name?: string; amount: Amount; rate?: Amount | number }[];
 }
 
 interface Adjustment {
@@ -173,5 +174,78 @@ export function reviewReceiptAmounts(receipt: ReviewReceipt) {
 		return { ...summary, kind: explanations.length ? 'ambiguous' : 'mismatch', adjustments: [] };
 	}
 
-	return { total: reviewTotal(), lines };
+	// Keep every operand at its original precision until the complete sum is available.
+	const subtotal = decimal(receipt.subtotal);
+	const tax = decimal(receipt.tax_total);
+	const gross = money(receipt.total);
+	const discount = decimal(receipt.discount_total);
+	const tip = decimal(receipt.tip);
+	const rows = (receipt.taxLines ?? [])
+		.filter(
+			({ name }) =>
+				!/^(?:(?:total|summe|gesamt)\s*(?:tax(?:es)?|vat|gst|mwst|ust|steuer[n]?)?|(?:tax(?:es)?|vat|gst|mwst|ust|steuer[n]?)\s*(?:total|summe|gesamt))$/i.test(
+					(name ?? '').replace(/[.:]/g, '').trim()
+				)
+		)
+		.map(({ amount }) => decimal(amount));
+	const scale = [subtotal, tax, discount, tip, ...rows].reduce(
+		(max, value) => Math.max(max, value?.digits ?? 0),
+		digits
+	);
+	const units = (value: bigint) => round({ int: value, digits: scale }, digits);
+	const missing = { kind: 'missing' } as const;
+
+	function reviewTaxes() {
+		if (!tax || !rows.length || !rows.every((row) => row !== null)) return missing;
+		const expected = units(rows.reduce((sum, row) => sum + round(row, scale), 0n));
+		const declared = round(tax, digits);
+		return {
+			kind: expected === declared ? 'matches' : 'mismatch',
+			expected: show(expected),
+			declared: show(declared),
+			difference: show(abs(expected - declared))
+		} as const;
+	}
+
+	function reviewSummary() {
+		if (
+			!subtotal ||
+			!tax ||
+			gross === null ||
+			(receipt.discount_total?.trim() && !discount) ||
+			(receipt.tip?.trim() && !tip)
+		)
+			return missing;
+		const base = round(subtotal, scale);
+		const taxes = round(tax, scale);
+		// Legacy receipts don't record which adjustments are already in the subtotal.
+		// Test inclusion once per field, without adding anything from the item list.
+		const offsets = [0n];
+		if (discount?.int) offsets.push(-round(discount, scale));
+		if (tip?.int) offsets.push(...offsets.map((offset) => offset + round(tip, scale)));
+		const matches = offsets.filter((offset) => units(base + taxes + offset) === gross);
+		const couldBeGross = taxes !== 0n && offsets.some((offset) => units(base + offset) === gross);
+		if (matches.length === 1 && !couldBeGross) return { kind: 'matches' } as const;
+		if (matches.length) return { kind: 'ambiguous' } as const;
+
+		const expected = units(base + taxes);
+		return {
+			kind: 'mismatch',
+			subtotal: show(units(base)),
+			tax: show(units(taxes)),
+			gross: show(gross),
+			expected: show(expected),
+			difference: show(abs(expected - gross)),
+			alternatives: offsets.slice(1).map((offset) => {
+				const adjusted = units(base + taxes + offset);
+				return {
+					offset: show(units(offset)),
+					expected: show(adjusted),
+					difference: show(abs(adjusted - gross))
+				};
+			})
+		} as const;
+	}
+
+	return { total: reviewTotal(), lines, summary: reviewSummary(), taxes: reviewTaxes() };
 }
