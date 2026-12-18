@@ -455,6 +455,12 @@
 		"tip": "Trinkgeld",
 		"total": "Gesamt",
 		"financial": {
+			"summaryMismatch": "Netto und Brutto prüfen. Falls die Zwischensumme netto ist, gilt {subtotal} + Steuern {tax} = {expected}. Brutto laut Beleg {gross}. Differenz {difference}. Ist die MwSt. bereits enthalten?",
+			"adjustmentBasis": "Bei separater Anpassung um {offset} für Rabatt oder Trinkgeld ergäbe sich brutto {expected}. Differenz {difference}.",
+			"summaryMissing": "Netto-Brutto-Prüfung unvollständig. Zwischensumme, Steuern, Anpassungen und Gesamtbetrag prüfen.",
+			"summaryAmbiguous": "Mehrere Rechnungen gehen auf. Prüfen, ob Steuern, Rabatt oder Trinkgeld bereits enthalten sind.",
+			"taxMismatch": "Steuerabweichung. Summe der Steuerbeträge {expected}. Angegebene Steuer {declared}. Differenz {difference}.",
+			"taxMissing": "Steuerprüfung unvollständig. Benötigt werden die Gesamtsteuer und die einzelnen Steuerbeträge.",
 			"warning": "Abweichung bei der Belegsumme",
 			"reconciled": "Belegsumme abgeglichen",
 			"items": "Posten {amount}",

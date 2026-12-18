@@ -295,6 +295,10 @@
 	});
 	let valid = $derived(errors.length === 0);
 
+	function money(amount: string) {
+		return formatMoney(amount, form.currency, $locale ?? undefined);
+	}
+
 	let financialReview = $derived(reviewReceiptAmounts(form));
 	let totalReview = $derived(financialReview.total);
 
@@ -574,6 +578,57 @@
 			{/each}
 		</div>
 		<div aria-live="polite">
+			{#if financialReview.summary.kind === 'mismatch'}
+				{@const summary = financialReview.summary}
+				<p
+					class="mt-3 rounded-lg border border-error bg-error-container p-3 text-sm font-semibold text-on-error-container"
+				>
+					{$t('editor.financial.summaryMismatch', {
+						values: {
+							subtotal: money(summary.subtotal),
+							tax: money(summary.tax),
+							expected: money(summary.expected),
+							gross: money(summary.gross),
+							difference: money(summary.difference)
+						}
+					})}
+					{#each summary.alternatives as alternative, index (index)}
+						<span class="block"
+							>{$t('editor.financial.adjustmentBasis', {
+								values: {
+									offset: money(alternative.offset),
+									expected: money(alternative.expected),
+									difference: money(alternative.difference)
+								}
+							})}</span
+						>
+					{/each}
+				</p>
+			{:else if financialReview.summary.kind !== 'matches'}
+				<p class="mt-3 text-sm text-on-surface-variant">
+					{$t(
+						financialReview.summary.kind === 'missing'
+							? 'editor.financial.summaryMissing'
+							: 'editor.financial.summaryAmbiguous'
+					)}
+				</p>
+			{/if}
+			{#if financialReview.taxes.kind === 'mismatch'}
+				{@const taxes = financialReview.taxes}
+				<p
+					class="mt-3 rounded-lg border border-error bg-error-container p-3 text-sm font-semibold text-on-error-container"
+				>
+					{$t('editor.financial.taxMismatch', {
+						values: {
+							expected: money(taxes.expected),
+							declared: money(taxes.declared),
+							difference: money(taxes.difference)
+						}
+					})}
+				</p>
+			{:else if financialReview.taxes.kind === 'missing'}
+				<p class="mt-3 text-sm text-on-surface-variant">{$t('editor.financial.taxMissing')}</p>
+			{/if}
 			{#if 'items' in totalReview && totalReview.kind !== 'matches'}
 				<div
 					class="mt-3 rounded-lg border p-3 text-sm {totalReview.kind === 'reconciled'

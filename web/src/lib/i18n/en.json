@@ -455,6 +455,12 @@
 		"tip": "Tip",
 		"total": "Total",
 		"financial": {
+			"summaryMismatch": "Check net and gross amounts. If the subtotal is net, {subtotal} + tax {tax} = {expected}. Printed gross {gross}. Difference {difference}. Check whether the subtotal already includes tax.",
+			"adjustmentBasis": "With a separate discount or tip adjustment of {offset}, gross would be {expected}. Difference {difference}.",
+			"summaryMissing": "Net and gross check incomplete. Check the subtotal, tax, adjustments and total.",
+			"summaryAmbiguous": "Several calculations balance. Check whether tax, discounts or tips are already included.",
+			"taxMismatch": "Tax discrepancy. Tax rows add up to {expected}. Declared tax {declared}. Difference {difference}.",
+			"taxMissing": "Tax check incomplete. A declared tax total and individual tax amounts are needed.",
 			"warning": "Receipt total discrepancy",
 			"reconciled": "Receipt total reconciled",
 			"items": "Items {amount}",
