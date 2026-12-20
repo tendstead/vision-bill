@@ -48,6 +48,13 @@ Every route requires an authenticated user except `POST /auth/register`, `POST /
 `internal/store/migrations/*.sql` are applied in order inside one transaction under an advisory lock, recorded in `vision_bill_go_migrations`. `001_baseline.sql` is the schema at revision 0010. An existing database carrying the legacy `alembic_version` marker is adopted only at exactly `0010` with a matching column inventory (`schema_columns.txt`); other revisions, newer revisions and unmarked databases with tables are refused. Fresh installs also get the marker table so existing tooling keeps working. To change the schema add the next numbered SQL file. `schema_columns.txt` is the revision-0010 inventory used for adoption: do not add newer columns to it (adoption of a real 0010 database would then fail). The `alembic_version` marker stays at `0010` forever, so rolling back to the previous release is only safe while every migration is additive; the older Go image also ignores unknown ledger entries. See `UPGRADING.md` before adding a destructive migration.
 
 ## Development Workflow (`make help`)
+
+Use host Go, Node 24 and npm for `make deps`, `make fmt` and `make check-local`.
+The local suite runs Go vet and tests, frontend static checks, Playwright type
+checks and single-worker Vitest without a database or Docker. `make check`
+also runs the race suite, production frontend build and both e2e suites.
+It needs Docker Compose and Chromium system libraries. Use a disposable
+checkout with the e2e ports free because the suites own the stack and volumes.
 - `make lint` (gofmt + go vet), `make test` (Go tests with the race detector; starts a throwaway PostgreSQL container unless `VB_TEST_DATABASE_URL` points at one), `make build`, `make run`.
 - `make fe-install | fe-dev | fe-build | fe-sync | fe-check | fe-test | fe-verify`; `fe-sync` copies the SPA into `cmd/server/static` for embedding.
 - `make test-e2e` (Go API suite) / `make fe-test-e2e` (Playwright) boot `docker-compose.e2e.yml` (app on 53625, Postgres 5433, LLM stub 9123, `up --wait` on healthchecks), run the suite and tear down. The stub mode is global state, so the suite runs sequentially (`-p 1`). `make e2e-up` / `e2e-down` for manual debugging. The e2e settings test rewrites `e2e/config/config.yaml`; restore with `git checkout -- e2e/config/config.yaml`.
