@@ -233,3 +233,90 @@ it('requires a separate adjustment to reconcile the EUR bill to the cent', () =>
 	});
 	expect(reviewReceiptAmounts({ ...adjusted, total: '20.05' }).total.kind).toBe('mismatch');
 });
+
+describe('independent summary checks', () => {
+	const sample = {
+		...receipt,
+		subtotal: '100',
+		tax_total: '19',
+		total: '119',
+		lines: [line('119')],
+		taxLines: [
+			{ name: 'VAT', rate: '0.07', amount: '7' },
+			{ name: 'VAT', rate: '0.19', amount: '11' },
+			{ name: 'City tax', amount: '1' },
+			{ name: 'Total tax', amount: '19' }
+		]
+	};
+	it('keeps gross items separate from the conditional net calculation', () => {
+		expect(reviewReceiptAmounts({ ...sample, subtotal: '119' })).toMatchObject({
+			total: { kind: 'matches' },
+			summary: { kind: 'mismatch', expected: '138', difference: '19' }
+		});
+		expect(reviewReceiptAmounts(sample)).toMatchObject({
+			summary: { kind: 'matches' },
+			taxes: { kind: 'matches' }
+		});
+		const edited = { ...sample, taxLines: [...sample.taxLines, { amount: '0.01' }] };
+		expect(reviewReceiptAmounts(edited)).toMatchObject({
+			summary: { kind: 'matches' },
+			taxes: { kind: 'mismatch', difference: '0.01' }
+		});
+		expect(
+			reviewReceiptAmounts({ ...edited, subtotal: '90', lines: [line('20', '2')] })
+		).toMatchObject({
+			lines: [{ kind: 'mismatch' }],
+			total: { kind: 'taxBasis' },
+			summary: { kind: 'mismatch' },
+			taxes: { kind: 'mismatch' }
+		});
+	});
+	it('distinguishes missing data from explicit zero and works without items', () => {
+		expect(reviewReceiptAmounts({ ...sample, subtotal: null }).summary.kind).toBe('missing');
+		expect(reviewReceiptAmounts({ ...sample, tax_total: '' })).toMatchObject({
+			summary: { kind: 'missing' },
+			taxes: { kind: 'missing' }
+		});
+		expect(
+			reviewReceiptAmounts({ ...sample, taxLines: [{ amount: '19' }, { amount: null }] }).taxes.kind
+		).toBe('missing');
+		expect(
+			reviewReceiptAmounts({ ...receipt, lines: [], taxLines: [{ amount: '0' }] })
+		).toMatchObject({
+			summary: { kind: 'matches' },
+			taxes: { kind: 'matches' },
+			total: { kind: 'missingItems' }
+		});
+		expect(reviewReceiptAmounts({ ...sample, lines: [] }).summary.kind).toBe('matches');
+	});
+	it('counts only separate adjustments and leaves competing bases unresolved', () => {
+		const adjusted = { ...sample, discount_total: '5', tip: '2' };
+		for (const total of ['116', '119', '114', '121'])
+			expect(reviewReceiptAmounts({ ...adjusted, total }).summary.kind).toBe('matches');
+		expect(reviewReceiptAmounts({ ...adjusted, tip: '5' }).summary.kind).toBe('ambiguous');
+	});
+	it('rounds complete signed sums and flags one minor unit', () => {
+		expect(
+			reviewReceiptAmounts({
+				...sample,
+				subtotal: '-100',
+				tax_total: '-19',
+				total: '-119',
+				taxLines: [{ amount: '-18.995' }, { amount: '-0.005' }]
+			})
+		).toMatchObject({ summary: { kind: 'matches' }, taxes: { kind: 'matches' } });
+		for (const [currency, total, difference] of [
+			['JPY', '120', '1'],
+			['KWD', '119.001', '0.001'],
+			['USD', '119.01', '0.01']
+		]) {
+			expect(reviewReceiptAmounts({ ...sample, currency, total }).summary).toMatchObject({
+				kind: 'mismatch',
+				difference
+			});
+		}
+		expect(
+			reviewReceiptAmounts({ ...sample, subtotal: '99.995', tax_total: '19.005' }).summary.kind
+		).toBe('matches');
+	});
+});

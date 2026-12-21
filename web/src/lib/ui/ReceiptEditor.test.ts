@@ -266,3 +266,49 @@ it('blocks both save actions until the unit price has at most four decimal place
 	expect(save.disabled).toBe(false);
 	expect(verify.disabled).toBe(false);
 });
+
+it('reviews existing summaries live in both languages and preserves amounts on verification', async () => {
+	const { locale } = await import('$lib/i18n');
+	const onSaveAndVerify = vi.fn<(write: ReceiptWrite) => void>();
+	const props = {
+		receipt: { ...receipt, subtotal: '119', total: '119', tax_total: '19' },
+		lineItems: [{ ...line(), unit_price: '119', total_price: '119' }],
+		taxes: [{ id: 't', receipt_id: receipt.id, name: 'VAT', rate: 0.19, amount: '18.99' }],
+		onSaveAndVerify
+	};
+	const editor = render(ReceiptEditor, props);
+	expect(screen.getByText(/Check net and gross.*138\.00.*119\.00.*19\.00/)).toBeTruthy();
+	expect(screen.getByText(/Tax discrepancy.*0\.01/)).toBeTruthy();
+	expect(screen.queryByText('Receipt total discrepancy')).toBeNull();
+	await fireEvent.input(editor.container.querySelector('#re-merchant')!, {
+		target: { value: 'Shop B' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Save & verify' }));
+	const [saved] = onSaveAndVerify.mock.calls[0];
+	expect(saved).toMatchObject({
+		subtotal: '119',
+		total: '119',
+		tax_total: '19',
+		taxes: [{ amount: '18.99' }]
+	});
+	editor.unmount();
+	try {
+		await locale.set('de');
+		const reload = render(ReceiptEditor, {
+			...props,
+			receipt: { ...props.receipt, subtotal: saved.subtotal }
+		});
+		expect(screen.getByText(/Netto und Brutto.*19,00.*MwSt/)).toBeTruthy();
+		await fireEvent.input(reload.container.querySelector('#re-subtotal')!, {
+			target: { value: '100' }
+		});
+		expect(screen.queryByText(/Netto und Brutto/)).toBeNull();
+		expect(screen.getByText(/Steuerabweichung.*0,01/)).toBeTruthy();
+		await fireEvent.input(reload.container.querySelector('#tax-0-amount')!, {
+			target: { value: '19' }
+		});
+		expect(screen.queryByText(/Steuerabweichung/)).toBeNull();
+	} finally {
+		await locale.set('en');
+	}
+});
