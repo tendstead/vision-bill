@@ -196,6 +196,7 @@
 				{savedRevision}
 				lineItems={data.line_items}
 				taxes={data.taxes}
+				knownRates={data.known_vat_rates}
 				collectionIds={data.collection_ids}
 				busy={saving || verifying}
 				onSave={saveOnly}

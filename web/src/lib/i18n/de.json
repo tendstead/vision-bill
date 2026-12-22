@@ -1,5 +1,10 @@
 {
 	"vat": {
+		"prefix": "MwSt.",
+		"other": "Andere Steuer",
+		"kind": "Steuerart",
+		"exception": "Ausnahme für diesen Beleg",
+		"delete": "Steuerzeile löschen",
 		"confirm": "Ist {rate} für diesen Beleg korrekt?",
 		"missing": "Der Mehrwertsteuersatz fehlt. Prüfe den Beleg und gib den Satz ein.",
 		"ambiguous": "Der Mehrwertsteuersatz ist nicht eindeutig. Prüfe den Beleg und gib den Satz ein.",

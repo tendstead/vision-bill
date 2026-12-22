@@ -522,6 +522,8 @@
            "restore",
            "correct",
            "resolve",
+           "other",
+           "delete",
            "unknown"
           ]
          },
@@ -4887,6 +4889,7 @@
    },
    "TaxLine": {
     "properties": {
+     "tax_kind": { "type": "string", "enum": ["registered", "other", "pending", "exception"], "description": "Registered VAT uses the receipt owner’s DE profile and exact rate. Pending and exception states are assigned by the server." },
      "id": {
       "type": "string",
       "format": "uuid",
@@ -4933,6 +4936,7 @@
    },
    "TaxLineRow": {
     "properties": {
+     "tax_kind": { "type": "string", "enum": ["registered", "other", "pending", "exception"], "description": "Registered VAT uses the receipt owner’s DE profile and exact rate. Pending and exception states are assigned by the server." },
      "vat_review": {
       "type": "string",
       "enum": [

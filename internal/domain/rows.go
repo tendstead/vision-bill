@@ -46,6 +46,7 @@ type LineItemRow struct {
 
 // TaxLineRow mirrors the taxes table.
 type TaxLineRow struct {
+	Kind          string     `json:"tax_kind"`
 	OriginalName  *string    `json:"original_name,omitempty"`
 	ExtractedRate *string    `json:"extracted_rate,omitempty"`
 	VATReview     *string    `json:"vat_review,omitempty"`

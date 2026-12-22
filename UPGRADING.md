@@ -48,3 +48,21 @@ The Go migrator ignores ledger entries it does not know. Starting an *older* Go
 image against a database that a newer Go image already migrated therefore
 succeeds silently; it only works while the newer migrations were additive (see
 above). Do not rely on it for anything but a short-lived rollback.
+
+## VAT registry (009)
+
+The migration seeds each owner's DE registry with 19% and 7% and keeps custom
+rates and archive choices. Registered rows reference the owner, profile and
+exact decimal fraction. Archive a rate to retire it. Existing references remain
+valid. The migration and its evidence backfill run in the migration transaction
+and report aggregate mapped and unresolved counts.
+
+Explicit VAT labels can match an existing rate, including an archived rate.
+Numeric values above one are interpreted as percentages. A single printed
+percentage can supply a missing legacy value. Generic tax codes, conflicting
+evidence, bare 1 without disambiguating evidence, unknown rates and ownerless
+VAT stay unresolved. Review these in the receipt editor. Historical verification,
+dates, amounts and totals do not change. Resolve or explicitly delete pending
+rows before verifying again. Receipt-only decisions do not register a rate.
+Older writers do not understand these references and review constraints.
+Restore a pre-upgrade backup before reverting to an older writer.

@@ -104,6 +104,7 @@ export interface ItemSpendingStatistics {
 }
 
 export interface TaxLineRow {
+	tax_kind?: 'registered' | 'pending' | 'exception' | 'other';
 	original_name?: string;
 	extracted_rate?: string;
 	vat_review?: 'unfamiliar' | 'ambiguous' | 'missing';
@@ -255,6 +256,7 @@ export interface LineItemWrite {
 }
 
 export interface TaxLineWrite {
+	tax_kind?: 'registered' | 'pending' | 'exception' | 'other';
 	id?: string;
 	name: string;
 	rate?: number | null;
