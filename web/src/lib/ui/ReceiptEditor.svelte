@@ -4,6 +4,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { locale, t, translate } from '$lib/i18n';
 	import { reviewReceiptAmounts } from '$lib/receipt-financial-review';
+	import { combineLines, identicalLines } from '$lib/combine-lines';
 	import { api } from '$lib/api/client';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
@@ -183,6 +184,7 @@
 	let initializedRevision = -1;
 	let initializedSavedRevision = 0;
 	let merchantVersion = 0;
+	let beforeCombining = $state.raw<{ lines: EditorLine[]; combined: string }>();
 
 	function dirtyForm(value: EditorForm): string {
 		return JSON.stringify(value, (key, item: unknown) =>
@@ -221,12 +223,14 @@
 			const fresh = initialForm();
 			form = fresh;
 			snapshot = fresh;
+			beforeCombining = undefined;
 		}
 	});
 	$effect(() => {
 		if (savedRevision !== initializedSavedRevision) {
 			initializedSavedRevision = savedRevision;
 			for (const line of form.lines) line.remember_category = false;
+			beforeCombining = undefined;
 		}
 	});
 
@@ -301,6 +305,11 @@
 
 	let financialReview = $derived(reviewReceiptAmounts(form));
 	let totalReview = $derived(financialReview.total);
+	let identical = $derived(identicalLines(form.lines));
+	// Undo is offered only until the combined rows are edited.
+	let canUndoCombining = $derived(
+		beforeCombining !== undefined && beforeCombining.combined === JSON.stringify(form.lines)
+	);
 
 	let hasActions = $derived(Boolean(onSave) || Boolean(onSaveAndVerify));
 
@@ -418,6 +427,18 @@
 		line.manualChoice = true;
 		line.remember_category = true;
 		line.suggestion = null;
+	}
+
+	function combine(groups: number[][]) {
+		const lines = $state.snapshot(form.lines) as EditorLine[];
+		form.lines = combineLines(form.lines, groups);
+		beforeCombining = { lines, combined: JSON.stringify(form.lines) };
+	}
+
+	function undoCombining() {
+		if (!beforeCombining) return;
+		form.lines = beforeCombining.lines;
+		beforeCombining = undefined;
 	}
 
 	function removeLine(index: number) {
@@ -696,6 +717,45 @@
 		{#if form.lines.length === 0}
 			<p class="text-sm text-on-surface-variant">{$t('editor.noLineItems')}</p>
 		{:else}
+			{#if identical.length > 0 || canUndoCombining}
+				<div class="mb-3 rounded-lg bg-surface-container p-3 text-sm">
+					{#if identical.length > 0}
+						<p class="text-on-surface-variant">{$t('editor.combine.hint')}</p>
+						<ul class="mt-2 space-y-1">
+							{#each identical as group (group[0])}
+								{@const first = form.lines[group[0]]}
+								<li class="flex items-center justify-between gap-2">
+									<span class="min-w-0 break-words"
+										>{group.length} × {first.description} · {money(first.unit_price)}</span
+									>
+									<button
+										type="button"
+										class="shrink-0 rounded-lg border border-outline-variant px-3 py-2 text-xs hover:bg-surface-container-high"
+										aria-label={$t('editor.combine.one', {
+											values: { name: first.description }
+										})}
+										onclick={() => combine([group])}>{$t('editor.combine.action')}</button
+									>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<div class="mt-2 flex flex-wrap justify-end gap-2 empty:hidden">
+						{#if canUndoCombining}
+							<button type="button" class="px-3 py-2 text-primary" onclick={undoCombining}
+								>{$t('editor.combine.undo')}</button
+							>
+						{/if}
+						{#if identical.length > 1}
+							<button
+								type="button"
+								class="rounded-lg bg-secondary-container px-3 py-2 font-medium text-on-secondary-container hover:opacity-90"
+								onclick={() => combine(identical)}>{$t('editor.combine.all')}</button
+							>
+						{/if}
+					</div>
+				</div>
+			{/if}
 			<div class="space-y-3">
 				{#each form.lines as line, index (line)}
 					{@const finding = financialReview.lines[index]}

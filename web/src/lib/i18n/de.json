@@ -477,6 +477,13 @@
 			"missingLine": "Für die Postenprüfung sind Menge, Einzelpreis und Zeilensumme erforderlich."
 		},
 		"lineItems": "Positionen",
+		"combine": {
+			"hint": "Diese Positionen sind mehrfach gedruckt. Du kannst sie zu einer Zeile zusammenfassen, die Summe bleibt gleich.",
+			"action": "Zusammenfassen",
+			"one": "{name} zusammenfassen",
+			"all": "Alle zusammenfassen",
+			"undo": "Zusammenfassen rückgängig machen"
+		},
 		"noLineItems": "Noch keine Positionen.",
 		"addItem": "Position hinzufügen",
 		"description": "Bezeichnung",

@@ -477,6 +477,13 @@
 			"missingLine": "The line check needs a quantity, unit price, and line total."
 		},
 		"lineItems": "Line items",
+		"combine": {
+			"hint": "These items are printed more than once. You can combine them into one row; the total stays the same.",
+			"action": "Combine",
+			"one": "Combine {name}",
+			"all": "Combine all",
+			"undo": "Undo combining"
+		},
 		"noLineItems": "No line items yet.",
 		"addItem": "Add item",
 		"description": "Description",

@@ -152,6 +152,37 @@ describe('receipt spending category editor', () => {
 		});
 	});
 
+	it('combines identical rows on request, can undo it, and saves the exact sums', async () => {
+		const onSave = vi.fn<(write: ReceiptWrite) => void>();
+		const lineItems = Array.from({ length: 3 }, (_, i) => [
+			{
+				...line(),
+				id: `drink-${i}`,
+				description: 'Energy',
+				unit_price: '0.89',
+				total_price: '0.89'
+			},
+			{
+				...line(),
+				id: `deposit-${i}`,
+				description: 'Pfand',
+				unit_price: '0.25',
+				total_price: '0.25'
+			}
+		]).flat();
+		render(ReceiptEditor, { props: { receipt, lineItems, taxes: [], onSave } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Combine all' }));
+		expect(screen.getAllByLabelText('Description')).toHaveLength(2);
+		await fireEvent.click(screen.getByRole('button', { name: 'Undo combining' }));
+		expect(screen.getAllByLabelText('Description')).toHaveLength(6);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Combine Energy' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		const items = onSave.mock.calls[0][0].line_items;
+		expect(items).toHaveLength(4);
+		expect(items[0]).toMatchObject({ id: 'drink-0', quantity: 3, total_price: '2.67' });
+	});
+
 	it('resets remembered choices and item IDs after a successful detail refresh', async () => {
 		const onSave = vi.fn<(write: ReceiptWrite) => void>();
 		const view = render(ReceiptEditor, {
