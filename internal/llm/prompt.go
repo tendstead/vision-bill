@@ -1,11 +1,13 @@
 package llm
 
 import (
+	"bytes"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -38,13 +40,56 @@ func schemaDoc(multi bool) map[string]any {
 	return doc
 }
 
+// schemaText is the schema shown in the prompt, in the field order of the file.
 func schemaText(multi bool) string {
-	b, err := json.Marshal(schemaDoc(multi))
-	if err != nil {
+	raw := receiptSchemaJSON
+	if multi {
+		raw = multiSchemaJSON
+	}
+	var b bytes.Buffer
+	if err := json.Compact(&b, raw); err != nil {
 		panic(err)
 	}
-	return string(b)
+	return b.String()
 }
+
+// maxItemTags bounds the tags per line item in the enforced schema. Without a
+// limit a model can get stuck listing tags until its context is full.
+const maxItemTags = 2
+
+// amountText is the text alternative of an amount in the embedded schemas.
+var amountText = regexp.MustCompile(`, \{"pattern": "[^"]*", "type": "string"\}`)
+
+// replySchema is the JSON schema a backend can enforce on the reply: the
+// receipt schema with amounts as numbers and bounded tags, or the unreadable
+// error. Backends generate the fields in schema order, so the order of the
+// embedded file (line items before taxes, totals and duplicates) is kept.
+func replySchema(multi bool) map[string]any {
+	raw := receiptSchemaJSON
+	if multi {
+		raw = multiSchemaJSON
+	}
+	text := amountText.ReplaceAllString(string(raw), "")
+	text = strings.Replace(text, `"tags": {`, fmt.Sprintf(`"tags": {"maxItems": %d, `, maxItemTags), 1)
+	// An optional field is easily skipped, so ask for the rate (null if missing) too.
+	text = strings.Replace(text, `"required": ["name", "amount"]`, `"required": ["name", "rate", "amount"]`, 1)
+	var receipt map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &receipt); err != nil {
+		panic("llm: embedded schema is invalid: " + err.Error())
+	}
+	defs := receipt["$defs"]
+	delete(receipt, "$defs")
+	// Likewise for taxes: a receipt without any gives an empty list.
+	var required []string
+	if err := json.Unmarshal(receipt["required"], &required); err != nil {
+		panic("llm: embedded schema is invalid: " + err.Error())
+	}
+	receipt["required"], _ = json.Marshal(append(required, "taxes"))
+	return map[string]any{"$defs": defs, "anyOf": []any{receipt, json.RawMessage(unreadableSchema)}}
+}
+
+const unreadableSchema = `{"type": "object", "required": ["error"], "properties": {"error": {"type": "object",
+ "required": ["code", "message"], "properties": {"code": {"type": "string", "enum": ["unreadable"]}, "message": {"type": "string"}}}}}`
 
 // extractionPrompt is the extraction-only prompt: the schema minus
 // category/spending_category/tags.
@@ -120,14 +165,10 @@ func BuildPrompt(tags []string, imageCount int, opts PromptOptions) string {
 	categories := strings.Join(parts, "; ")
 	overlap := "List line_items in the exact top-to-bottom order on the receipt."
 	if imageCount > 1 {
-		overlap = "Extract EVERY purchased row separately from EACH photo, including overlap rows. " +
-			"Do NOT remove duplicates yourself. Set source_image to its zero-based photo index. " +
-			"Group line_items by photo, then top-to-bottom within each photo. " +
-			"In duplicate_candidates identify only the SAME printed rows visible at the end " +
-			"of one photo and the start of the next. Use zero-based line_items array indices. " +
-			"Include the entire ordered overlap, not isolated matching products. " +
-			"Use an empty candidate list when there is no clear visual overlap. " +
-			"Receipt-level totals must come from the printed receipt, not the duplicated rows."
+		overlap = "Neighbouring photos usually repeat a few printed rows. List each printed row only once, " +
+			"in top-to-bottom order across all photos. Set source_image to the zero-based index of the photo " +
+			"you read the row from. If you did list the same printed row for two adjacent photos, name the " +
+			"pair in duplicate_candidates by its zero-based line_items indices, otherwise use an empty list."
 	}
 	schema := schemaText(imageCount > 1)
 	return "You are a receipt analyser. You will be given one or more images of ONE receipt.\n" +
@@ -147,11 +188,22 @@ func BuildPrompt(tags []string, imageCount int, opts PromptOptions) string {
 		"    " + categories + ".\n" +
 		"    Use unknown when the text does not support a category; use deposit for Pfand lines.\n" +
 		"    Set the top-level category to the single best category for the whole purchase.\n" +
+		"    A line such as \"2 x 1,29 EUR\" or \"0,512 kg x 1,99 EUR/kg\" is not a product: it gives the quantity\n" +
+		"    and unit_price of the product row directly above it. This applies to weighed goods too: quantity is\n" +
+		"    then the weight (0.512) and unit_price the price per kg (1.99). Without such a line quantity is 1.\n" +
+		"    Skip advertising lines and department headings. total is the final amount charged for the purchase\n" +
+		"    after coupons, never the cash handed over, the change or cash paid out together with a card payment\n" +
+		"    (Rückgeld): the card amount is then higher than total.\n" +
+		"    Write every amount as a JSON number with a decimal point (1.99), also when the receipt prints 1,99.\n" +
+		"    Write compact JSON without indentation or line breaks. Leave out tags when you have none.\n" +
 		"    Preserve printed unit prices to four decimal places when present. Copy line totals as printed.\n" +
 		"    Use positive unit_price and total_price for deposit/Pfand charges; use negative prices\n" +
 		"    for refunds, credits, or deposits returned to the customer.\n" +
 		"    Tag every deposit charge or return with `deposit`, and set spending_category to deposit.\n" +
 		"    Return tax rates as decimal fractions (0.19 for 19%) or null if missing. Copy tax labels as printed.\n" +
+		"    List every row of every printed tax table in taxes, also when a rate appears in more than one table.\n" +
+		"    amount is the tax itself, the smallest of the net, tax and gross amounts in that row. tax_total is\n" +
+		"    the sum of these amounts.\n" +
 		"    Do not add any additional text or commentary. Only provide the JSON response matching this schema:\n" +
 		"\n" +
 		"    " + schema + "\n" +

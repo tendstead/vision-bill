@@ -50,7 +50,7 @@ func main() {
 	seed := flag.Uint64("seed", 42, "Seed for the receipt content")
 	output := flag.String("out", "", "New directory for the generated batch")
 	background := flag.String("background", "", "Optional PNG or JPEG background for a tilted photo")
-	scenario := flag.String("scenario", "short-grocery", "Receipt type: short-grocery, dense-grocery, long-grocery, hardware, fuel, competing-totals, glare-recovered, glare-missing, mixed, or all")
+	scenario := flag.String("scenario", "short-grocery", "Receipt type: short-grocery, dense-grocery, long-grocery, hardware, fuel, competing-totals, repeated-items, glare-recovered, glare-missing, mixed, or all")
 	effects := flag.String("effects", "", "Photo effects separated by commas, or semicolon-separated variant recipes (none;coffee;random)")
 	count := flag.Int("count", 0, "Number of variants (by default one per effect recipe)")
 	sameReceipt := flag.Bool("same-receipt", false, "Keep the receipt and expected extraction fixed while varying the photos")
@@ -110,7 +110,7 @@ func writeBatch(opts caseOptions, count int, sameReceipt bool) error {
 		if opts.background == "" {
 			return fmt.Errorf("use -background to generate all scenarios, including overlapping photos")
 		}
-		manifest.Scenarios = append(append([]string(nil), scenarios...), "competing-totals", "glare-recovered", "glare-missing")
+		manifest.Scenarios = append(append([]string(nil), scenarios...), "competing-totals", "repeated-items", "glare-recovered", "glare-missing")
 	}
 	if opts.background != "" {
 		background, err := loadBackdrop(opts.background)
@@ -215,7 +215,7 @@ func buildCase(opts caseOptions) ([]fixtureFile, error) {
 		manifest.PaperEffects = paperRecipe(photoSeed, enabled)
 		paper, geometry := preparePaper(photo, rows, manifest.PaperEffects)
 		shot := shotOptions{blur: enabled.blur, clutter: enabled.clutter, shapedPaper: enabled.fold || enabled.bend || enabled.tear}
-		if scenario == "long-grocery" || glarePair {
+		if scenario == "long-grocery" || scenario == "repeated-items" || glarePair {
 			window, overlap := 30, 5
 			if glarePair {
 				window, overlap = 4, 2
