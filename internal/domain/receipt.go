@@ -52,6 +52,7 @@ type LineItem struct {
 
 // TaxLine is one tax row.
 type TaxLine struct {
+	Kind          string
 	ID            *string
 	OriginalName  *string
 	ExtractedRate string
@@ -390,6 +391,12 @@ func (p *parser) taxLine(v any, loc []any) (TaxLine, bool) {
 	}
 	t.Name, _ = p.reqString(m, "name", loc)
 	if p.opts.Update {
+		t.Kind, _ = m["tax_kind"].(string)
+		for _, key := range []string{"vat_id", "vat_rate_id", "vat_owner", "vat_profile", "vat_rate"} {
+			if m[key] != nil {
+				p.add(with(loc, key), "extra_forbidden", "VAT references use the receipt owner's rate", nil, nil)
+			}
+		}
 		if v := m["id"]; v != nil {
 			if id, ok := p.uuidVal(v, with(loc, "id")); ok {
 				t.ID = &id
@@ -399,7 +406,7 @@ func (p *parser) taxLine(v any, loc []any) (TaxLine, bool) {
 	if p.opts.Extraction {
 		rate, raw, issue := ExtractedTaxRate(m["rate"], t.Name)
 		t.Rate = rate
-		if IsVAT(t.Name) {
+		if IsVAT(t.Name) || GenericTax(t.Name) {
 			original := t.Name
 			t.OriginalName, t.ExtractedRate, t.VATReview = &original, raw, issue
 		}

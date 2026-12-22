@@ -250,7 +250,7 @@ export const api = {
 	reviewVAT(
 		receiptId: string,
 		taxId: string,
-		action: 'use' | 'remember' | 'restore' | 'correct' | 'resolve' | 'unknown',
+		action: 'use' | 'remember' | 'restore' | 'correct' | 'resolve' | 'unknown' | 'other' | 'delete',
 		rate?: string
 	): Promise<void> {
 		return request<void>(`/receipts/${receiptId}/taxes/${taxId}/review`, {

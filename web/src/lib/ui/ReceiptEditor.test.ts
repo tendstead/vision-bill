@@ -312,3 +312,40 @@ it('reviews existing summaries live in both languages and preserves amounts on v
 		await locale.set('en');
 	}
 });
+
+it('switches VAT language without changing the registered rate or printed evidence', async () => {
+	const { locale } = await import('$lib/i18n');
+	const { container } = render(ReceiptEditor, {
+		receipt,
+		lineItems: [line()],
+		onSave: vi.fn(),
+		taxes: [
+			{
+				id: 'row',
+				receipt_id: receipt.id,
+				name: 'VAT 19%',
+				original_name: 'USt. A',
+				tax_kind: 'registered',
+				rate: 0.19,
+				amount: '0.20'
+			}
+		],
+		knownRates: [
+			{ rate: '0.19', label: 'VAT 19%' },
+			{ rate: '0.07', label: 'VAT 7%' },
+			{ rate: '0.085', label: 'VAT 8.5%' }
+		]
+	});
+	const select = container.querySelector<HTMLSelectElement>('#tax-0-rate')!;
+	expect(select.value).toBe('0.19');
+	expect(screen.getByRole('option', { name: 'VAT 7%' })).toBeTruthy();
+	try {
+		await locale.set('de');
+		expect(screen.getByRole('option', { name: 'MwSt. 19%' })).toBeTruthy();
+		expect(screen.getByRole('option', { name: 'MwSt. 8,5%' })).toBeTruthy();
+		expect(select.value).toBe('0.19');
+		expect(screen.getByText(/USt\. A/)).toBeTruthy();
+	} finally {
+		await locale.set('en');
+	}
+});

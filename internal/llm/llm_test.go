@@ -307,6 +307,10 @@ func TestFocusedAnalysisUsesReducedSchema(t *testing.T) {
 func TestExtractedTaxRates(t *testing.T) {
 	for _, tc := range []struct{ name, label, rate, want string }{
 		{"fraction", "VAT", "0.19", "0.19"},
+		{"generic code", "Tax A", "19", "0.19"},
+		{"long alias", "Mehrwertsteuer", "\"7,00%\"", "0.07"},
+		{"conflicting print", "USt. 17%", "0.19", "0.19"},
+		{"decimal percent", "Umsatzsteuer", "19.7", "0.197"},
 		{"decimal comma", "MwSt", `"0,19"`, "0.19"},
 		{"percentage scale", "VAT", "19", "0.19"},
 		{"reduced rate", "MwSt", "7", "0.07"},
@@ -326,6 +330,10 @@ func TestExtractedTaxRates(t *testing.T) {
 			rate := ""
 			if d := got.Receipt.Taxes[0].Rate; d != nil {
 				rate = d.String()
+			}
+			tax := got.Receipt.Taxes[0]
+			if tc.label != "Sales tax" && (tax.OriginalName == nil || *tax.OriginalName != tc.label || tax.Kind != "") {
+				t.Fatalf("expected printed evidence only: %+v", tax)
 			}
 			if rate != tc.want || got.Attempts != 1 {
 				t.Fatalf("rate %q, want %q, attempts %d", rate, tc.want, got.Attempts)

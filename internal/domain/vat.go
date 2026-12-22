@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
 )
@@ -62,4 +64,27 @@ func ExtractedTaxRate(input any, label string) (rate *decimal.Decimal, raw strin
 		return nil, raw, "ambiguous"
 	}
 	return &d, raw, ""
+}
+
+var genericTax = regexp.MustCompile(`(?i)^\s*(?:(?:tax|steuer|tax rate)\s*[:#-]?\s*)?(?:[a-z]|a/b|[0-9]+)?\s*(?:[0-9]+(?:[.,][0-9]+)?\s*%)?\s*$`)
+
+func GenericTax(name string) bool { return genericTax.MatchString(name) }
+
+// PrintedVAT accepts one complete percentage, never a suffix of a decimal.
+func PrintedVAT(label string) (*decimal.Decimal, bool) {
+	matches := printedPercentage.FindAllStringIndex(label, -1)
+	if len(matches) == 0 {
+		return nil, strings.Contains(label, "%")
+	}
+	if len(matches) != 1 || strings.Count(label, "%") != 1 {
+		return nil, true
+	}
+	start, end := matches[0][0], matches[0][1]
+	before, _ := utf8.DecodeLastRuneInString(label[:start])
+	after, _ := utf8.DecodeRuneInString(label[end:])
+	if unicode.IsLetter(before) || unicode.IsNumber(before) || before == ',' || before == '.' || unicode.IsLetter(after) || unicode.IsNumber(after) {
+		return nil, true
+	}
+	rate, _, issue := ExtractedTaxRate(label[start:end], "")
+	return rate, issue != ""
 }

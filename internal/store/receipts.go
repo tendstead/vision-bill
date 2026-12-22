@@ -171,9 +171,9 @@ func insertChildren(ctx context.Context, tx pgx.Tx, receiptID string, r *domain.
 			s := domain.Rate(*t.Rate).StringFixed(domain.RateScale)
 			rate = &s
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO taxes (receipt_id, name, rate, amount, id, original_name, extracted_rate, vat_review)
-			VALUES ($1::uuid,$2,$3::numeric,$4::numeric,COALESCE($5::uuid,gen_random_uuid()),$6,NULLIF($7, ''),NULLIF($8, ''))`,
-			receiptID, t.Name, rate, domain.Money(t.Amount).StringFixed(domain.MoneyScale), t.ID, t.OriginalName, t.ExtractedRate, t.VATReview); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO taxes (receipt_id, name, rate, amount, id, original_name, extracted_rate, vat_review,tax_kind,vat_owner)
+			VALUES ($1::uuid,$2,$3::numeric,$4::numeric,COALESCE($5::uuid,gen_random_uuid()),$6,NULLIF($7, ''),NULLIF($8, ''),$9,CASE WHEN $9='registered' THEN (SELECT user_id FROM receipts WHERE id=$1::uuid) END)`,
+			receiptID, t.Name, rate, domain.Money(t.Amount).StringFixed(domain.MoneyScale), t.ID, t.OriginalName, t.ExtractedRate, t.VATReview, t.Kind); err != nil {
 			return err
 		}
 	}
@@ -228,10 +228,7 @@ func (s *Store) PersistReceipt(ctx context.Context, r *domain.Receipt, imageID *
 	}
 	var id string
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		for _, tax := range r.Taxes {
-			if tax.OriginalName == nil {
-				continue
-			}
+		if len(r.Taxes) > 0 {
 			known, _, err := vatRates(ctx, tx, userID)
 			if err != nil {
 				return err
@@ -243,7 +240,6 @@ func (s *Store) PersistReceipt(ctx context.Context, r *domain.Receipt, imageID *
 			if needsReview {
 				status, verified = "unverified", false
 			}
-			break
 		}
 		found := false
 		if imageID != nil {
@@ -458,7 +454,7 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 		return nil, err
 	}
 
-	tx, err := s.Pool.Query(ctx, `SELECT id::text, receipt_id::text, name, rate::text, amount::text, original_name, extracted_rate, vat_review FROM taxes WHERE receipt_id = $1::uuid ORDER BY id`, id)
+	tx, err := s.Pool.Query(ctx, `SELECT id::text, receipt_id::text, name, rate::text, amount::text, original_name, extracted_rate, vat_review,tax_kind FROM taxes WHERE receipt_id = $1::uuid ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -466,7 +462,7 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 		var t domain.TaxLineRow
 		var rate *string
 		var amount string
-		if err := tx.Scan(&t.ID, &t.ReceiptID, &t.Name, &rate, &amount, &t.OriginalName, &t.ExtractedRate, &t.VATReview); err != nil {
+		if err := tx.Scan(&t.ID, &t.ReceiptID, &t.Name, &rate, &amount, &t.OriginalName, &t.ExtractedRate, &t.VATReview, &t.Kind); err != nil {
 			tx.Close()
 			return nil, err
 		}
@@ -482,7 +478,7 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 	if err := tx.Err(); err != nil {
 		return nil, err
 	}
-	known, archived, err := vatRates(ctx, s.Pool, reviewProfileOwner(row.UserID, sc))
+	known, archived, err := vatRates(ctx, s.Pool, row.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +644,7 @@ func (s *Store) UpdateReceipt(ctx context.Context, id string, r *domain.Receipt,
 		if _, e := tx.Exec(ctx, `DELETE FROM line_items WHERE receipt_id = $1::uuid`, id); e != nil {
 			return e
 		}
-		if e := preserveTaxEvidence(ctx, tx, id, r.Taxes); e != nil {
+		if e := preserveTaxEvidence(ctx, tx, id, owner, r.Taxes); e != nil {
 			return e
 		}
 		if _, e := tx.Exec(ctx, `DELETE FROM taxes WHERE receipt_id = $1::uuid`, id); e != nil {

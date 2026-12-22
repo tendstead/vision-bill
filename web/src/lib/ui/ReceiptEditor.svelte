@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { vatLabel } from './vat';
 	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -62,6 +63,7 @@
 	}
 
 	interface EditorTax {
+		kind: NonNullable<TaxLineRow['tax_kind']>;
 		id?: string;
 		originalName?: string;
 		pendingVAT?: boolean;
@@ -128,6 +130,7 @@
 			})),
 			taxLines: taxes.map((tax) => ({
 				id: tax.id,
+				kind: tax.tax_kind ?? (tax.vat_review ? 'pending' : 'other'),
 				originalName: tax.original_name,
 				pendingVAT: Boolean(tax.vat_review),
 				name: tax.name,
@@ -142,6 +145,7 @@
 		receipt,
 		lineItems,
 		taxes,
+		knownRates = [],
 		revision = 0,
 		savedRevision = 0,
 		collectionIds = [],
@@ -155,6 +159,7 @@
 		receipt: ReceiptRow;
 		lineItems: LineItemRow[];
 		taxes: TaxLineRow[];
+		knownRates?: { rate: string; label: string }[];
 		/** Bumped after a successful detail refetch to clear pending memory choices. */
 		revision?: number;
 		/** Bumped once PUT succeeds, even if a later refetch fails. */
@@ -278,6 +283,7 @@
 			}
 		}
 		for (const tax of form.taxLines) {
+			if (tax.kind === 'registered' && !tax.rate) set.add('vat.select');
 			if (!isPlainDecimal(tax.amount)) {
 				set.add('editor.invalidAmount');
 			}
@@ -326,7 +332,8 @@
 			})),
 			taxes: form.taxLines.map((tax) => ({
 				...(tax.id ? { id: tax.id } : {}),
-				name: tax.name.trim(),
+				tax_kind: tax.kind,
+				name: tax.kind === 'other' ? tax.name.trim() : tax.name,
 				rate: tax.rate.trim() === '' ? null : Number(tax.rate),
 				amount: tax.amount.trim()
 			})),
@@ -425,7 +432,7 @@
 	}
 
 	function addTax() {
-		form.taxLines.push({ name: '', rate: '', amount: '' });
+		form.taxLines.push({ kind: 'other', name: '', rate: '', amount: '' });
 	}
 
 	function removeTax(index: number) {
@@ -876,33 +883,99 @@
 			<div class="space-y-2">
 				{#each form.taxLines as tax, index (index)}
 					<div class="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_8rem_10rem_2.5rem]">
-						<div>
-							<label class={labelClass} for="tax-{index}-name">{$t('editor.taxName')}</label>
-							<input
-								id="tax-{index}-name"
-								class={inputClass}
-								value={tax.name}
-								disabled={tax.pendingVAT}
-								oninput={(e) => (tax.name = (e.currentTarget as HTMLInputElement).value)}
-							/>
+						<div class="col-span-full">
+							{#if !tax.pendingVAT}
+								<select
+									aria-label={$t('vat.kind')}
+									class={inputClass}
+									value={tax.kind}
+									onchange={(e) => {
+										tax.kind = e.currentTarget.value as EditorTax['kind'];
+										tax.rate = '';
+										tax.name = '';
+									}}
+								>
+									<option value="registered">{$t('vat.prefix')}</option>
+									<option value="other">{$t('vat.other')}</option>
+									{#if tax.kind === 'exception'}<option value="exception"
+											>{$t('vat.exception')}</option
+										>{/if}
+								</select>
+							{/if}
 						</div>
-						<div>
-							<label class={labelClass} for="tax-{index}-rate">{$t('editor.taxRate')}</label>
-							<input
-								id="tax-{index}-rate"
-								inputmode="decimal"
-								class={inputClass}
-								value={tax.rate}
-								disabled={tax.pendingVAT}
-								oninput={(e) => (tax.rate = (e.currentTarget as HTMLInputElement).value)}
-							/>
-						</div>
+						{#if tax.kind === 'registered' || tax.kind === 'exception'}
+							<div>
+								<label class={labelClass} for="tax-{index}-name">{$t('editor.taxName')}</label>
+								<input
+									id="tax-{index}-name"
+									class={inputClass}
+									readonly
+									value={tax.rate
+										? vatLabel(tax.rate, $locale, $t('vat.prefix'))
+										: $t('vat.prefix')}
+								/>
+							</div>
+							<div>
+								<label class={labelClass} for="tax-{index}-rate">{$t('vat.rate')}</label>
+								<select
+									id="tax-{index}-rate"
+									class={inputClass}
+									value={tax.kind === 'exception' ? 'exception' : tax.rate}
+									onchange={(e) => {
+										tax.kind = 'registered';
+										tax.rate = e.currentTarget.value;
+										tax.name = knownRates.find((o) => o.rate === tax.rate)?.label ?? '';
+									}}
+								>
+									<option disabled value="">{$t('vat.select')}</option>
+									{#if tax.kind === 'exception'}
+										<option disabled value="exception">{$t('vat.exception')}</option>
+									{:else if tax.rate && !knownRates.some((o) => o.rate === tax.rate)}
+										<option disabled value={tax.rate}
+											>{vatLabel(tax.rate, $locale, $t('vat.prefix'))} ({$t(
+												'vat.archivedRates'
+											)})</option
+										>
+									{/if}
+									{#each knownRates as option (option.rate)}
+										<option value={option.rate}
+											>{vatLabel(option.rate, $locale, $t('vat.prefix'))}</option
+										>
+									{/each}
+								</select>
+							</div>
+						{:else if tax.pendingVAT}
+							<div class="col-span-2">{$t('vat.rate')}</div>
+						{:else}
+							<div>
+								<label class={labelClass} for="tax-{index}-name">{$t('editor.taxName')}</label>
+								<input
+									id="tax-{index}-name"
+									class={inputClass}
+									value={tax.name}
+									disabled={tax.pendingVAT}
+									oninput={(e) => (tax.name = (e.currentTarget as HTMLInputElement).value)}
+								/>
+							</div>
+							<div>
+								<label class={labelClass} for="tax-{index}-rate">{$t('editor.taxRate')}</label>
+								<input
+									id="tax-{index}-rate"
+									inputmode="decimal"
+									class={inputClass}
+									value={tax.rate}
+									disabled={tax.pendingVAT}
+									oninput={(e) => (tax.rate = (e.currentTarget as HTMLInputElement).value)}
+								/>
+							</div>
+						{/if}
 						<div>
 							<label class={labelClass} for="tax-{index}-amount">{$t('editor.amount')}</label>
 							<input
 								id="tax-{index}-amount"
 								inputmode="decimal"
 								class={inputClass}
+								disabled={tax.pendingVAT}
 								value={tax.amount}
 								oninput={(e) => (tax.amount = (e.currentTarget as HTMLInputElement).value)}
 							/>
@@ -911,6 +984,7 @@
 							type="button"
 							class="rounded-lg p-2.5 text-on-surface-variant hover:bg-error-container hover:text-on-error-container"
 							aria-label={$t('common.remove')}
+							disabled={tax.pendingVAT}
 							onclick={() => removeTax(index)}
 						>
 							<Icon icon="trash" />

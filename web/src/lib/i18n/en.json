@@ -1,5 +1,10 @@
 {
 	"vat": {
+		"prefix": "VAT",
+		"other": "Other tax",
+		"kind": "Tax type",
+		"exception": "Receipt-only exception",
+		"delete": "Delete tax row",
 		"confirm": "Is {rate} correct for this receipt?",
 		"missing": "The VAT rate is missing. Check the receipt and enter the rate.",
 		"ambiguous": "The VAT rate could not be determined. Check the receipt and enter the rate.",
