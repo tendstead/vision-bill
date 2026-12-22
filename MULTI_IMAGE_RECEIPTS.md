@@ -19,16 +19,38 @@ handle the additional image files as well as the original.
 ## Extraction and duplicate verification
 
 Both providers send all ordered photos in one call. For multiple photos, the
-extraction schema asks for all line items, their zero-based `source_image`, and
-`duplicate_candidates` pairs of `first_index`/`second_index` into `line_items`.
-Only model-proposed, ordered suffix/prefix overlaps between adjacent photos are
-eligible for removal. Repeated purchases elsewhere remain intact.
+prompt asks for each printed row once, in receipt order, with its zero-based
+`source_image`. If the model still lists an overlapping row twice, it can name
+the `duplicate_candidates` pair of `first_index`/`second_index` in `line_items`.
+Asking for every overlapping row twice made long receipts overflow the context
+window or repeat rows without end.
 
-`llm.Reconcile` (`internal/llm`) verifies each proposed pair by description,
-quantity and total_price: all three must be equal, with case and whitespace
-normalization for names. If any pair in an overlap fails verification, that
-overlap is retained. Visual identification of
-overlap still depends on the model; verification cannot recover omitted rows.
+`llm.Reconcile` (`internal/llm`) removes a proposed overlap only when it is an
+ordered suffix/prefix of adjacent photos and every pair has the same
+description, quantity and total_price, with case and whitespace normalization
+for names. A wrong hint is ignored and the rows are kept. Visual identification
+of overlap still depends on the model; verification cannot recover omitted rows.
+
+Receipts can print the same product many times (20 drinks, each with its
+deposit). The model can miscount such runs. The receipt editor shows the
+difference between the rows and the printed total, and can combine identical
+rows into one with the summed quantity. Combining only changes the open form;
+nothing is merged automatically.
+
+OpenAI-compatible servers receive the reply schema as `response_format`
+(`json_schema`), which also limits tags to two per item. Ollama gets the schema
+in the prompt only.
+
+## Rotating and cropping photos
+
+Photos can be rotated and cropped by hand before the upload. "Adjust
+automatically" asks the configured model for a rotation and crop of one photo;
+an option on the upload page, off by default and stored in the browser, does
+this for every new photo. The browser sends a reduced preview to
+`POST /api/v1/images/suggest-edit`, applies the answer to the original and shows
+the result before the upload. Contradicting answers give no suggestion, and the
+crop is widened while there is still paper at its edges. The analysis itself
+never changes the orientation of a photo.
 
 The persisted Receipt schema remains unchanged. The model can instead return
 `{"error":{"code":"unreadable","message":"Photo 2 is too blurry"}}`.

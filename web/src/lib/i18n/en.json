@@ -24,6 +24,9 @@
 		"restoreAndUse": "Restore and use"
 	},
 	"photoEditor": {
+		"auto": "Adjust automatically",
+		"autoRunning": "Finding rotation and crop…",
+		"autoFailed": "No reliable suggestion. The photo is unchanged; you can edit it yourself.",
 		"edit": "Edit photo",
 		"left": "Rotate left",
 		"right": "Rotate right",
@@ -186,6 +189,8 @@
 		"takePhoto": "Take photo",
 		"dropHint": "or drop an image here",
 		"supportedTypes": "JPG, PNG, WebP, AVIF or HEIC",
+		"autoAdjustLabel": "Rotate and crop photos automatically",
+		"autoAdjustHint": "The configured model suggests a rotation and crop for each new photo. Check the preview before uploading. Saved on this device.",
 		"bypassLabel": "Skip routine review",
 		"bypassHint": "The receipt is saved as verified unless a VAT rate needs review.",
 		"upload": "Upload",

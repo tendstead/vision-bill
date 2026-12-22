@@ -748,6 +748,84 @@
     }
    }
   },
+  "/api/v1/images/suggest-edit": {
+   "post": {
+    "tags": [
+     "Images"
+    ],
+    "summary": "Suggest Edit",
+    "description": "Propose how to rotate and crop a receipt photo before uploading it. The body is a reduced preview, which is not stored. `turns` are clockwise quarter turns; `l`, `t`, `r` and `b` are the crop edges as fractions of the rotated photo.",
+    "operationId": "suggest_edit_api_v1_images_suggest_edit_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "image/jpeg": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      },
+      "image/png": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "turns",
+          "l",
+          "t",
+          "r",
+          "b"
+         ],
+         "properties": {
+          "turns": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 3
+          },
+          "l": {
+           "type": "number"
+          },
+          "t": {
+           "type": "number"
+          },
+          "r": {
+           "type": "number"
+          },
+          "b": {
+           "type": "number"
+          }
+         },
+         "title": "PhotoEdit"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The preview is too large"
+     },
+     "415": {
+      "description": "The preview is not a JPEG or PNG image"
+     },
+     "422": {
+      "description": "No reliable suggestion for this photo"
+     },
+     "503": {
+      "description": "The model server is not reachable"
+     }
+    }
+   }
+  },
   "/api/v1/images/{image_id}": {
    "get": {
     "tags": [

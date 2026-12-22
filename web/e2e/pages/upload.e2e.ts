@@ -82,6 +82,54 @@ test.describe('upload page', () => {
 			[396, 600]
 		]);
 	});
+
+	test('automatic rotation and crop is optional and remembered', async ({ page, context }) => {
+		await registerUser(context, 'e2e-auto-adjust');
+		await page.goto('/upload');
+		// A photo taken sideways: the red top edge of the receipt points to the left.
+		const pick = (name: string, marked = true) =>
+			page
+				.locator('input[type="file"]')
+				.first()
+				.evaluate(
+					async (input: HTMLInputElement, { name, marked }) => {
+						const canvas = document.createElement('canvas');
+						canvas.width = 600;
+						canvas.height = 400;
+						const ctx = canvas.getContext('2d')!;
+						// White paper on a dark table, inside the area the stub reports.
+						ctx.fillStyle = '#402810';
+						ctx.fillRect(0, 0, 600, 400);
+						ctx.fillStyle = 'white';
+						ctx.fillRect(90, 105, 420, 190);
+						ctx.fillStyle = 'red';
+						if (marked) ctx.fillRect(0, 0, 20, 400);
+						const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+						const files = new DataTransfer();
+						files.items.add(new File([blob!], name, { type: 'image/png' }));
+						input.files = files.files;
+						input.dispatchEvent(new Event('change', { bubbles: true }));
+					},
+					{ name, marked }
+				);
+		await pick('manual.png');
+		await expect(page.getByAltText('manual.png')).toHaveJSProperty('naturalWidth', 600);
+		await page.getByRole('button', { name: 'Adjust automatically' }).click();
+		// Turned to 400x600, then cropped to 22-78 % and 12-88 %.
+		await expect(page.getByAltText('manual.png')).toHaveJSProperty('naturalWidth', 224);
+		await expect(page.getByAltText('manual.png')).toHaveJSProperty('naturalHeight', 456);
+
+		await page.getByLabel('Rotate and crop photos automatically').check();
+		await page.reload();
+		await expect(page.getByLabel('Rotate and crop photos automatically')).toBeChecked();
+		await pick('auto.png');
+		await expect(page.getByAltText('auto.png')).toHaveJSProperty('naturalWidth', 224);
+		await pick('unclear.png', false);
+		await expect(page.getByText('No reliable suggestion')).toBeVisible();
+		await expect(page.getByAltText('unclear.png')).toHaveJSProperty('naturalWidth', 600);
+		await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeEnabled();
+	});
+
 	test('unsupported file type shows the 415 message', async ({ page, context }) => {
 		await registerUser(context, 'e2e-upload');
 		await page.goto('/upload');

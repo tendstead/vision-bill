@@ -24,6 +24,9 @@
 		"restoreAndUse": "Wiederherstellen und verwenden"
 	},
 	"photoEditor": {
+		"auto": "Automatisch ausrichten",
+		"autoRunning": "Drehung und Zuschnitt werden ermittelt…",
+		"autoFailed": "Kein zuverlässiger Vorschlag. Das Foto ist unverändert, du kannst es selbst bearbeiten.",
 		"edit": "Foto bearbeiten",
 		"left": "Nach links drehen",
 		"right": "Nach rechts drehen",
@@ -186,6 +189,8 @@
 		"takePhoto": "Foto aufnehmen",
 		"dropHint": "oder ein Bild hierher ziehen",
 		"supportedTypes": "JPG, PNG, WebP, AVIF oder HEIC",
+		"autoAdjustLabel": "Fotos automatisch drehen und zuschneiden",
+		"autoAdjustHint": "Das eingestellte Modell schlägt für jedes neue Foto Drehung und Zuschnitt vor. Prüfe die Vorschau vor dem Hochladen. Wird auf diesem Gerät gespeichert.",
 		"bypassLabel": "Routineprüfung überspringen",
 		"bypassHint": "Der Beleg wird als geprüft gespeichert, sofern kein Mehrwertsteuersatz geprüft werden muss.",
 		"upload": "Hochladen",
