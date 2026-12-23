@@ -218,6 +218,7 @@ export interface EditableLlmSettings {
 export interface SettingsView {
 	llm: EditableLlmSettings;
 	allow_registration: boolean;
+	test_mode: boolean;
 	sources: Record<string, SettingSource>;
 	restart_required: boolean;
 }
@@ -243,6 +244,7 @@ export interface LlmCatalogResult {
 export interface SettingsUpdate {
 	llm: EditableLlmSettings;
 	allow_registration: boolean;
+	test_mode: boolean;
 }
 
 export interface LineItemWrite {
@@ -388,4 +390,11 @@ export interface CollectionUpdate {
 	color?: string | null;
 	start_date?: string | null;
 	end_date?: string | null;
+}
+
+/** One recorded step of a submission that was analysed in test mode. */
+export interface ProcessingStep {
+	name: string;
+	data: Record<string, unknown>;
+	created_at: string;
 }

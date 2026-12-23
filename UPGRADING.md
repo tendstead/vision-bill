@@ -32,6 +32,7 @@ Currently that holds for:
 | --- | --- |
 | `002_image_retry_backoff.sql` | `images.analysis_attempts` (default 0), `images.retry_after` |
 | `009_line_item_deposit.sql` | `line_items.deposit` (default 0) |
+| `010_processing_steps.sql` | new table `processing_steps` |
 
 Consequences to be aware of:
 
