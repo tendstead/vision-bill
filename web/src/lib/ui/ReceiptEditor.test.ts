@@ -40,6 +40,7 @@ function line(
 		quantity: 1,
 		unit_price: '2.00',
 		total_price: '2.00',
+		deposit: '0.00',
 		spending_category: category,
 		category_source: source,
 		tags: []
@@ -183,6 +184,47 @@ describe('receipt spending category editor', () => {
 		expect(items[0]).toMatchObject({ id: 'drink-0', quantity: 3, total_price: '2.67' });
 	});
 
+	it('updates total and deposit with the quantity unless turned off', async () => {
+		const input = (field: string) => document.getElementById(`li-0-${field}`) as HTMLInputElement;
+		const values = (...fields: string[]) => fields.map((field) => input(field).value);
+		const lineItems = [{ ...line(), deposit: '0.25' }];
+		const view = render(ReceiptEditor, { props: { receipt, lineItems, taxes: [] } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
+		expect(values('qty', 'total', 'deposit')).toEqual(['2', '4.00', '0.50']);
+		await fireEvent.input(input('qty'), { target: { value: '' } });
+		await fireEvent.input(input('qty'), { target: { value: '20' } });
+		await fireEvent.input(input('unit'), { target: { value: '0.99' } });
+		expect(values('total', 'deposit')).toEqual(['19.80', '5.00']);
+		view.unmount();
+
+		localStorage.setItem('vb-auto-line-totals', 'false');
+		render(ReceiptEditor, { props: { receipt, lineItems, taxes: [] } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
+		expect(values('total', 'deposit')).toEqual(['2.00', '0.25']);
+		localStorage.removeItem('vb-auto-line-totals');
+	});
+
+	it('moves a separate deposit row into the item above it', async () => {
+		const onSave = vi.fn<(write: ReceiptWrite) => void>();
+		const deposit = {
+			...line('deposit', 'llm'),
+			id: 'line-2',
+			description: 'Pfand',
+			unit_price: '0.25',
+			total_price: '0.25'
+		};
+		const total = { ...receipt, total: '2.25' };
+		render(ReceiptEditor, {
+			props: { receipt: total, lineItems: [line(), deposit], taxes: [], onSave }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Add deposit to “MUESLI”' }));
+		expect(screen.queryByText('Receipt total discrepancy')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(onSave.mock.calls[0][0].line_items).toEqual([
+			expect.objectContaining({ id: 'line-1', total_price: '2.00', deposit: '0.25' })
+		]);
+	});
+
 	it('resets remembered choices and item IDs after a successful detail refresh', async () => {
 		const onSave = vi.fn<(write: ReceiptWrite) => void>();
 		const view = render(ReceiptEditor, {
@@ -233,11 +275,11 @@ it('refreshes financial findings and can verify with a discrepancy still present
 	expect(onSaveAndVerify).toHaveBeenCalledOnce();
 	expect(onSaveAndVerify.mock.calls[0][0]).toMatchObject({
 		total: '5',
-		line_items: [{ unit_price: '2.33', total_price: '7' }]
+		line_items: [{ unit_price: '2.33', total_price: '6.99' }]
 	});
 	expect(screen.getByText('Receipt total discrepancy')).toBeTruthy();
 
-	await fireEvent.input(screen.getByLabelText('Discount'), { target: { value: '2' } });
+	await fireEvent.input(screen.getByLabelText('Discount'), { target: { value: '1.99' } });
 	expect(screen.queryByText('Receipt total discrepancy')).toBeNull();
 	expect(screen.getByText(/Separate discount/)).toBeTruthy();
 });

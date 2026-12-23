@@ -11,6 +11,7 @@
 	import { snackbar } from '$lib/ui/snackbar.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { decodePhoto, previewPhoto, renderEdit, type PhotoEdit } from '$lib/photo-edit';
+	import { getPreference } from '$lib/preferences';
 	import PhotoEditor from './PhotoEditor.svelte';
 	import SubmissionStatus from '$lib/ui/SubmissionStatus.svelte';
 
@@ -19,14 +20,18 @@
 	let galleryInput: HTMLInputElement | undefined = $state();
 	let cameraInput: HTMLInputElement | undefined = $state();
 
-	const AUTO_ADJUST_KEY = 'vb-auto-adjust-photos';
+	const ADJUST_MESSAGES = {
+		waiting: 'photoEditor.autoRunning',
+		failed: 'photoEditor.autoFailed',
+		uncropped: 'photoEditor.autoUncropped'
+	};
 
 	type Photo = {
 		original: File;
 		file: File;
 		url: string;
 		edit?: PhotoEdit;
-		adjusting?: 'waiting' | 'failed';
+		adjusting?: 'waiting' | 'failed' | 'uncropped';
 	};
 	let photos = $state<Photo[]>([]);
 	let editing = $state<Photo>();
@@ -41,7 +46,7 @@
 		editing = undefined;
 	}
 
-	let autoAdjust = $state(localStorage.getItem(AUTO_ADJUST_KEY) === 'true');
+	const autoAdjust = getPreference('autoAdjustPhotos');
 	let adjusting = $derived(photos.some((photo) => photo.adjusting === 'waiting'));
 	let adjustQueue = Promise.resolve();
 
@@ -54,18 +59,15 @@
 				const image = await decodePhoto(photo.original);
 				const edit = await api.suggestPhotoEdit(await previewPhoto(image));
 				const file = await renderEdit(photo.original, image, edit);
-				if (photos.includes(photo)) applyEdit(photo, file, edit);
+				if (!photos.includes(photo)) return;
+				applyEdit(photo, file, edit);
+				if (edit.l <= 0 && edit.t <= 0 && edit.r >= 1 && edit.b >= 1) photo.adjusting = 'uncropped';
 			} catch {
 				photo.adjusting = 'failed';
 			}
 		});
 	}
 
-	function onAutoAdjustChange(event: Event) {
-		autoAdjust = (event.currentTarget as HTMLInputElement).checked;
-		localStorage.setItem(AUTO_ADJUST_KEY, String(autoAdjust));
-		if (autoAdjust) photos.filter((photo) => !photo.edit && !photo.adjusting).forEach(adjust);
-	}
 	let file = $derived(photos[0]?.file ?? null);
 	let jobId = $derived(page.url.searchParams.get('job'));
 	onDestroy(() => photos.forEach((photo) => URL.revokeObjectURL(photo.url)));
@@ -254,22 +256,10 @@
 									: 'text-on-surface-variant'}"
 								role="status"
 							>
-								{$t(
-									photo.adjusting === 'failed'
-										? 'photoEditor.autoFailed'
-										: 'photoEditor.autoRunning'
-								)}
+								{$t(ADJUST_MESSAGES[photo.adjusting])}
 							</p>
 						{/if}
 					</div>
-					<button
-						type="button"
-						class="flex items-center gap-1.5 rounded-lg px-2 py-3 text-sm text-primary"
-						disabled={uploading || photo.adjusting === 'waiting'}
-						onclick={() => adjust(photo)}
-					>
-						<Icon icon="refresh" />{$t('photoEditor.auto')}</button
-					>
 					<button
 						type="button"
 						class="flex items-center gap-1.5 rounded-lg px-2 py-3 text-sm text-primary"
@@ -378,19 +368,6 @@
 				<span>
 					<span class="block text-sm font-medium">{$t('upload.bypassLabel')}</span>
 					<span class="block text-xs text-on-surface-variant">{$t('upload.bypassHint')}</span>
-				</span>
-			</label>
-			<label class="mt-4 flex cursor-pointer items-start gap-3">
-				<input
-					type="checkbox"
-					class="mt-1 size-4"
-					checked={autoAdjust}
-					disabled={uploading}
-					onchange={onAutoAdjustChange}
-				/>
-				<span>
-					<span class="block text-sm font-medium">{$t('upload.autoAdjustLabel')}</span>
-					<span class="block text-xs text-on-surface-variant">{$t('upload.autoAdjustHint')}</span>
 				</span>
 			</label>
 		</div>

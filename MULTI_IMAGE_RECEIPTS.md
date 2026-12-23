@@ -37,19 +37,30 @@ difference between the rows and the printed total, and can combine identical
 rows into one with the summed quantity. Combining only changes the open form;
 nothing is merged automatically.
 
+A deposit is part of its item: `line_items.deposit` holds the amount paid with
+the row, on top of `total_price`. A single deposit row is attached to the item
+printed directly above it. Several deposit rows in a sequence and returned
+deposits stay separate; the editor can attach a charged one to the item above.
+Statistics count both forms as deposits.
+
+When the rows add up to the total, `subtotal` is set to the total without tax
+and `discount_total` to 0, because every discount is then already a row.
+
 OpenAI-compatible servers receive the reply schema as `response_format`
 (`json_schema`), which also limits tags to two per item. Ollama gets the schema
 in the prompt only.
 
 ## Rotating and cropping photos
 
-Photos can be rotated and cropped by hand before the upload. "Adjust
-automatically" asks the configured model for a rotation and crop of one photo;
-an option on the upload page, off by default and stored in the browser, does
-this for every new photo. The browser sends a reduced preview to
+Photos can be rotated and cropped by hand before the upload. The option "Rotate
+and crop photos automatically" on the settings page, off by default and stored
+in the browser, asks the configured model for a rotation and crop of every new
+photo. The browser sends a reduced preview to
 `POST /api/v1/images/suggest-edit`, applies the answer to the original and shows
 the result before the upload. Contradicting answers give no suggestion, and the
-crop is widened while there is still paper at its edges. The analysis itself
+crop is widened while there is still paper at its edges. White paper on a
+white background has no visible edge, so such a photo is not cropped and the
+upload page says so. The analysis itself
 never changes the orientation of a photo.
 
 The persisted Receipt schema remains unchanged. The model can instead return

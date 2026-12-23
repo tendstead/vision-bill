@@ -114,16 +114,14 @@ test.describe('upload page', () => {
 				);
 		await pick('manual.png');
 		await expect(page.getByAltText('manual.png')).toHaveJSProperty('naturalWidth', 600);
-		await page.getByRole('button', { name: 'Adjust automatically' }).click();
-		// Turned to 400x600, then cropped to 22-78 % and 12-88 %.
-		await expect(page.getByAltText('manual.png')).toHaveJSProperty('naturalWidth', 224);
-		await expect(page.getByAltText('manual.png')).toHaveJSProperty('naturalHeight', 456);
-
+		await page.goto('/settings');
 		await page.getByLabel('Rotate and crop photos automatically').check();
-		await page.reload();
-		await expect(page.getByLabel('Rotate and crop photos automatically')).toBeChecked();
+		await page.goto('/upload');
 		await pick('auto.png');
+		// Turned to 400x600, then cropped to 22-78 % and 12-88 %.
 		await expect(page.getByAltText('auto.png')).toHaveJSProperty('naturalWidth', 224);
+		await expect(page.getByAltText('auto.png')).toHaveJSProperty('naturalHeight', 456);
+
 		await pick('unclear.png', false);
 		await expect(page.getByText('No reliable suggestion')).toBeVisible();
 		await expect(page.getByAltText('unclear.png')).toHaveJSProperty('naturalWidth', 600);

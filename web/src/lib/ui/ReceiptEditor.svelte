@@ -4,7 +4,9 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { locale, t, translate } from '$lib/i18n';
 	import { reviewReceiptAmounts } from '$lib/receipt-financial-review';
-	import { combineLines, identicalLines } from '$lib/combine-lines';
+	import { combineLines, identicalLines, sum } from '$lib/combine-lines';
+	import { lineTotal, scaleAmount, stepQuantity } from '$lib/line-amounts';
+	import { getPreference } from '$lib/preferences';
 	import { api } from '$lib/api/client';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
@@ -53,6 +55,9 @@
 		quantity: string;
 		unit_price: string;
 		total_price: string;
+		deposit: string;
+		/** The last deposit entered or loaded, and the quantity it was paid for. */
+		depositBasis: { amount: string; quantity: string };
 		spending_category: string;
 		category_source: LineItemRow['category_source'];
 		manualChoice: boolean;
@@ -119,6 +124,8 @@
 				quantity: String(line.quantity),
 				unit_price: String(line.unit_price),
 				total_price: String(line.total_price),
+				deposit: Number(line.deposit) ? String(line.deposit) : '',
+				depositBasis: { amount: String(line.deposit ?? ''), quantity: String(line.quantity) },
 				spending_category: line.spending_category ?? 'unknown',
 				category_source: line.category_source ?? 'unknown',
 				manualChoice: line.category_source === 'user',
@@ -188,7 +195,9 @@
 
 	function dirtyForm(value: EditorForm): string {
 		return JSON.stringify(value, (key, item: unknown) =>
-			['manualChoice', 'suggestion', 'lookupVersion', 'category_source'].includes(key)
+			['manualChoice', 'depositBasis', 'suggestion', 'lookupVersion', 'category_source'].includes(
+				key
+			)
 				? undefined
 				: item
 		);
@@ -277,6 +286,9 @@
 			if (/\.\d{5,}$/.test(line.unit_price.trim())) {
 				set.add('editor.invalidUnitPricePrecision');
 			}
+			if (line.deposit.trim() !== '' && !isPlainDecimal(line.deposit)) {
+				set.add('editor.invalidAmount');
+			}
 			if (!isSignedDecimal(line.unit_price) || !isSignedDecimal(line.total_price)) {
 				set.add('editor.invalidNumber');
 			}
@@ -329,6 +341,7 @@
 				quantity: Number(line.quantity),
 				unit_price: line.unit_price.trim(),
 				total_price: line.total_price.trim(),
+				deposit: line.deposit.trim() || '0',
 				spending_category: line.spending_category,
 				...(line.remember_category ? { remember_category: true } : {}),
 				tags: line.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0)
@@ -356,6 +369,8 @@
 			quantity: '1',
 			unit_price: '',
 			total_price: '',
+			deposit: '',
+			depositBasis: { amount: '', quantity: '1' },
 			spending_category: 'unknown',
 			category_source: 'unknown',
 			manualChoice: false,
@@ -431,7 +446,11 @@
 
 	function combine(groups: number[][]) {
 		const lines = $state.snapshot(form.lines) as EditorLine[];
-		form.lines = combineLines(form.lines, groups);
+		form.lines = combineLines(form.lines, groups).map((line) => ({
+			...line,
+			deposit: Number(line.deposit) ? line.deposit : '',
+			depositBasis: { amount: line.deposit, quantity: line.quantity }
+		}));
 		beforeCombining = { lines, combined: JSON.stringify(form.lines) };
 	}
 
@@ -439,6 +458,45 @@
 		if (!beforeCombining) return;
 		form.lines = beforeCombining.lines;
 		beforeCombining = undefined;
+	}
+
+	const autoLineTotals = getPreference('autoLineTotals');
+
+	function updateTotal(line: EditorLine) {
+		if (!autoLineTotals) return;
+		line.total_price = lineTotal(line.quantity, line.unit_price) ?? line.total_price;
+	}
+
+	function changeQuantity(line: EditorLine, quantity: string) {
+		line.quantity = quantity;
+		updateTotal(line);
+		if (autoLineTotals && line.deposit.trim() && Number(quantity) > 0) {
+			const { amount, quantity: from } = line.depositBasis;
+			line.deposit = scaleAmount(amount, from, quantity) ?? line.deposit;
+		}
+	}
+
+	function changeDeposit(line: EditorLine, deposit: string) {
+		line.deposit = deposit;
+		line.depositBasis = { amount: deposit, quantity: line.quantity };
+	}
+
+	/** A charged deposit in its own row, directly below the item it can belong to. */
+	function canAttachDeposit(index: number): boolean {
+		const line = form.lines[index];
+		return (
+			index > 0 &&
+			line.spending_category === 'deposit' &&
+			isPlainDecimal(line.total_price) &&
+			form.lines[index - 1].spending_category !== 'deposit' &&
+			(form.lines[index - 1].deposit.trim() === '' || isPlainDecimal(form.lines[index - 1].deposit))
+		);
+	}
+
+	function attachDeposit(index: number) {
+		const above = form.lines[index - 1];
+		changeDeposit(above, sum([above.deposit.trim() || '0', form.lines[index].total_price]));
+		removeLine(index);
 	}
 
 	function removeLine(index: number) {
@@ -454,6 +512,8 @@
 	}
 
 	const labelClass = 'mb-1 block text-xs font-medium text-on-surface-variant';
+	const stepClass =
+		'size-10 shrink-0 rounded-lg text-lg text-primary hover:bg-surface-container-high disabled:opacity-30';
 	const inputClass =
 		'w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-sm';
 </script>
@@ -791,13 +851,29 @@
 						<div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
 							<div>
 								<label class={labelClass} for="li-{index}-qty">{$t('editor.quantity')}</label>
-								<input
-									id="li-{index}-qty"
-									inputmode="decimal"
-									class={inputClass}
-									value={line.quantity}
-									oninput={(e) => (line.quantity = (e.currentTarget as HTMLInputElement).value)}
-								/>
+								<div class="flex w-fit items-center">
+									<button
+										type="button"
+										class={stepClass}
+										aria-label={$t('editor.quantityDown')}
+										disabled={!(Number(line.quantity) > 1)}
+										onclick={() => changeQuantity(line, stepQuantity(line.quantity, -1))}>−</button
+									>
+									<input
+										id="li-{index}-qty"
+										inputmode="decimal"
+										class="w-14 rounded-lg border border-outline-variant bg-surface-container-lowest px-1 py-2.5 text-center text-sm"
+										value={line.quantity}
+										oninput={(e) =>
+											changeQuantity(line, (e.currentTarget as HTMLInputElement).value)}
+									/>
+									<button
+										type="button"
+										class={stepClass}
+										aria-label={$t('editor.quantityUp')}
+										onclick={() => changeQuantity(line, stepQuantity(line.quantity, 1))}>+</button
+									>
+								</div>
 							</div>
 							<div>
 								<label class={labelClass} for="li-{index}-unit">{$t('editor.unitPrice')}</label>
@@ -806,7 +882,10 @@
 									inputmode="decimal"
 									class={inputClass}
 									value={line.unit_price}
-									oninput={(e) => (line.unit_price = (e.currentTarget as HTMLInputElement).value)}
+									oninput={(e) => {
+										line.unit_price = (e.currentTarget as HTMLInputElement).value;
+										updateTotal(line);
+									}}
 								/>
 							</div>
 							<div>
@@ -822,6 +901,26 @@
 									oninput={(e) => (line.total_price = (e.currentTarget as HTMLInputElement).value)}
 								/>
 							</div>
+							<div>
+								<label class={labelClass} for="li-{index}-deposit">{$t('editor.deposit')}</label>
+								<input
+									id="li-{index}-deposit"
+									inputmode="decimal"
+									class={inputClass}
+									value={line.deposit}
+									oninput={(e) => changeDeposit(line, (e.currentTarget as HTMLInputElement).value)}
+								/>
+							</div>
+							{#if canAttachDeposit(index)}
+								<button
+									type="button"
+									class="col-span-2 rounded-lg border border-outline-variant px-3 py-2 text-xs hover:bg-surface-container-high sm:col-span-4"
+									onclick={() => attachDeposit(index)}
+									>{$t('editor.attachDeposit', {
+										values: { name: form.lines[index - 1].description }
+									})}</button
+								>
+							{/if}
 							<div class="col-span-2 sm:col-span-4 empty:hidden" aria-live="polite">
 								{#if finding.kind === 'mismatch'}
 									<p

@@ -14,6 +14,7 @@ function line(
 		quantity,
 		unit_price: unit,
 		total_price: total,
+		deposit: '',
 		spending_category: 'unknown',
 		tags
 	};
@@ -73,5 +74,11 @@ describe('combining identical receipt lines', () => {
 		expect(
 			identicalLines([line('', '1.00'), line('', '1.00'), line('A', ''), line('A', '')])
 		).toEqual([]);
+	});
+
+	it('adds up the deposits of combined rows', () => {
+		const drink = { ...line('Energy', '0.89'), deposit: '0.25' };
+		const [combined] = combineLines([drink, drink, line('Energy', '0.89')], [[0, 1, 2]]);
+		expect(combined).toMatchObject({ quantity: '3', total_price: '2.67', deposit: '0.50' });
 	});
 });

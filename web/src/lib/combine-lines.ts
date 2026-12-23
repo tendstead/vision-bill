@@ -5,11 +5,12 @@ interface CombinableLine {
 	quantity: string;
 	unit_price: string;
 	total_price: string;
+	deposit: string;
 	spending_category: string;
 	tags: string[];
 }
 
-function sum(values: string[]): string {
+export function sum(values: string[]): string {
 	const parsed = values.map(toScaled);
 	const digits = Math.max(...parsed.map((value) => value.digits));
 	const total = parsed.reduce(
@@ -25,7 +26,7 @@ function sum(values: string[]): string {
 
 function key(line: CombinableLine): string | null {
 	const name = line.description.trim().replace(/\s+/g, ' ').toLowerCase();
-	const amounts = [line.quantity, line.unit_price, line.total_price];
+	const amounts = [line.quantity, line.unit_price, line.total_price, line.deposit.trim() || '0'];
 	if (!name || !amounts.every(isSignedDecimal)) return null;
 	const { int, digits } = toScaled(line.unit_price);
 	return `${int * 10n ** BigInt(Math.max(0, 4 - digits))}|${Math.max(4, digits)}|${name}`;
@@ -57,6 +58,7 @@ export function combineLines<T extends CombinableLine>(lines: T[], groups: numbe
 			...rows[0],
 			quantity: sum(rows.map((row) => row.quantity)),
 			total_price: sum(rows.map((row) => row.total_price)),
+			deposit: sum(rows.map((row) => row.deposit.trim() || '0')),
 			tags: [...new Set(rows.flatMap((row) => row.tags))]
 		};
 		group.slice(1).forEach((index) => removed.add(index));
