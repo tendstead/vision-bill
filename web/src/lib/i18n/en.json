@@ -382,7 +382,7 @@
 		"device": {
 			"title": "On this device",
 			"autoLineTotals": "Calculate line totals automatically",
-			"autoLineTotalsHint": "Changing the quantity or unit price of an item updates its total and deposit.",
+			"autoLineTotalsHint": "Changing the quantity, unit price or deposit of an item updates its total.",
 			"autoAdjustPhotos": "Rotate and crop photos automatically",
 			"autoAdjustPhotosHint": "The configured model suggests a rotation and crop for each new photo. Check the preview before uploading."
 		},
@@ -441,7 +441,8 @@
 	"editor": {
 		"quantityDown": "Decrease quantity",
 		"quantityUp": "Increase quantity",
-		"deposit": "Deposit",
+		"depositUnit": "Deposit per unit",
+		"totalWithDeposit": "Total incl. deposit",
 		"attachDeposit": "Add deposit to “{name}”",
 		"spendingCategory": "Spending category",
 		"optionalTags": "Optional tags",
@@ -491,6 +492,7 @@
 			"missingItems": "The total check needs at least one line item and an amount for each line.",
 			"missingTotal": "The total check needs the printed receipt total.",
 			"line": "Expected {expected} from quantity × unit price, extracted {extracted}. Difference {difference}.",
+			"lineWithDeposit": "Expected {expected} from quantity × unit price + quantity × deposit, extracted {extracted}. Difference {difference}.",
 			"missingLine": "The line check needs a quantity, unit price, and line total."
 		},
 		"lineItems": "Line items",

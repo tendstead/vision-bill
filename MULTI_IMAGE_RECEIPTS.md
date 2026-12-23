@@ -41,6 +41,7 @@ A deposit is part of its item: `line_items.deposit` holds the amount paid with
 the row, on top of `total_price`. A single deposit row is attached to the item
 printed directly above it. Several deposit rows in a sequence and returned
 deposits stay separate; the editor can attach a charged one to the item above.
+The editor shows the deposit per unit and a total that includes it.
 Statistics count both forms as deposits.
 
 When the rows add up to the total, `subtotal` is set to the total without tax

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineTotal, scaleAmount, stepQuantity } from './line-amounts';
+import { depositPerUnit, lineTotal, stepQuantity } from './line-amounts';
 
 describe('line amounts', () => {
 	it('calculates and rounds the line total', () => {
@@ -10,11 +10,12 @@ describe('line amounts', () => {
 		expect(lineTotal('2', '1.')).toBeNull();
 	});
 
-	it('scales a deposit with the quantity', () => {
-		expect(scaleAmount('0.25', '1', '20')).toBe('5.00');
-		expect(scaleAmount('4.50', '18', '20')).toBe('5.00');
-		expect(scaleAmount('0.25', '0', '2')).toBeNull();
-		expect(scaleAmount('', '1', '2')).toBeNull();
+	it('splits the deposit of a row into units', () => {
+		expect(depositPerUnit('5.00', '20')).toBe('0.25');
+		expect(depositPerUnit('1.5', '1.0000')).toBe('1.50');
+		expect(depositPerUnit('0.50', '3')).toBe('0.1667');
+		expect(depositPerUnit('0.25', '0')).toBeNull();
+		expect(depositPerUnit('', '1')).toBeNull();
 	});
 
 	it('steps the quantity by one and stays positive', () => {

@@ -184,23 +184,32 @@ describe('receipt spending category editor', () => {
 		expect(items[0]).toMatchObject({ id: 'drink-0', quantity: 3, total_price: '2.67' });
 	});
 
-	it('updates total and deposit with the quantity unless turned off', async () => {
+	it('keeps the total at quantity times unit price and deposit unless turned off', async () => {
 		const input = (field: string) => document.getElementById(`li-0-${field}`) as HTMLInputElement;
 		const values = (...fields: string[]) => fields.map((field) => input(field).value);
 		const lineItems = [{ ...line(), deposit: '0.25' }];
-		const view = render(ReceiptEditor, { props: { receipt, lineItems, taxes: [] } });
+		const onSave = vi.fn<(write: ReceiptWrite) => void>();
+		const view = render(ReceiptEditor, { props: { receipt, lineItems, taxes: [], onSave } });
+		expect(values('total', 'deposit')).toEqual(['2.25', '0.25']);
 		await fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
-		expect(values('qty', 'total', 'deposit')).toEqual(['2', '4.00', '0.50']);
+		expect(values('qty', 'total', 'deposit')).toEqual(['2', '4.50', '0.25']);
 		await fireEvent.input(input('qty'), { target: { value: '' } });
 		await fireEvent.input(input('qty'), { target: { value: '20' } });
 		await fireEvent.input(input('unit'), { target: { value: '0.99' } });
-		expect(values('total', 'deposit')).toEqual(['19.80', '5.00']);
+		expect(values('total', 'deposit')).toEqual(['24.80', '0.25']);
+		await fireEvent.input(input('deposit'), { target: { value: '0.15' } });
+		expect(values('total')).toEqual(['22.80']);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(onSave.mock.calls[0][0].line_items[0]).toMatchObject({
+			total_price: '19.80',
+			deposit: '3.00'
+		});
 		view.unmount();
 
 		localStorage.setItem('vb-auto-line-totals', 'false');
 		render(ReceiptEditor, { props: { receipt, lineItems, taxes: [] } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
-		expect(values('total', 'deposit')).toEqual(['2.00', '0.25']);
+		expect(values('total', 'deposit')).toEqual(['2.25', '0.25']);
 		localStorage.removeItem('vb-auto-line-totals');
 	});
 
