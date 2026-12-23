@@ -24,7 +24,7 @@ func TestBenchmarkExperimentUsesFrozenVerifiedData(t *testing.T) {
 	rid, fc := adminVerifiedReceipt(t, a)
 	run := a.Post("/benchmarks", map[string]any{"model_ids": []string{"e2e-vision"}, "receipt_ids": []string{rid},
 		"experiment": map[string]any{"temperature": 0, "include_classification": false}}).Is(202).M()
-	if run["scoring_version"] != "3" || mp(run, "experiment", "options")["temperature"] != float64(0) {
+	if run["scoring_version"] != "4" || mp(run, "experiment", "options")["temperature"] != float64(0) {
 		t.Fatalf("%v", run)
 	}
 	runID := str(run, "id")

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/tendstead/vision-bill/internal/domain"
 )
 
@@ -172,13 +174,36 @@ func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
 		if err != nil {
 			return nil, err
 		}
-		return out, nil
+		return settle(out), nil
 	}
 	r, issues := domain.ParseReceipt([]byte(raw), domain.Options{Extraction: true})
 	if issues != nil {
 		return nil, &ValidationFailure{Detail: issues.Error()}
 	}
-	return r, nil
+	return settle(r), nil
+}
+
+// settle derives what follows exactly from the printed rows and attaches
+// deposits to their items. When the rows add up to the total, prices include
+// tax and every discount is already a row: subtotal is then the total without
+// tax. Models often return the gross sum or a savings hint there.
+func settle(r *domain.Receipt) *domain.Receipt {
+	rows, taxes := decimal.Zero, decimal.Zero
+	for _, item := range r.LineItems {
+		rows = rows.Add(item.TotalPrice)
+	}
+	for _, tax := range r.Taxes {
+		taxes = taxes.Add(tax.Amount)
+	}
+	noTip := r.Tip == nil || r.Tip.IsZero()
+	if len(r.LineItems) > 0 && noTip && rows.Equal(r.Total) {
+		r.DiscountTotal = decimal.Zero
+		if taxes.IsPositive() && taxes.Equal(r.TaxTotal) {
+			r.Subtotal = r.Total.Sub(r.TaxTotal)
+		}
+	}
+	r.LineItems = domain.AttachDeposits(r.LineItems)
+	return r
 }
 
 func replyJSON(response string) string {

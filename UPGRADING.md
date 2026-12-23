@@ -31,11 +31,14 @@ Currently that holds for:
 | Migration | Change |
 | --- | --- |
 | `002_image_retry_backoff.sql` | `images.analysis_attempts` (default 0), `images.retry_after` |
+| `009_line_item_deposit.sql` | `line_items.deposit` (default 0) |
 
 Consequences to be aware of:
 
 - The previous release treats `timed_out` images as final. After a rollback they
   are no longer retried automatically; upload them again.
+- The previous release ignores `line_items.deposit`: it leaves these amounts out of
+  its sums, and saving a receipt there removes them.
 - **A migration that is not additive (drops, renames, type changes, tightened
   constraints) breaks the rollback.** Because the marker still says `0010`, the
   previous release would start against a schema it does not understand without

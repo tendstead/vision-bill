@@ -45,6 +45,8 @@ type LineItem struct {
 	Quantity         decimal.Decimal
 	UnitPrice        decimal.Decimal
 	TotalPrice       decimal.Decimal
+	// Deposit is the container deposit paid with this row, not part of TotalPrice.
+	Deposit          decimal.Decimal
 	Tags             []string
 	RememberCategory bool
 	// SourceImage is only set for multi-photo extraction replies.
@@ -344,6 +346,7 @@ func (p *parser) lineItem(v any, loc []any) (LineItem, bool) {
 		p.add(l("unit_price"), "decimal_max_places", "Unit price must have at most four decimal places", m["unit_price"], map[string]any{"decimal_places": UnitPriceScale})
 	}
 	item.TotalPrice, _ = p.reqDecimal(m, "total_price", loc)
+	item.Deposit = p.nonNegDecimal(m, "deposit", loc)
 	if tv, present := m["tags"]; present {
 		if arr, ok := tv.([]any); !ok {
 			p.add(l("tags"), "list_type", "Input should be a valid list", tv, nil)

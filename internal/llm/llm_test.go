@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -301,9 +302,25 @@ func TestReplySchema(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(b)
-		for _, want := range []string{`"maxItems":2`, `"unreadable"`, `"required":["name","rate","amount"]`, `"taxes"]`} {
+		for _, want := range []string{`"maxItems":2,`, `"maxItems":200`, `"unreadable"`, `"required":["name","rate","amount"]`,
+			`"required":["row","description","spending_category","quantity"`} {
 			if !strings.Contains(s, want) {
 				t.Errorf("multi=%v: reply schema misses %s", multi, want)
+			}
+		}
+		var schema struct {
+			AnyOf []struct {
+				Required   []string       `json:"required"`
+				Properties map[string]any `json:"properties"`
+			} `json:"anyOf"`
+		}
+		if err := json.Unmarshal(b, &schema); err != nil {
+			t.Fatal(err)
+		}
+		// Models skip optional fields, such as the address or the tax total.
+		for field := range schema.AnyOf[0].Properties {
+			if !slices.Contains(schema.AnyOf[0].Required, field) {
+				t.Errorf("multi=%v: %s is optional", multi, field)
 			}
 		}
 		if strings.Contains(s, `"pattern"`) {
@@ -320,6 +337,27 @@ func TestReplySchema(t *testing.T) {
 		}
 		if strings.Index(s, `"unit_price":{`) > strings.Index(s, `"total_price":{`) {
 			t.Errorf("multi=%v: unit_price must come before total_price", multi)
+		}
+	}
+}
+
+func TestTotalsFollowFromMatchingRows(t *testing.T) {
+	reply := func(total string) string {
+		return `{"confidence":90,"merchant_name":"Shop","date":"2026-01-02","subtotal":1.24,"discount_total":0.60,"tax_total":0.20,"total":` + total + `,
+		 "taxes":[{"name":"A","rate":0.19,"amount":0.20}],"line_items":[
+		 {"description":"Cola","spending_category":"soft_drinks","quantity":1,"unit_price":0.99,"total_price":0.99},
+		 {"description":"Pfand","spending_category":"deposit","quantity":1,"unit_price":0.25,"total_price":0.25}]}`
+	}
+	for total, want := range map[string][2]string{"1.24": {"1.04", "0"}, "1.50": {"1.24", "0.6"}} {
+		r, err := ParseResponse(reply(total), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Subtotal.String() != want[0] || r.DiscountTotal.String() != want[1] {
+			t.Errorf("total %s: subtotal %s, discount %s, want %v", total, r.Subtotal, r.DiscountTotal, want)
+		}
+		if len(r.LineItems) != 1 || r.LineItems[0].Deposit.String() != "0.25" {
+			t.Errorf("total %s: deposit is not attached: %+v", total, r.LineItems)
 		}
 	}
 }

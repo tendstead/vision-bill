@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -57,6 +58,11 @@ func schemaText(multi bool) string {
 // limit a model can get stuck listing tags until its context is full.
 const maxItemTags = 2
 
+// maxLineItems ends a list that a model repeats without end, which happens
+// when a receipt prints the same product many times. The reply then still has
+// its totals, and the editor shows that the rows do not add up.
+const maxLineItems = 200
+
 // amountText is the text alternative of an amount in the embedded schemas.
 var amountText = regexp.MustCompile(`, \{"pattern": "[^"]*", "type": "string"\}`)
 
@@ -71,20 +77,24 @@ func replySchema(multi bool) map[string]any {
 	}
 	text := amountText.ReplaceAllString(string(raw), "")
 	text = strings.Replace(text, `"tags": {`, fmt.Sprintf(`"tags": {"maxItems": %d, `, maxItemTags), 1)
-	// An optional field is easily skipped, so ask for the rate (null if missing) too.
+	text = strings.Replace(text, `"line_items": {`, fmt.Sprintf(`"line_items": {"maxItems": %d, `, maxLineItems), 1)
+	// An optional field is easily skipped, so ask for the rate (null if missing) and the category too.
 	text = strings.Replace(text, `"required": ["name", "amount"]`, `"required": ["name", "rate", "amount"]`, 1)
+	text = strings.Replace(text, `"required": ["description", "quantity"`, `"required": ["row", "description", "spending_category", "quantity"`, 1)
+	// Identical rows look alike in the reply. Numbering them keeps the model from losing count.
+	text = strings.Replace(text, `"properties": {"description": {`, `"properties": {"row": {"type": "integer"}, "description": {`, 1)
 	var receipt map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(text), &receipt); err != nil {
 		panic("llm: embedded schema is invalid: " + err.Error())
 	}
 	defs := receipt["$defs"]
 	delete(receipt, "$defs")
-	// Likewise for taxes: a receipt without any gives an empty list.
-	var required []string
-	if err := json.Unmarshal(receipt["required"], &required); err != nil {
+	// Likewise for every receipt field: missing text is null, no taxes an empty list.
+	var properties map[string]json.RawMessage
+	if err := json.Unmarshal(receipt["properties"], &properties); err != nil {
 		panic("llm: embedded schema is invalid: " + err.Error())
 	}
-	receipt["required"], _ = json.Marshal(append(required, "taxes"))
+	receipt["required"], _ = json.Marshal(slices.Sorted(maps.Keys(properties)))
 	return map[string]any{"$defs": defs, "anyOf": []any{receipt, json.RawMessage(unreadableSchema)}}
 }
 
@@ -175,6 +185,7 @@ func BuildPrompt(tags []string, imageCount int, opts PromptOptions) string {
 		"    Images are ordered from top to bottom and may overlap. Return ONE complete receipt.\n" +
 		fmt.Sprintf("    There are %d input photos. %s\n", imageCount, overlap) +
 		"    Preserve genuinely repeated purchases, even when descriptions and prices are identical.\n" +
+		"    Number the line_items in the additional field row: 1, 2, 3 and so on, one number per printed row.\n" +
 		"    If the receipt is too blurry, cut off, or unreadable to extract reliably, return ONLY\n" +
 		"    {\"error\": {\"code\": \"unreadable\", \"message\": \"Explain which part needs a clearer photo\"}}.\n" +
 		"    This error response is an alternative to the receipt schema. Do not invent missing values.\n" +
@@ -203,7 +214,9 @@ func BuildPrompt(tags []string, imageCount int, opts PromptOptions) string {
 		"    Return tax rates as decimal fractions (0.19 for 19%) or null if missing. Copy tax labels as printed.\n" +
 		"    List every row of every printed tax table in taxes, also when a rate appears in more than one table.\n" +
 		"    amount is the tax itself, the smallest of the net, tax and gross amounts in that row. tax_total is\n" +
-		"    the sum of these amounts.\n" +
+		"    the sum of these amounts. subtotal is the net amount before tax. Copy total as printed,\n" +
+		"    never calculate it.\n" +
+		"    discount_total is only a discount that lowers total and is not already a line_item, otherwise 0.\n" +
 		"    Do not add any additional text or commentary. Only provide the JSON response matching this schema:\n" +
 		"\n" +
 		"    " + schema + "\n" +

@@ -4048,6 +4048,12 @@
       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
       "title": "Total Price"
      },
+     "deposit": {
+      "type": "string",
+      "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+      "title": "Deposit",
+      "description": "Container deposit paid with this row, not part of total_price"
+     },
      "tags": {
       "items": {
        "type": "string"
@@ -4153,6 +4159,21 @@
       ],
       "title": "Total Price",
       "description": "Printed line total"
+     },
+     "deposit": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       }
+      ],
+      "title": "Deposit",
+      "description": "Container deposit paid with this row, not part of total_price",
+      "default": "0"
      },
      "tags": {
       "items": {

@@ -40,6 +40,7 @@ type LineItemRow struct {
 	Quantity            float64    `json:"quantity"`
 	UnitPrice           DecimalStr `json:"unit_price"`
 	TotalPrice          DecimalStr `json:"total_price"`
+	Deposit             DecimalStr `json:"deposit"`
 	Tags                []string   `json:"tags"`
 	Position            int        `json:"position"`
 }
