@@ -1,12 +1,16 @@
-<script module lang="ts">
-	const full = { turns: 0, l: 0, t: 0, r: 1, b: 1 };
-	export type Edit = typeof full;
-</script>
-
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { RotateCcw, RotateCw } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
+	import {
+		decodePhoto,
+		drawTurned,
+		FULL_PHOTO,
+		PhotoTooLargeError,
+		renderEdit,
+		turnedSize,
+		type PhotoEdit
+	} from '$lib/photo-edit';
 
 	let {
 		original,
@@ -15,51 +19,38 @@
 		apply
 	}: {
 		original: File;
-		initial?: Edit;
+		initial?: PhotoEdit;
 		cancel: () => void;
-		apply: (file: File, edit: Edit) => void;
+		apply: (file: File, edit: PhotoEdit) => void;
 	} = $props();
 	let dialog: HTMLDialogElement;
 	let preview: HTMLCanvasElement = $state()!;
 	let image!: HTMLImageElement;
-	let edit = $state({ ...full });
+	let edit = $state({ ...FULL_PHOTO });
 	let ready = $state(false);
 	let saving = $state(false);
 	let error = $state('');
-	let width = $derived(ready ? (edit.turns % 2 ? image.naturalHeight : image.naturalWidth) : 1);
-	let height = $derived(ready ? (edit.turns % 2 ? image.naturalWidth : image.naturalHeight) : 1);
+	let { width, height } = $derived(ready ? turnedSize(image, edit.turns) : { width: 1, height: 1 });
 
 	onMount(() => {
 		dialog.showModal();
-		edit = { ...(initial ?? full) };
-		image = new Image();
-		const url = URL.createObjectURL(original);
-		image.src = url;
-		image
-			.decode()
-			.then(() => {
+		edit = { ...(initial ?? FULL_PHOTO) };
+		decodePhoto(original)
+			.then((decoded) => {
+				image = decoded;
 				ready = true;
 			})
 			.catch(() => {
 				error = 'photoEditor.error';
 			});
-		return () => URL.revokeObjectURL(url);
 	});
-
-	function draw(canvas: HTMLCanvasElement, scale: number, x = 0, y = 0) {
-		const ctx = canvas.getContext('2d')!;
-		ctx.scale(scale, scale);
-		ctx.translate(width / 2 - x, height / 2 - y);
-		ctx.rotate((edit.turns * Math.PI) / 2);
-		ctx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
-	}
 
 	$effect(() => {
 		if (!ready || !preview) return;
 		const scale = Math.min(1, 1400 / Math.max(width, height));
 		preview.width = Math.max(1, Math.round(width * scale));
 		preview.height = Math.max(1, Math.round(height * scale));
-		draw(preview, scale);
+		drawTurned(preview, image, edit.turns, scale);
 	});
 
 	function rotate(clockwise: boolean) {
@@ -91,33 +82,13 @@
 	}
 
 	async function save() {
-		const x = Math.round(edit.l * width),
-			y = Math.round(edit.t * height);
-		const w = Math.round(edit.r * width) - x,
-			h = Math.round(edit.b * height) - y;
 		const settings = $state.snapshot(edit);
-		if (!edit.turns && w === width && h === height) {
-			apply(original, settings);
-			return;
-		}
 		saving = true;
 		try {
-			const canvas = document.createElement('canvas');
-			canvas.width = w;
-			canvas.height = h;
-			draw(canvas, 1, x, y);
-			const mime = original.type === 'image/png' ? 'image/png' : 'image/jpeg';
-			const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.95));
-			if (!blob) throw new Error();
-			if (blob.size > 20 * 1024 * 1024) {
-				error = 'submission.limits';
-				return;
-			}
-			const name =
-				original.name.replace(/\.[^.]*$/, '') + (blob.type === 'image/png' ? '.png' : '.jpg');
-			if (dialog.isConnected) apply(new File([blob], name, { type: blob.type }), settings);
-		} catch {
-			error = 'photoEditor.error';
+			const file = await renderEdit(original, image, settings);
+			if (dialog.isConnected) apply(file, settings);
+		} catch (cause) {
+			error = cause instanceof PhotoTooLargeError ? 'submission.limits' : 'photoEditor.error';
 		} finally {
 			saving = false;
 		}
@@ -198,7 +169,7 @@
 				class="p-3"
 				disabled={saving}
 				onclick={() => {
-					edit = { ...full };
+					edit = { ...FULL_PHOTO };
 					error = '';
 				}}>{$t('photoEditor.reset')}</button
 			>

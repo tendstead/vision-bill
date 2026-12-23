@@ -24,6 +24,9 @@
 		"restoreAndUse": "Restore and use"
 	},
 	"photoEditor": {
+		"autoRunning": "Finding rotation and crop…",
+		"autoFailed": "No reliable suggestion. The photo is unchanged; you can edit it yourself.",
+		"autoUncropped": "No clear paper edges found, for example with white paper on a white table. The photo is not cropped; you can crop it yourself.",
 		"edit": "Edit photo",
 		"left": "Rotate left",
 		"right": "Rotate right",
@@ -375,7 +378,14 @@
 		"deactivateFailed": "Could not stop capturing."
 	},
 	"settings": {
-		"description": "Change safe runtime settings. Credentials and secrets are never displayed here.",
+		"description": "Personal options and, for administrators, safe runtime settings. Credentials and secrets are never displayed here.",
+		"device": {
+			"title": "On this device",
+			"autoLineTotals": "Calculate line totals automatically",
+			"autoLineTotalsHint": "Changing the quantity or unit price of an item updates its total and deposit.",
+			"autoAdjustPhotos": "Rotate and crop photos automatically",
+			"autoAdjustPhotosHint": "The configured model suggests a rotation and crop for each new photo. Check the preview before uploading."
+		},
 		"loadError": "Could not load settings.",
 		"saveError": "Could not save settings.",
 		"saved": "Settings saved.",
@@ -426,6 +436,10 @@
 		"sourceDefault": "Default"
 	},
 	"editor": {
+		"quantityDown": "Decrease quantity",
+		"quantityUp": "Increase quantity",
+		"deposit": "Deposit",
+		"attachDeposit": "Add deposit to “{name}”",
 		"spendingCategory": "Spending category",
 		"optionalTags": "Optional tags",
 		"originalDescription": "On receipt",
@@ -477,6 +491,13 @@
 			"missingLine": "The line check needs a quantity, unit price, and line total."
 		},
 		"lineItems": "Line items",
+		"combine": {
+			"hint": "These items are printed more than once. You can combine them into one row; the total stays the same.",
+			"action": "Combine",
+			"one": "Combine {name}",
+			"all": "Combine all",
+			"undo": "Undo combining"
+		},
 		"noLineItems": "No line items yet.",
 		"addItem": "Add item",
 		"description": "Description",

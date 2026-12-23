@@ -30,7 +30,7 @@ func TestPromptContent(t *testing.T) {
 
 func TestMultiPhotoPrompt(t *testing.T) {
 	p := BuildPrompt([]string{"food"}, 3, PromptOptions{})
-	for _, want := range []string{"There are 3 input photos.", "source_image", "duplicate_candidates", "Do NOT remove duplicates yourself."} {
+	for _, want := range []string{"There are 3 input photos.", "source_image", "duplicate_candidates", "List each printed row only once"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("multi-photo prompt missing %q", want)
 		}

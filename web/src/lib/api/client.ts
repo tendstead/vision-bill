@@ -1,3 +1,4 @@
+import type { PhotoEdit } from '$lib/photo-edit';
 import type {
 	AnalyzeResponse,
 	CategorySuggestion,
@@ -126,6 +127,15 @@ export const api = {
 				body: form
 			}
 		);
+	},
+
+	/** Proposes how to turn and crop a photo. The reduced preview is not stored. */
+	suggestPhotoEdit(preview: Blob): Promise<PhotoEdit> {
+		return request<PhotoEdit>('/images/suggest-edit', {
+			method: 'POST',
+			headers: { 'Content-Type': preview.type },
+			body: preview
+		});
 	},
 
 	getUiConfig(): Promise<UiConfig> {

@@ -2,7 +2,10 @@ package benchmark
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
+
+	"github.com/shopspring/decimal"
 
 	"github.com/tendstead/vision-bill/internal/domain"
 )
@@ -207,5 +210,24 @@ func TestVATDisplayLabelDoesNotChangeExpectedExtraction(t *testing.T) {
 	expected, err = expectedFromDetails(detail)
 	if err != nil || expected.Taxes[0].Name != "Manually edited" {
 		t.Fatalf("want manual label in the benchmark target: %+v, %v", expected, err)
+	}
+}
+
+func TestDepositInItemEqualsSeparateRow(t *testing.T) {
+	row := func(name, category, total string) domain.LineItem {
+		d := decimal.RequireFromString(total)
+		return domain.LineItem{Description: name, SpendingCategory: category, Quantity: decimal.NewFromInt(1), UnitPrice: d, TotalPrice: d}
+	}
+	separate := &domain.Receipt{LineItems: []domain.LineItem{row("Cola", "soft_drinks", "0.99"), row("Pfand", "deposit", "0.25")}}
+	attached := &domain.Receipt{LineItems: domain.AttachDeposits(separate.LineItems)}
+	if got := ScoreReceipts(separate, attached)["line_items"]; got != 1 {
+		t.Errorf("line items score = %v", got)
+	}
+	detail := DetailedScore(separate, attached, false)
+	if len(detail.Differences) != 0 || detail.Checks["line_totals_sum"] != "1.24" {
+		t.Errorf("differences %v, checks %v", detail.Differences, detail.Checks)
+	}
+	if got := numericLineKeys(focusReceipt(attached).LineItems); !slices.Equal(got, numericLineKeys(focusReceipt(separate).LineItems)) {
+		t.Errorf("numeric rows = %v", got)
 	}
 }

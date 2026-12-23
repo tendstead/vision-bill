@@ -67,7 +67,8 @@ for (const admin of [false, true]) {
 			'/search',
 			'/statistics',
 			'/queue',
-			...(admin ? ['/benchmarks/results', '/settings'] : [])
+			...(admin ? ['/benchmarks/results'] : []),
+			'/settings'
 		];
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.goto('/upload');
