@@ -85,7 +85,15 @@ it('consumes pinch and zoomed drag events while leaving unzoomed drag available 
 	await touch('touchend', []);
 	expect(photo.style.transform).toBe('translate(30px, -20px) scale(2)');
 
-	await fireEvent.click(screen.getByRole('button', { name: 'Reset photo view' }));
+	await touch('touchstart', [
+		[50, 300],
+		[250, 300]
+	]);
+	await touch('touchmove', [
+		[125, 300],
+		[175, 300]
+	]);
+	await touch('touchend', []);
 	expect(photo.style.transform).toBe('translate(0px, 0px) scale(1)');
 });
 

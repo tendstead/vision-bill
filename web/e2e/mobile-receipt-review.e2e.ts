@@ -200,7 +200,19 @@ test('restores both views through repeated mobile switching and supports photo g
 		await expect.poll(transform).toBe(panned);
 	}
 
-	await page.getByRole('button', { name: 'Reset photo view' }).tap();
+	await touch('touchStart', [
+		[x - 75, y],
+		[x + 75, y]
+	]);
+	await touch('touchMove', [
+		[x - 40, y],
+		[x + 40, y]
+	]);
+	await touch('touchMove', [
+		[x - 15, y],
+		[x + 15, y]
+	]);
+	await touch('touchEnd', []);
 	await expect.poll(transform).toBe('matrix(1, 0, 0, 1, 0, 0)');
 	await expectVerticalTouchAllowed();
 	await page.evaluate(() => window.scrollTo(0, 0));

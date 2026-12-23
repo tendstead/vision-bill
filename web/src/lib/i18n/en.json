@@ -225,8 +225,6 @@
 		"editTab": "Edit",
 		"photosTab": "Photos",
 		"photoPosition": "Photo {number} of {total}",
-		"zoomPhoto": "Zoom in",
-		"resetPhoto": "Reset photo view",
 		"verified": "Verified",
 		"unverified": "Unverified",
 		"verify": "Verify",

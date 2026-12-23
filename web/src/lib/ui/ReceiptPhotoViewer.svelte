@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
-
 	let { src, alt, fallbackSrc }: { src: string; alt: string; fallbackSrc?: string } = $props();
 	let originalFailed = $state(false);
 	let viewport: HTMLDivElement;
@@ -21,10 +19,6 @@
 		scale = nextScale;
 		x = clamp(nextX, Math.max(0, (photo.clientWidth * scale - viewport.clientWidth) / 2));
 		y = clamp(nextY, Math.max(0, (photo.clientHeight * scale - viewport.clientHeight) / 2));
-	}
-
-	function reset() {
-		setView(1, 0, 0);
 	}
 
 	/** A position relative to the center of the frame, the origin of the view. */
@@ -153,20 +147,6 @@
 	}
 </script>
 
-<div class="sticky top-12 z-10 mb-2 flex flex-wrap gap-2 bg-surface py-1 lg:static">
-	<button
-		type="button"
-		class="min-h-11 rounded-lg border border-outline-variant px-3 text-sm disabled:opacity-50"
-		onclick={() => zoomAt({ x: 0, y: 0 }, 1.5)}
-		disabled={scale === maxScale}>{$t('receipt.zoomPhoto')}</button
-	>
-	<button
-		type="button"
-		class="min-h-11 rounded-lg border border-outline-variant px-3 text-sm disabled:opacity-50"
-		onclick={reset}
-		disabled={scale === 1}>{$t('receipt.resetPhoto')}</button
-	>
-</div>
 <div
 	bind:this={viewport}
 	use:touchGestures
