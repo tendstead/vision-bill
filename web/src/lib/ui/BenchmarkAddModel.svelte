@@ -113,7 +113,7 @@
 						<span
 							id={tooltipId}
 							role="tooltip"
-							class="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden w-72 max-w-full rounded-lg border border-outline-variant bg-surface-container-high p-2 text-xs shadow-elevation-2 group-has-focus-visible:block sm:max-w-none [.group:hover>&]:block"
+							class="pointer-events-none absolute bottom-full left-0 z-20 mb-1 hidden w-72 max-w-full rounded-lg border border-outline-variant bg-surface-container-high p-2 text-xs shadow-elevation-2 group-has-focus-visible:block sm:max-w-none [.group:hover>&]:block"
 							>{warning}</span
 						>
 					</span>

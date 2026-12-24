@@ -59,6 +59,8 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await expect(tooltip).toContainText('Already in the results');
 		await expect(tooltip).toContainText('Are you sure you want to test it again?');
 		expect(await addButton.boundingBox()).toEqual(before);
+		const tooltipBox = (await tooltip.boundingBox())!;
+		expect(tooltipBox.y + tooltipBox.height).toBeLessThanOrEqual((await warning.boundingBox())!.y);
 		// A click does not pin the tooltip; it closes when the mouse leaves the icon.
 		await warning.click();
 		await expect(tooltip).toBeVisible();
