@@ -12,6 +12,7 @@
 	import BenchmarkLatencyStrip from '$lib/ui/BenchmarkLatencyStrip.svelte';
 	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
 	import type { IndividualResult } from '$lib/benchmark-experiments';
+	import { scoringSummary } from '$lib/benchmark-scoring';
 	import {
 		buildSeries,
 		candidateHint,
@@ -619,6 +620,7 @@
 						? 'Numbers-only extraction.'
 						: 'Standard extraction.'
 					: 'Historical scoring; no stored individual outputs.'}
+				{#if status.run.experiment}{scoringSummary(status.run.experiment.options?.scoring)}{/if}
 			</p>
 			<div class="mt-3 flex flex-wrap items-end gap-3">
 				<label class="text-xs"
@@ -633,7 +635,7 @@
 					class="rounded-lg border border-outline-variant px-3 py-2 text-sm"
 					disabled={rerunning || !status.run.experiment}
 					title={status.run.experiment
-						? 'Same receipts and expected values, new run'
+						? 'Same receipts, expected values and checked fields, new run'
 						: 'Runs without stored inputs cannot be rerun'}
 					onclick={() => rerun()}>Rerun with the same inputs</button
 				>
@@ -658,8 +660,12 @@
 							'benchmark-reuse-receipts',
 							status.run.receipt_ids.join(',')
 						);
+						window.sessionStorage.setItem(
+							'benchmark-reuse-scoring',
+							JSON.stringify(status.run.experiment?.options?.scoring ?? {})
+						);
 						void goto(resolve('/benchmarks'));
-					}}>Reuse this receipt selection</a
+					}}>Reuse these receipts and checked fields</a
 				>
 			</div>
 			{#if rerunNotice}<p class="mt-2 text-xs" role="status">{rerunNotice}</p>{/if}

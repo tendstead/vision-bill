@@ -27,7 +27,7 @@ const base = `{"confidence": 80, "merchant_name": "Shop", "date": "2025-03-04", 
  "taxes": [{"name": "VAT", "rate": 0.19, "amount": "0.57"}]}`
 
 func TestIdenticalReceiptsScorePerfectly(t *testing.T) {
-	d := DetailedScore(parse(t, base), parse(t, base), true)
+	d := DetailedScore(parse(t, base), parse(t, base), true, ScoringOptions{})
 	if d.Scores["strict"] != 1.0 || d.Scores["normalized"] != 1.0 || d.Scores["classification"] != 1.0 || d.Scores["ordered_items"] != 1.0 {
 		t.Fatalf("%v", d.Scores)
 	}
@@ -41,7 +41,7 @@ func TestIdenticalReceiptsScorePerfectly(t *testing.T) {
 
 func TestFormattingDifferencesAreEquivalentButOneCentIsNot(t *testing.T) {
 	actual := parse(t, replace(base, `"unit_price": "1.50"`, `"unit_price": "1.5"`, `"time": "12:30:00"`, `"time": "12:30"`, `"total": "3.57"`, `"total": "3.58"`))
-	d := DetailedScore(parse(t, base), actual, true)
+	d := DetailedScore(parse(t, base), actual, true, ScoringOptions{})
 	byPath := map[string]difference{}
 	for _, x := range d.Differences {
 		byPath[x.Path] = x
@@ -75,7 +75,7 @@ func replace(s string, pairs ...string) string {
 func TestMissingAndExtraRows(t *testing.T) {
 	fewer := parse(t, replace(base, `,
   {"description": "Bread", "spending_category": "bread_bakery", "quantity": 1, "unit_price": "2.00", "total_price": "2.00", "tags": []}`, ``))
-	d := DetailedScore(parse(t, base), fewer, true)
+	d := DetailedScore(parse(t, base), fewer, true, ScoringOptions{})
 	if d.Rows["missing"] != 1 || d.Rows["extra"] != 0 || d.Rows["matched"] != 1 {
 		t.Fatalf("%+v", d.Rows)
 	}
@@ -88,31 +88,31 @@ func TestMissingAndExtraRows(t *testing.T) {
 	if !found {
 		t.Fatalf("missing-row difference absent: %+v", d.Differences)
 	}
-	d = DetailedScore(fewer, parse(t, base), true)
+	d = DetailedScore(fewer, parse(t, base), true, ScoringOptions{})
 	if d.Rows["extra"] != 1 || d.Rows["missing"] != 0 {
 		t.Fatalf("%+v", d.Rows)
 	}
 	// A repeated purchase is aligned, not collapsed.
 	twice := parse(t, replace(base, `{"description": "Bread"`, `{"description": "Milk"`))
-	if d := DetailedScore(twice, twice, true); d.Rows["matched"] != 2 {
+	if d := DetailedScore(twice, twice, true, ScoringOptions{}); d.Rows["matched"] != 2 {
 		t.Fatalf("%+v", d.Rows)
 	}
 }
 
 func TestClassificationScoring(t *testing.T) {
 	wrongCat := parse(t, replace(base, `"spending_category": "milk"`, `"spending_category": "cheese"`, `"tags": ["dairy"]`, `"tags": ["other"]`))
-	d := DetailedScore(parse(t, base), wrongCat, true)
+	d := DetailedScore(parse(t, base), wrongCat, true, ScoringOptions{})
 	// labels: milk(wrong) , tags(wrong), bread ok, tags ok, category ok => 3 of 5
 	if got := d.Scores["classification"].(float64); got != 0.6 {
 		t.Fatalf("classification %v", got)
 	}
-	if d := DetailedScore(parse(t, base), wrongCat, false); d.Scores["classification"] != nil {
+	if d := DetailedScore(parse(t, base), wrongCat, false, ScoringOptions{}); d.Scores["classification"] != nil {
 		t.Fatal("classification must be null when disabled")
 	}
 }
 
 func TestChecksAndFingerprint(t *testing.T) {
-	d := DetailedScore(parse(t, base), parse(t, base), true)
+	d := DetailedScore(parse(t, base), parse(t, base), true, ScoringOptions{})
 	if d.Checks["line_totals_sum"] != "5.00" || d.Checks["tax_lines_sum_matches_tax_total"] != true || d.Checks["schema_net_plus_tax_matches_total"] != true {
 		t.Fatalf("%v", d.Checks)
 	}
@@ -159,7 +159,7 @@ func TestNumberAndMerchantScoresAreIndependent(t *testing.T) {
 		`"description": "Milk"`, `"description": "Bread"`, `"description": "Bread", "spending_category": "bread_bakery"`,
 		`"description": "Milk", "spending_category": "bread_bakery"`, `"name": "VAT"`, `"name": "Other Tax"`))
 
-	d := DetailedScore(expected, actual, true)
+	d := DetailedScore(expected, actual, true, ScoringOptions{})
 	if d.Scores["numbers"] != 1.0 || d.Scores["merchant"] != 0.0 {
 		t.Fatalf("scores %v", d.Scores)
 	}
@@ -168,11 +168,11 @@ func TestNumberAndMerchantScoresAreIndependent(t *testing.T) {
 func TestNumberScorePenalizesOutOfOrderAndUnpairedRows(t *testing.T) {
 	expected, actual := parse(t, base), parse(t, base)
 	actual.LineItems[0], actual.LineItems[1] = actual.LineItems[1], actual.LineItems[0]
-	if d := DetailedScore(expected, actual, true); d.Scores["numbers"] == 1.0 {
+	if d := DetailedScore(expected, actual, true, ScoringOptions{}); d.Scores["numbers"] == 1.0 {
 		t.Fatalf("order change must affect numbers score: %v", d.Scores)
 	}
 	actual.LineItems = expected.LineItems[:1]
-	for _, d := range []Detail{DetailedScore(expected, actual, true), DetailedScore(actual, expected, true)} {
+	for _, d := range []Detail{DetailedScore(expected, actual, true, ScoringOptions{}), DetailedScore(actual, expected, true, ScoringOptions{})} {
 		if d.Scores["numbers"] == 1.0 || d.Scores["merchant"] != 1.0 {
 			t.Fatalf("unpaired row must affect only numbers score: %v", d.Scores)
 		}
@@ -185,7 +185,7 @@ func TestNumberScoreAlignsRowsAfterMissingMiddlePurchase(t *testing.T) {
 		`"total_price": "3.00"`, `"total_price": "-3.00"`)).LineItems[0]
 	expected.LineItems = append(expected.LineItems, refund)
 	actual.LineItems = append(actual.LineItems[:1], refund)
-	detail := DetailedScore(expected, actual, true)
+	detail := DetailedScore(expected, actual, true, ScoringOptions{})
 	if want := 13.0 / 16; detail.Scores["numbers"] != want {
 		t.Fatalf("scores %v, want numeric score %v", detail.Scores, want)
 	}
@@ -223,11 +223,11 @@ func TestDepositInItemEqualsSeparateRow(t *testing.T) {
 	if got := ScoreReceipts(separate, attached)["line_items"]; got != 1 {
 		t.Errorf("line items score = %v", got)
 	}
-	detail := DetailedScore(separate, attached, false)
+	detail := DetailedScore(separate, attached, false, ScoringOptions{})
 	if len(detail.Differences) != 0 || detail.Checks["line_totals_sum"] != "1.24" {
 		t.Errorf("differences %v, checks %v", detail.Differences, detail.Checks)
 	}
-	if got := numericLineKeys(focusReceipt(attached).LineItems); !slices.Equal(got, numericLineKeys(focusReceipt(separate).LineItems)) {
+	if got := numericLineKeys(focusReceipt(attached).LineItems, ScoringOptions{}); !slices.Equal(got, numericLineKeys(focusReceipt(separate).LineItems, ScoringOptions{})) {
 		t.Errorf("numeric rows = %v", got)
 	}
 }

@@ -3628,10 +3628,66 @@
       ],
       "title": "Provider Options",
       "description": "Whitelisted per-request inference options; see GET /benchmarks/provider-options. null or {} clears them on a rerun."
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BenchmarkScoringOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the run counts. Reruns keep the parent's selection unless this is sent; null or {} checks every field."
      }
     },
     "type": "object",
     "title": "ExperimentOptions"
+   },
+   "BenchmarkScoringOptions": {
+    "properties": {
+     "ignore": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "merchant_name",
+        "merchant_address",
+        "receipt_number",
+        "date",
+        "time",
+        "currency",
+        "payment_method",
+        "subtotal",
+        "discount_total",
+        "tax_total",
+        "tip",
+        "total",
+        "line_items.description",
+        "line_items.quantity",
+        "line_items.unit_price",
+        "line_items.total_price",
+        "line_items.deposit",
+        "taxes.name",
+        "taxes.rate",
+        "taxes.amount",
+        "category",
+        "line_items.spending_category",
+        "line_items.tags"
+       ]
+      },
+      "title": "Ignore",
+      "description": "Fields left out of every score. The model still extracts them."
+     },
+     "merge_card_payments": {
+      "type": "boolean",
+      "title": "Merge Card Payments",
+      "default": false,
+      "description": "Count credit_card and debit_card as the same payment method."
+     }
+    },
+    "type": "object",
+    "title": "BenchmarkScoringOptions"
    },
    "ExtractionPipeline": {
     "type": "string",
@@ -5418,6 +5474,17 @@
       ],
       "title": "Provider Options",
       "description": "Whitelisted per-request inference options; see GET /benchmarks/provider-options. null or {} clears them on a rerun."
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BenchmarkScoringOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the run counts. Reruns keep the parent's selection unless this is sent; null or {} checks every field."
      }
     },
     "type": "object",

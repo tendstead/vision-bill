@@ -28,7 +28,8 @@ type ExperimentOverride struct {
 	NumbersOnly           *bool
 	AllowOCRFallback      *bool
 	ProviderOptions       map[string]any
-	ProviderOptionsSet    bool // replaces the parent's options; null or {} clears them
+	ProviderOptionsSet    bool            // replaces the parent's options; null or {} clears them
+	Scoring               *ScoringOptions // replaces the parent's selection; an empty one checks every field
 }
 
 // Apply returns base with the overrides applied.
@@ -53,6 +54,9 @@ func (o ExperimentOverride) Apply(base ExperimentOptions) ExperimentOptions {
 	}
 	if o.ProviderOptionsSet {
 		base.ProviderOptions = o.ProviderOptions
+	}
+	if o.Scoring != nil {
+		base.Scoring = *o.Scoring
 	}
 	return base
 }
@@ -469,6 +473,9 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 		if in.run.ScoringVersion != b.run.ScoringVersion {
 			add("scoring_changed", "", "The scoring version differs", id)
 		}
+		if in.manifest != nil && b.manifest != nil && !in.manifest.Options.Scoring.equal(b.manifest.Options.Scoring) {
+			add("scored_fields_changed", "", "The runs check different fields, so their scores do not measure the same", id)
+		}
 		if in.settings.Policy != b.settings.Policy || in.settings.ApplyFlags != b.settings.ApplyFlags ||
 			digestValue(in.settings.AbsoluteThreshold) != digestValue(b.settings.AbsoluteThreshold) ||
 			digestValue(in.settings.RelativeThreshold) != digestValue(b.settings.RelativeThreshold) {
@@ -522,7 +529,7 @@ func (s *Service) comparability(ins []*compareInput, baselineOf func(*compareInp
 // variedFields lists the settings that are not identical across the runs; they
 // are what the comparison measures, not a reason for incomparability.
 func variedFields(ins []*compareInput) []VariedField {
-	fields := []string{"label", "pipeline", "temperature", "think", "include_classification", "numbers_only", "provider_options", "provider", "endpoint_fingerprint"}
+	fields := []string{"label", "pipeline", "temperature", "think", "include_classification", "numbers_only", "scoring", "provider_options", "provider", "endpoint_fingerprint"}
 	values := func(in *compareInput) map[string]any {
 		v := map[string]any{"label": in.run.Label}
 		if m := in.manifest; m != nil {
@@ -532,6 +539,7 @@ func variedFields(ins []*compareInput) []VariedField {
 			v["temperature"], v["think"] = m.Options.Temperature, m.Options.Think
 			v["include_classification"] = m.Options.IncludeClassification
 			v["numbers_only"] = m.Options.NumbersOnly
+			v["scoring"] = m.Options.Scoring
 			if len(m.Options.ProviderOptions) > 0 {
 				v["provider_options"] = m.Options.ProviderOptions
 			}
@@ -625,8 +633,12 @@ func loadCompareInput(ctx context.Context, st *store.Store, id string, withCells
 		if err != nil {
 			return nil, err
 		}
+		var scoring ScoringOptions
+		if in.manifest != nil {
+			scoring = in.manifest.Options.Scoring
+		}
 		for _, c := range cells {
-			if scores := storedNumericScores(c.UnscoredSnapshots); scores != nil {
+			if scores := storedNumericScores(c.UnscoredSnapshots, scoring); scores != nil {
 				if c.Scores == nil {
 					c.Scores = scores
 				} else {

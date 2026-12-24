@@ -15,6 +15,7 @@ test.describe('admin: benchmarks', () => {
 		await page.goto('/benchmarks');
 		await expect(page.getByRole('checkbox', { name: 'e2e-vision' })).toBeChecked();
 		await page.getByPlaceholder('Comma-separated receipt UUIDs').fill(receiptId);
+		await page.getByRole('checkbox', { name: 'Payment method' }).uncheck();
 		await page.getByRole('button', { name: 'Create benchmark' }).first().click();
 		// The confirmation dialog is rendered inline (not role="dialog"),
 		// so click the second "Create benchmark" button directly.
@@ -27,14 +28,17 @@ test.describe('admin: benchmarks', () => {
 		await expect(page.getByText('1 / 1')).toBeVisible({ timeout: 60_000 });
 		await expect(page.getByTestId('run-picker')).toContainText('e2e-vision');
 		await expect(page.getByTestId('summary-table')).toBeVisible();
+		await expect(page.getByText('Not checked: payment method.')).toBeVisible();
 		await page.getByRole('button', { name: 'Load individual results' }).click();
 		const individual = page.locator('summary').filter({ hasText: receiptId });
 		await expect(individual).toContainText('Extraction 100.0%');
 		await individual.click();
 		await expect(page.getByText(/Strict:/)).toBeVisible();
-		await page.getByRole('link', { name: 'Reuse this receipt selection' }).click();
+		await page.getByRole('link', { name: 'Reuse these receipts and checked fields' }).click();
 		await expect(page).toHaveURL(/\/benchmarks$/);
 		await expect(page.getByPlaceholder('Comma-separated receipt UUIDs')).toHaveValue(receiptId);
+		await expect(page.getByRole('checkbox', { name: 'Payment method' })).not.toBeChecked();
+		await expect(page.getByRole('checkbox', { name: 'Merchant', exact: true })).toBeChecked();
 	});
 
 	test('receipt used in a benchmark run cannot be deleted', async ({ page, context }) => {

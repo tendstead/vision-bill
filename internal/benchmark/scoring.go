@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -309,17 +310,20 @@ func jsonEqual(a, b any) bool {
 
 // DetailedScore compares an extraction with the expected receipt. Decimal
 // formatting differences ("12.9" vs "12.90") are equivalent; a one-cent
-// error is not forgiven.
-func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail {
+// error is not forgiven. Fields the scoring options ignore count nowhere, and
+// a group without checked fields leaves the overall score.
+func DetailedScore(expected, actual *domain.Receipt, classification bool, scoring ScoringOptions) Detail {
 	expected, actual = withAttachedDeposits(expected), withAttachedDeposits(actual)
 	left, right := Dump(expected), Dump(actual)
 	diffs := []difference{}
-	groups := []string{"header", "totals", "line_items", "taxes"}
 	strict := map[string][]bool{}
 	normal := map[string][]bool{}
 	var labels []bool
 
 	field := func(group, path string, e, a any, numeric bool) {
+		if !scoring.checks(fieldName(path)) {
+			return
+		}
 		exact := equalValues(e, a)
 		var equal bool
 		ev, av := jsonValue(e), jsonValue(a)
@@ -339,7 +343,10 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 				}
 			}
 		}
-		strict[group] = append(strict[group], exact)
+		// Merged card payments are the same value, so they also count as strictly equal.
+		merged := path == "payment_method" && scoring.samePayment(left.PaymentMethod, right.PaymentMethod)
+		equal = equal || merged
+		strict[group] = append(strict[group], exact || merged)
 		normal[group] = append(normal[group], equal)
 		if !exact {
 			diffs = append(diffs, difference{path, ev, av, equal})
@@ -366,18 +373,19 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 		es, ac := left.LineItems, right.LineItems
 		ea := make([]string, len(es))
 		for i, x := range es {
-			ea[i] = normalizeText(x.Description).(string)
+			ea[i] = scoring.itemKey(x)
 		}
 		ba := make([]string, len(ac))
 		for i, x := range ac {
-			ba[i] = normalizeText(x.Description).(string)
+			ba[i] = scoring.itemKey(x)
 		}
 		for _, op := range opcodes(ea, ba) {
 			i, j, k, l := op.i1, op.i2, op.j1, op.j2
 			paired := min(j-i, l-k)
 			for off := 0; off < paired; off++ {
 				e, a := es[i+off], ac[k+off]
-				if normalizeText(e.Description) == normalizeText(a.Description) {
+				same := ea[i+off] == ba[k+off]
+				if same {
 					matched++
 				}
 				p := func(n string) string { return "line_items[" + strconv.Itoa(i+off) + "]." + n }
@@ -389,26 +397,32 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 					field("line_items", p("deposit"), cmp.Or(e.Deposit, "0"), cmp.Or(a.Deposit, "0"), true)
 				}
 				if classification {
-					if e.SpendingCategory != "unknown" {
-						labels = append(labels, normalizeText(e.Description) == normalizeText(a.Description) && e.SpendingCategory == a.SpendingCategory)
+					if scoring.checks("line_items.spending_category") && e.SpendingCategory != "unknown" {
+						labels = append(labels, same && e.SpendingCategory == a.SpendingCategory)
 					}
-					labels = append(labels, sameSet(e.Tags, a.Tags))
+					if scoring.checks("line_items.tags") {
+						labels = append(labels, sameSet(e.Tags, a.Tags))
+					}
 				}
 			}
 			for index := i + paired; index < j; index++ {
-				pad(strict, normal, "line_items", 4)
-				diffs = append(diffs, difference{"line_items[" + strconv.Itoa(index) + "]", jsonValue(es[index]), nil, false})
+				pad(strict, normal, "line_items", scoring.rowWeight("line_items"))
+				if scoring.count(groupFields["line_items"]...) > 0 {
+					diffs = append(diffs, difference{"line_items[" + strconv.Itoa(index) + "]", jsonValue(es[index]), nil, false})
+				}
 				missing++
-				if classification && es[index].SpendingCategory != "unknown" {
+				if classification && scoring.checks("line_items.spending_category") && es[index].SpendingCategory != "unknown" {
 					labels = append(labels, false)
 				}
-				if classification && len(es[index].Tags) > 0 {
+				if classification && scoring.checks("line_items.tags") && len(es[index].Tags) > 0 {
 					labels = append(labels, false)
 				}
 			}
 			for index := k + paired; index < l; index++ {
-				pad(strict, normal, "line_items", 4)
-				diffs = append(diffs, difference{"line_items[extra:" + strconv.Itoa(index) + "]", nil, jsonValue(ac[index]), false})
+				pad(strict, normal, "line_items", scoring.rowWeight("line_items"))
+				if scoring.count(groupFields["line_items"]...) > 0 {
+					diffs = append(diffs, difference{"line_items[extra:" + strconv.Itoa(index) + "]", nil, jsonValue(ac[index]), false})
+				}
 				extra++
 			}
 		}
@@ -418,11 +432,11 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 		es, ac := left.Taxes, right.Taxes
 		ea := make([]string, len(es))
 		for i, x := range es {
-			ea[i] = normalizeText(x.Name).(string)
+			ea[i] = scoring.taxKey(x)
 		}
 		ba := make([]string, len(ac))
 		for i, x := range ac {
-			ba[i] = normalizeText(x.Name).(string)
+			ba[i] = scoring.taxKey(x)
 		}
 		for _, op := range opcodes(ea, ba) {
 			i, j, k, l := op.i1, op.i2, op.j1, op.j2
@@ -435,45 +449,67 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 				field("taxes", p("amount"), e.Amount, a.Amount, true)
 			}
 			for index := i + paired; index < j; index++ {
-				pad(strict, normal, "taxes", 3)
-				diffs = append(diffs, difference{"taxes[" + strconv.Itoa(index) + "]", jsonValue(es[index]), nil, false})
+				pad(strict, normal, "taxes", scoring.rowWeight("taxes"))
+				if scoring.count(groupFields["taxes"]...) > 0 {
+					diffs = append(diffs, difference{"taxes[" + strconv.Itoa(index) + "]", jsonValue(es[index]), nil, false})
+				}
 			}
 			for index := k + paired; index < l; index++ {
-				pad(strict, normal, "taxes", 3)
-				diffs = append(diffs, difference{"taxes[extra:" + strconv.Itoa(index) + "]", nil, jsonValue(ac[index]), false})
+				pad(strict, normal, "taxes", scoring.rowWeight("taxes"))
+				if scoring.count(groupFields["taxes"]...) > 0 {
+					diffs = append(diffs, difference{"taxes[extra:" + strconv.Itoa(index) + "]", nil, jsonValue(ac[index]), false})
+				}
 			}
 		}
 	}
-	if classification {
+	if classification && scoring.checks("category") {
 		labels = append(labels, left.Category == right.Category)
 	}
 
-	components := map[string]float64{}
-	strictScore, normalScore := 0.0, 0.0
+	components := map[string]any{}
+	strictScore, normalScore, checkedWeight := 0.0, 0.0, 0.0
 	for _, w := range weights {
-		components[w.name] = fractionBools(normal[w.name])
+		if scoring.count(groupFields[w.name]...) == 0 {
+			components[w.name] = nil
+			continue
+		}
+		score := fractionBools(normal[w.name])
+		components[w.name] = score
 		strictScore += fractionBools(strict[w.name]) * w.w
-		normalScore += components[w.name] * w.w
+		normalScore += score * w.w
+		checkedWeight += w.w
 	}
-	_ = groups
+	if len(scoring.Ignore) > 0 && checkedWeight > 0 {
+		strictScore, normalScore = strictScore/checkedWeight, normalScore/checkedWeight
+	}
 	scores := map[string]any{
 		"header": components["header"], "totals": components["totals"], "line_items": components["line_items"], "taxes": components["taxes"],
 		"strict": strictScore, "normalized": normalScore, "classification": nil, "ordered_items": 0.0,
 	}
-	if classification {
+	if classification && scoring.count(classificationFields...) > 0 {
 		scores["classification"] = fractionBools(labels)
 	}
-	for key, score := range focusedScore(focusReceipt(expected), focusReceipt(actual)).Scores {
+	numericExpected, numericActual := expected, actual
+	if !scoring.checks("line_items.deposit") {
+		numericExpected, numericActual = withoutDeposits(expected), withoutDeposits(actual)
+	}
+	for key, score := range focusedScore(focusReceipt(numericExpected), focusReceipt(numericActual), scoring).Scores {
 		scores[key] = score
 	}
 	if len(left.LineItems) == len(right.LineItems) {
 		var ok []bool
 		for i, it := range left.LineItems {
 			o := right.LineItems[i]
-			ok = append(ok, i < len(right.LineItems) && it.Description == o.Description && it.Quantity == o.Quantity &&
-				it.UnitPrice == o.UnitPrice && it.TotalPrice == o.TotalPrice && it.Deposit == o.Deposit)
+			ok = append(ok, (it.Description == o.Description || !scoring.checks("line_items.description")) &&
+				(it.Quantity == o.Quantity || !scoring.checks("line_items.quantity")) &&
+				(it.UnitPrice == o.UnitPrice || !scoring.checks("line_items.unit_price")) &&
+				(it.TotalPrice == o.TotalPrice || !scoring.checks("line_items.total_price")) &&
+				(it.Deposit == o.Deposit || !scoring.checks("line_items.deposit")))
 		}
 		scores["ordered_items"] = fractionBools(ok)
+	}
+	if components["line_items"] == nil {
+		scores["ordered_items"] = nil
 	}
 
 	taxSum := decimal.Zero
@@ -511,6 +547,58 @@ func withAttachedDeposits(r *domain.Receipt) *domain.Receipt {
 	out := *r
 	out.LineItems = domain.AttachDeposits(r.LineItems)
 	return &out
+}
+
+// withoutDeposits drops attached deposits for a score that ignores them.
+func withoutDeposits(r *domain.Receipt) *domain.Receipt {
+	out := *r
+	out.LineItems = slices.Clone(r.LineItems)
+	for i := range out.LineItems {
+		out.LineItems[i].Deposit = decimal.Zero
+	}
+	return &out
+}
+
+// groupFields are the fields behind each weighted score.
+var groupFields = map[string][]string{
+	"header":     {"merchant_name", "merchant_address", "receipt_number", "date", "time", "currency", "payment_method"},
+	"totals":     {"subtotal", "discount_total", "tax_total", "tip", "total"},
+	"line_items": {"line_items.description", "line_items.quantity", "line_items.unit_price", "line_items.total_price", "line_items.deposit"},
+	"taxes":      {"taxes.name", "taxes.rate", "taxes.amount"},
+}
+
+// rowWeight is what a missing or extra row costs. A deposit is optional, so it
+// only counts when nothing else of the row is checked.
+func (o ScoringOptions) rowWeight(group string) int {
+	n := o.count(groupFields[group]...)
+	if group == "line_items" && n > 1 && o.checks("line_items.deposit") {
+		n--
+	}
+	return n
+}
+
+// fieldName strips the row index of a difference path.
+func fieldName(path string) string {
+	if i, j := strings.IndexByte(path, '['), strings.IndexByte(path, ']'); i >= 0 && j > i {
+		return path[:i] + path[j+1:]
+	}
+	return path
+}
+
+func (o ScoringOptions) itemKey(it itemDump) string {
+	return o.rowKey("line_items.description", it.Description, map[string]string{
+		"line_items.quantity":    strconv.FormatFloat(it.Quantity, 'f', -1, 64),
+		"line_items.unit_price":  decimal.RequireFromString(it.UnitPrice).String(),
+		"line_items.total_price": decimal.RequireFromString(it.TotalPrice).String(),
+	})
+}
+
+func (o ScoringOptions) taxKey(t taxDump) string {
+	rate := ""
+	if t.Rate != nil {
+		rate = strconv.FormatFloat(*t.Rate, 'f', -1, 64)
+	}
+	return o.rowKey("taxes.name", t.Name, map[string]string{"taxes.rate": rate, "taxes.amount": decimal.RequireFromString(t.Amount).String()})
 }
 
 func pad(strict, normal map[string][]bool, group string, n int) {

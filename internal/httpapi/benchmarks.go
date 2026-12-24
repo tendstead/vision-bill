@@ -262,6 +262,19 @@ func parseExperiment(raw any, loc ...any) (benchmark.ExperimentOverride, validat
 			eb.fail("provider_options", "dict_type", "Input should be a valid dictionary", raw, nil)
 		}
 	}
+	if raw, ok := em["scoring"]; ok {
+		ov.Scoring = &benchmark.ScoringOptions{}
+		switch so := raw.(type) {
+		case nil:
+		case map[string]any:
+			sb := &bodyReader{m: so, loc: append(append([]any{}, loc...), "scoring")}
+			ov.Scoring.Ignore = sb.stringList("ignore", false)
+			ov.Scoring.MergeCardPayments = sb.optBool("merge_card_payments", false)
+			eb.errs = append(eb.errs, sb.errs...)
+		default:
+			eb.fail("scoring", "dict_type", "Input should be a valid dictionary", raw, nil)
+		}
+	}
 	return ov, eb.errs
 }
 

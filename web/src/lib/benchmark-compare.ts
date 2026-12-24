@@ -1,3 +1,4 @@
+import type { ScoringOptions } from './benchmark-scoring';
 // Types and pure helpers for the benchmark compare page and its SVG charts.
 
 export type CompareCell = {
@@ -45,7 +46,7 @@ export type CompareRunInfo = {
 	comparison_id?: string | null;
 	comparison_arm: string | null;
 	created_at: string;
-	experiment?: { options?: { numbers_only?: boolean } } | null;
+	experiment?: { options?: { numbers_only?: boolean; scoring?: ScoringOptions } } | null;
 };
 export type CompareRun = {
 	run: CompareRunInfo;

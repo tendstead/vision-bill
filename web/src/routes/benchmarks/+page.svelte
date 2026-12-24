@@ -4,9 +4,12 @@
 	import { onMount } from 'svelte';
 	import { session } from '$lib/auth';
 	import BenchmarkExperimentControls from '$lib/ui/BenchmarkExperimentControls.svelte';
+	import BenchmarkScoringControls from '$lib/ui/BenchmarkScoringControls.svelte';
 	import { defaultExperiment, experimentRequest } from '$lib/benchmark-experiments';
+	import { checksSomething, type ScoringOptions } from '$lib/benchmark-scoring';
 
 	let experiment = $state(defaultExperiment());
+	let scoring = $state<ScoringOptions>({});
 	let capabilities = $state({ thinking_control: false });
 	type Model = { id: string };
 	let models = $state<Model[]>([]),
@@ -32,12 +35,15 @@
 	onMount(async () => {
 		receiptIds = window.sessionStorage.getItem('benchmark-reuse-receipts') ?? '';
 		window.sessionStorage.removeItem('benchmark-reuse-receipts');
+		scoring = JSON.parse(window.sessionStorage.getItem('benchmark-reuse-scoring') ?? '{}');
+		window.sessionStorage.removeItem('benchmark-reuse-scoring');
 		const reuse = new URLSearchParams(window.location.search).get('reuse');
 		if (reuse) {
 			const previous = await fetch(`/api/v1/benchmarks/${encodeURIComponent(reuse)}`);
 			if (previous.ok) {
 				const data = await previous.json();
 				receiptIds = data.run.receipt_ids.join(',');
+				scoring = data.run.experiment?.options?.scoring ?? {};
 			}
 		}
 		const available = await fetch('/api/v1/benchmarks/capabilities').catch(() => null);
@@ -63,7 +69,7 @@
 			.filter(Boolean);
 		const body: Record<string, unknown> = {
 			model_ids: selected,
-			experiment: experimentRequest(experiment),
+			experiment: { ...experimentRequest(experiment), scoring },
 			request_timeout_seconds: timeout,
 			council_policy: policy,
 			apply_council_flags: applyFlags
@@ -153,6 +159,11 @@
 			bind:settings={experiment}
 			thinkingControl={capabilities.thinking_control}
 		/>
+		<BenchmarkScoringControls
+			bind:scoring
+			numbersOnly={experiment.numbersOnly}
+			includeClassification={experiment.includeClassification}
+		/>
 		<fieldset class="rounded-xl border border-outline-variant p-4">
 			<legend class="px-1 font-medium">Execution and council</legend>
 			<div class="grid gap-3 sm:grid-cols-2">
@@ -199,7 +210,8 @@
 		</p>
 		<button
 			class="rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-on-error disabled:opacity-50"
-			disabled={selected.length === 0 || creating}>Create benchmark</button
+			disabled={selected.length === 0 || creating || !checksSomething(scoring, experiment)}
+			>Create benchmark</button
 		>
 	</form>
 	{#if confirm}<div class="fixed inset-0 z-40 grid place-items-center bg-black/50 p-4">
