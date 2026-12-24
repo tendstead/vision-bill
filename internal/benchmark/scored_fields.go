@@ -13,6 +13,9 @@ type ScoringOptions struct {
 	Ignore []string `json:"ignore,omitempty"`
 	// MergeCardPayments counts credit_card and debit_card as the same payment method.
 	MergeCardPayments bool `json:"merge_card_payments,omitempty"`
+	// MergeIdenticalRows compares the sums of identical line items, so it does
+	// not matter whether a receipt lists them combined or one by one.
+	MergeIdenticalRows bool `json:"merge_identical_rows,omitempty"`
 }
 
 // ScoredFields are the names ScoringOptions.Ignore accepts.
@@ -58,7 +61,7 @@ func ParseScoring(raw string) (*ScoringOptions, error) {
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&o); err != nil {
-		return nil, userErr("scoring must be a JSON object with ignore and merge_card_payments")
+		return nil, userErr("scoring must be a JSON object with ignore, merge_card_payments and merge_identical_rows")
 	}
 	o, err := o.normalized(false)
 	return &o, err
@@ -79,6 +82,9 @@ func (o ScoringOptions) normalized(numbersOnly bool) (ScoringOptions, error) {
 	}
 	o.Ignore = ignore
 	o.MergeCardPayments = o.MergeCardPayments && o.checks("payment_method")
+	o.MergeIdenticalRows = o.MergeIdenticalRows && slices.ContainsFunc(ScoredFields, func(f string) bool {
+		return strings.HasPrefix(f, "line_items.") && o.checks(f)
+	})
 	extraction := focusedFields
 	if !numbersOnly {
 		extraction = slices.DeleteFunc(slices.Clone(ScoredFields), func(f string) bool { return slices.Contains(classificationFields, f) })
@@ -90,7 +96,8 @@ func (o ScoringOptions) normalized(numbersOnly bool) (ScoringOptions, error) {
 }
 
 func (o ScoringOptions) equal(other ScoringOptions) bool {
-	return o.MergeCardPayments == other.MergeCardPayments && slices.Equal(o.Ignore, other.Ignore)
+	return o.MergeCardPayments == other.MergeCardPayments && o.MergeIdenticalRows == other.MergeIdenticalRows &&
+		slices.Equal(o.Ignore, other.Ignore)
 }
 
 // rowKey is the text rows are aligned by: the name, or the checked values when

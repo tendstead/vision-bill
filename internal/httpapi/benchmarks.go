@@ -270,6 +270,7 @@ func parseExperiment(raw any, loc ...any) (benchmark.ExperimentOverride, validat
 			sb := &bodyReader{m: so, loc: append(append([]any{}, loc...), "scoring")}
 			ov.Scoring.Ignore = sb.stringList("ignore", false)
 			ov.Scoring.MergeCardPayments = sb.optBool("merge_card_payments", false)
+			ov.Scoring.MergeIdenticalRows = sb.optBool("merge_identical_rows", false)
 			eb.errs = append(eb.errs, sb.errs...)
 		default:
 			eb.fail("scoring", "dict_type", "Input should be a valid dictionary", raw, nil)

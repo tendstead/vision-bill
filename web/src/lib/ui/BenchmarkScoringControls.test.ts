@@ -28,6 +28,15 @@ it('offers merging card payments only while the payment method is checked', asyn
 	expect(merge.disabled).toBe(true);
 });
 
+it('offers merging identical rows only while a line item field is checked', async () => {
+	render(BenchmarkScoringControls, { scoring: {} });
+	const merge = box('Combined and separate identical rows count as the same');
+	await fireEvent.click(merge);
+	expect(merge.checked).toBe(true);
+	await fireEvent.click(box('Line items'));
+	expect(merge.disabled).toBe(true);
+});
+
 it('disables fields that the run does not extract', () => {
 	render(BenchmarkScoringControls, { scoring: {}, numbersOnly: true });
 	expect(box('Address').disabled).toBe(true);

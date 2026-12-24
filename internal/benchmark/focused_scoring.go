@@ -99,12 +99,16 @@ func focusedScore(expected, actual *llm.FocusedReceipt, scoring ScoringOptions) 
 	rowFields := scoring.count("line_items.quantity", "line_items.unit_price", "line_items.total_price")
 	taxFields := scoring.count("taxes.rate", "taxes.amount")
 	matched, missing, extra := 0, 0, 0
-	for _, op := range opcodes(numericLineKeys(expected.LineItems, scoring), numericLineKeys(actual.LineItems, scoring)) {
+	expectedLines, actualLines := expected.LineItems, actual.LineItems
+	if scoring.MergeIdenticalRows {
+		expectedLines, actualLines = mergedLines(expectedLines), mergedLines(actualLines)
+	}
+	for _, op := range opcodes(numericLineKeys(expectedLines, scoring), numericLineKeys(actualLines, scoring)) {
 		paired := min(op.i2-op.i1, op.j2-op.j1)
 		for offset := 0; offset < paired; offset++ {
 			i, j := op.i1+offset, op.j1+offset
 			path := fmt.Sprintf("line_items[%d]", i)
-			e, a := expected.LineItems[i], actual.LineItems[j]
+			e, a := expectedLines[i], actualLines[j]
 			qty := compare(path+".quantity", e.Quantity, a.Quantity)
 			unit := compare(path+".unit_price", e.UnitPrice, a.UnitPrice)
 			total := compare(path+".total_price", e.TotalPrice, a.TotalPrice)
@@ -115,17 +119,17 @@ func focusedScore(expected, actual *llm.FocusedReceipt, scoring ScoringOptions) 
 		for j := op.j1 + paired; j < op.j2; j++ {
 			numericCount += rowFields
 			extra++
-			fields = append(fields, unpairedRow("line_items", "line_items[extra:"+strconv.Itoa(j)+"]", fieldExtra, actual.LineItems[j], scoring)...)
+			fields = append(fields, unpairedRow("line_items", "line_items[extra:"+strconv.Itoa(j)+"]", fieldExtra, actualLines[j], scoring)...)
 			if rowFields > 0 {
-				diffs = append(diffs, difference{"line_items[extra:" + strconv.Itoa(j) + "]", nil, jsonValue(actual.LineItems[j]), false})
+				diffs = append(diffs, difference{"line_items[extra:" + strconv.Itoa(j) + "]", nil, jsonValue(actualLines[j]), false})
 			}
 		}
 		for i := op.i1 + paired; i < op.i2; i++ {
 			numericCount += rowFields
 			missing++
-			fields = append(fields, unpairedRow("line_items", "line_items["+strconv.Itoa(i)+"]", fieldMissing, expected.LineItems[i], scoring)...)
+			fields = append(fields, unpairedRow("line_items", "line_items["+strconv.Itoa(i)+"]", fieldMissing, expectedLines[i], scoring)...)
 			if rowFields > 0 {
-				diffs = append(diffs, difference{"line_items[" + strconv.Itoa(i) + "]", jsonValue(expected.LineItems[i]), nil, false})
+				diffs = append(diffs, difference{"line_items[" + strconv.Itoa(i) + "]", jsonValue(expectedLines[i]), nil, false})
 			}
 		}
 	}

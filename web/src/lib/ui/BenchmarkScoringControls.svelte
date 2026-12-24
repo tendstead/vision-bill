@@ -73,6 +73,19 @@
 							</label>
 						{/if}
 					{/each}
+					{#if group.title === 'Line items'}
+						<label class="flex items-start gap-2 pt-1 text-sm">
+							<input
+								type="checkbox"
+								class="mt-1"
+								checked={scoring.merge_identical_rows === true}
+								disabled={count === 0}
+								onchange={(e) =>
+									(scoring = { ...scoring, merge_identical_rows: e.currentTarget.checked })}
+							/>
+							Combined and separate identical rows count as the same
+						</label>
+					{/if}
 				</div>
 			</div>
 		{/each}

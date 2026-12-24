@@ -38,7 +38,10 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await page.goto('/benchmarks/results');
 		await expect(page.getByTestId('run-picker')).toContainText('other receipts');
 		await page.getByText('Compare with another benchmark', { exact: true }).click();
-		const blocked = page.locator('label[data-blocked="true"]').filter({ hasText: 'baseline' });
+		const blocked = page
+			.locator('label[data-blocked="true"]')
+			.filter({ hasText: 'baseline' })
+			.first();
 		await expect(blocked.getByRole('checkbox')).toBeDisabled();
 		await expect(blocked).toHaveAttribute('title', /Different receipt inputs/);
 
@@ -54,11 +57,14 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		const warning = page.getByRole('button', { name: /Warning: e2e-vision/ });
 		const tooltip = page.getByRole('tooltip');
 		const addButton = page.getByRole('button', { name: 'Add to benchmark' });
-		const before = await addButton.boundingBox();
+		// Measured from the icon, because hovering may scroll the page.
+		const distance = async () =>
+			(await addButton.boundingBox())!.y - (await warning.boundingBox())!.y;
+		const before = await distance();
 		await warning.hover();
 		await expect(tooltip).toContainText('Already in the results');
 		await expect(tooltip).toContainText('Are you sure you want to test it again?');
-		expect(await addButton.boundingBox()).toEqual(before);
+		expect(await distance()).toBe(before);
 		const tooltipBox = (await tooltip.boundingBox())!;
 		expect(tooltipBox.y + tooltipBox.height).toBeLessThanOrEqual((await warning.boundingBox())!.y);
 		// A click does not pin the tooltip; it closes when the mouse leaves the icon.

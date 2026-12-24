@@ -22,13 +22,13 @@ func TestBenchmarkScoredFieldsApplyToRunsAndReruns(t *testing.T) {
 		return s
 	}
 
-	created := e.do("POST", url, `{"model_ids":["vis:1"],"experiment":{"scoring":{"ignore":["taxes.name","taxes.rate","taxes.amount"],"merge_card_payments":true}}}`, admin.cookie)
+	created := e.do("POST", url, `{"model_ids":["vis:1"],"experiment":{"scoring":{"ignore":["taxes.name","taxes.rate","taxes.amount"],"merge_card_payments":true,"merge_identical_rows":true}}}`, admin.cookie)
 	if created.Code != 202 {
 		t.Fatalf("create: %d %s", created.Code, created.Body)
 	}
 	parent := created.json(t)
 	id := parent["id"].(string)
-	if s := scoring(parent); len(s["ignore"].([]any)) != 3 || s["merge_card_payments"] != true {
+	if s := scoring(parent); len(s["ignore"].([]any)) != 3 || s["merge_card_payments"] != true || s["merge_identical_rows"] != true {
 		t.Fatalf("scoring: %v", s)
 	}
 	if s := scores(id); s["taxes"] != nil || s["header"] == nil {

@@ -3745,6 +3745,12 @@
       "title": "Merge Card Payments",
       "default": false,
       "description": "Count credit_card and debit_card as the same payment method."
+     },
+     "merge_identical_rows": {
+      "type": "boolean",
+      "title": "Merge Identical Rows",
+      "default": false,
+      "description": "Compare the sums of line items with the same name and unit price, so combined and separate rows count as the same. Numbers-only rows have no names and are combined by unit price."
      }
     },
     "type": "object",

@@ -14,11 +14,15 @@ describe('benchmark scoring selection', () => {
 		expect(scoringSummary({ merge_card_payments: true })).toBe(
 			'All fields checked. Credit and debit card count as the same.'
 		);
+		expect(scoringSummary({ merge_identical_rows: true })).toBe(
+			'All fields checked. Combined and separate identical rows count as the same.'
+		);
 	});
 	it('compares selections without regard to their order', () => {
 		expect(sameScoring({ ignore: ['tip', 'total'] }, { ignore: ['total', 'tip'] })).toBe(true);
 		expect(sameScoring(undefined, { ignore: [], merge_card_payments: false })).toBe(true);
 		expect(sameScoring({}, { merge_card_payments: true })).toBe(false);
+		expect(sameScoring({}, { merge_identical_rows: true })).toBe(false);
 	});
 	it('needs at least one field that the run extracts', () => {
 		const extracted = SCORED_GROUPS.filter((g) => !g.classification).flatMap((g) => g.fields);

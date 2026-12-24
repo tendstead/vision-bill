@@ -6,10 +6,14 @@
 	import BenchmarkExperimentControls from '$lib/ui/BenchmarkExperimentControls.svelte';
 	import BenchmarkScoringControls from '$lib/ui/BenchmarkScoringControls.svelte';
 	import { defaultExperiment, experimentRequest } from '$lib/benchmark-experiments';
-	import { checksSomething, type ScoringOptions } from '$lib/benchmark-scoring';
+	import {
+		checksSomething,
+		NEW_BENCHMARK_SCORING,
+		type ScoringOptions
+	} from '$lib/benchmark-scoring';
 
 	let experiment = $state(defaultExperiment());
-	let scoring = $state<ScoringOptions>({});
+	let scoring = $state<ScoringOptions>(NEW_BENCHMARK_SCORING);
 	let capabilities = $state({ thinking_control: false });
 	type Model = { id: string };
 	let models = $state<Model[]>([]),
@@ -35,7 +39,8 @@
 	onMount(async () => {
 		receiptIds = window.sessionStorage.getItem('benchmark-reuse-receipts') ?? '';
 		window.sessionStorage.removeItem('benchmark-reuse-receipts');
-		scoring = JSON.parse(window.sessionStorage.getItem('benchmark-reuse-scoring') ?? '{}');
+		const reused = window.sessionStorage.getItem('benchmark-reuse-scoring');
+		if (reused) scoring = JSON.parse(reused);
 		window.sessionStorage.removeItem('benchmark-reuse-scoring');
 		const reuse = new URLSearchParams(window.location.search).get('reuse');
 		if (reuse) {

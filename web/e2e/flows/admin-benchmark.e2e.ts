@@ -15,6 +15,11 @@ test.describe('admin: benchmarks', () => {
 		await page.goto('/benchmarks');
 		await expect(page.getByRole('checkbox', { name: 'e2e-vision' })).toBeChecked();
 		await page.getByPlaceholder('Comma-separated receipt UUIDs').fill(receiptId);
+		await expect(
+			page.getByRole('checkbox', {
+				name: 'Combined and separate identical rows count as the same'
+			})
+		).toBeChecked();
 		await page.getByRole('checkbox', { name: 'Payment method' }).uncheck();
 		await page.getByRole('button', { name: 'Create benchmark' }).first().click();
 		// The confirmation dialog is rendered inline (not role="dialog"),
@@ -28,7 +33,9 @@ test.describe('admin: benchmarks', () => {
 		await expect(page.getByText('1 / 1')).toBeVisible({ timeout: 60_000 });
 		await expect(page.getByTestId('run-picker')).toContainText('e2e-vision');
 		await expect(page.getByTestId('summary-table')).toBeVisible();
-		await expect(page.getByText('Not checked: payment method.')).toBeVisible();
+		await expect(
+			page.getByText(/Not checked: payment method\. Combined and separate identical rows/)
+		).toBeVisible();
 		await page.getByRole('button', { name: 'Load individual results' }).click();
 		const individual = page.locator('summary').filter({ hasText: receiptId });
 		await expect(individual).toContainText('Extraction 100.0%');

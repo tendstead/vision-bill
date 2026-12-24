@@ -1,5 +1,12 @@
 /** What a benchmark run counts; the server stores it with the run and reruns keep it. */
-export type ScoringOptions = { ignore?: string[]; merge_card_payments?: boolean };
+export type ScoringOptions = {
+	ignore?: string[];
+	merge_card_payments?: boolean;
+	merge_identical_rows?: boolean;
+};
+
+/** What the form for a new benchmark starts with. */
+export const NEW_BENCHMARK_SCORING: ScoringOptions = { merge_identical_rows: true };
 
 export type ScoredField = { name: string; label: string; numbersOnly?: boolean };
 export type ScoredGroup = { title: string; classification?: boolean; fields: ScoredField[] };
@@ -85,15 +92,20 @@ export function scoringSummary(scoring: ScoringOptions | undefined): string {
 			: ignored.map((f) => f.label.toLowerCase());
 	});
 	const checked = parts.length ? `Not checked: ${parts.join(', ')}.` : 'All fields checked.';
-	return scoring?.merge_card_payments
-		? `${checked} Credit and debit card count as the same.`
-		: checked;
+	return [
+		checked,
+		...(scoring?.merge_card_payments ? ['Credit and debit card count as the same.'] : []),
+		...(scoring?.merge_identical_rows
+			? ['Combined and separate identical rows count as the same.']
+			: [])
+	].join(' ');
 }
 
 /** Equal selections, whatever the order of their fields. */
 export const sameScoring = (a: ScoringOptions = {}, b: ScoringOptions = {}) =>
 	[...(a.ignore ?? [])].sort().join() === [...(b.ignore ?? [])].sort().join() &&
-	(a.merge_card_payments ?? false) === (b.merge_card_payments ?? false);
+	(a.merge_card_payments ?? false) === (b.merge_card_payments ?? false) &&
+	(a.merge_identical_rows ?? false) === (b.merge_identical_rows ?? false);
 
 export type FieldStatus = 'correct' | 'equivalent' | 'wrong' | 'missing' | 'extra';
 export type FieldResult = {

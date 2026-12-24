@@ -316,6 +316,9 @@ func jsonEqual(a, b any) bool {
 // a group without checked fields leaves the overall score.
 func DetailedScore(expected, actual *domain.Receipt, classification bool, scoring ScoringOptions) Detail {
 	expected, actual = withAttachedDeposits(expected), withAttachedDeposits(actual)
+	if scoring.MergeIdenticalRows {
+		expected, actual = withMergedRows(expected, scoring), withMergedRows(actual, scoring)
+	}
 	left, right := Dump(expected), Dump(actual)
 	diffs := []difference{}
 	fields := []FieldResult{}
