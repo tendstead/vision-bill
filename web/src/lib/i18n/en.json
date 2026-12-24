@@ -433,7 +433,10 @@
 		},
 		"sourceEnvironment": "Environment",
 		"sourceConfig": "Config",
-		"sourceDefault": "Default"
+		"sourceDefault": "Default",
+		"testMode": "Test mode",
+		"recordSteps": "Store processing steps",
+		"recordStepsHint": "Stores the model's original output and every step until your saved receipt, for new uploads only. The steps contain receipt data and are deleted with the receipt."
 	},
 	"editor": {
 		"quantityDown": "Decrease quantity",
@@ -556,6 +559,28 @@
 		"settings": {
 			"title": "Settings",
 			"placeholder": "Application settings will appear here."
+		}
+	},
+	"steps": {
+		"title": "Processing steps (test mode)",
+		"hint": "What the model returned and what the app changed. Expand a step to see its data.",
+		"noChanges": "No changes",
+		"before": "Before",
+		"after": "After",
+		"changes": "{count, plural, one {# change} other {# changes}}",
+		"comparedWithStored": "Compared with the receipt as first stored",
+		"comparedWithPrevious": "Compared with the previous step",
+		"data": "Full data",
+		"names": {
+			"request": "Request to the model",
+			"reply": "Original model output",
+			"rejected": "Output rejected",
+			"parsed": "Output read as a receipt",
+			"reconciled": "Photo overlaps removed",
+			"settled": "Amounts and deposits derived",
+			"stored": "First stored receipt",
+			"saved": "Your saved version",
+			"failed": "Analysis failed"
 		}
 	}
 }

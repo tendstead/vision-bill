@@ -103,6 +103,7 @@ func (s *Server) updateReceipt(w http.ResponseWriter, r *http.Request, u userVie
 		writeError(w, http.StatusNotFound, "Receipt not found")
 		return
 	}
+	s.opts.Analysis.RecordReceipt(r.Context(), "saved", id)
 	if receipt.CollectionIDs != nil {
 		if err := st.SetReceiptCollections(r.Context(), id, *receipt.CollectionIDs, scopeOf(u)); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
@@ -242,6 +243,7 @@ func (s *Server) reviewVAT(w http.ResponseWriter, r *http.Request, u userView) {
 	case err != nil:
 		s.internalError(w, r, err)
 	default:
+		s.opts.Analysis.RecordReceipt(r.Context(), "saved", id)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

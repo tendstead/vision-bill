@@ -50,6 +50,29 @@ OpenAI-compatible servers receive the reply schema as `response_format`
 (`json_schema`), which also limits tags to two per item. Ollama gets the schema
 in the prompt only.
 
+## Test mode
+
+An administrator can turn on test mode on the settings page (`llm.test_mode`,
+off by default). Every new analysis then stores its steps in the table
+`processing_steps`, and the receipt page lists them:
+
+| Step | Content |
+| --- | --- |
+| `request` | model, temperature, prompt, type and size of the photos (not the photos) |
+| `reply` | the unchanged model output and the request telemetry |
+| `rejected` | why a reply was not accepted; a new request follows |
+| `parsed` | the reply as a receipt |
+| `reconciled` | after removing overlap rows (several photos only) |
+| `settled` | after deriving subtotal and discount and attaching deposits |
+| `stored` | the receipt as first stored, with categories from the history |
+| `saved` | the receipt after each edit by the user |
+| `failed` | the error that ended the analysis |
+
+`GET /api/v1/images/{image_id}/steps` returns them to everyone who can see the
+receipt. The record contains receipt data and is deleted with the receipt.
+Turning test mode off stops recording and keeps existing records. A failed
+write is logged and never fails an analysis.
+
 ## Rotating and cropping photos
 
 Photos can be rotated and cropped by hand before the upload. The option "Rotate

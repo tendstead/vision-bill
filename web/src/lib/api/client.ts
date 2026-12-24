@@ -13,6 +13,7 @@ import type {
 	ImageRow,
 	ItemSpendingStatistics,
 	LlmCatalogResult,
+	ProcessingStep,
 	ProductSearchResponse,
 	ReceiptListFilters,
 	ReceiptRow,
@@ -178,7 +179,8 @@ export const api = {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				llm: body.llm,
-				allow_registration: body.allow_registration
+				allow_registration: body.allow_registration,
+				test_mode: body.test_mode
 			})
 		});
 	},
@@ -268,6 +270,10 @@ export const api = {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ action, rate })
 		});
+	},
+
+	getImageSteps(id: string): Promise<ProcessingStep[]> {
+		return request<ProcessingStep[]>(`/images/${encodeURIComponent(id)}/steps`);
 	},
 
 	getReceipt(id: string): Promise<ReceiptWithDetails> {

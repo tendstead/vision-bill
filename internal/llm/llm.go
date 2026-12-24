@@ -105,6 +105,14 @@ type ChatOptions struct {
 	Schema map[string]any
 	// Trace, when set, receives request telemetry after every chat call.
 	Trace func(map[string]any)
+	// Step, when set, receives every processing step of Analyse as it happens.
+	Step func(name string, data any)
+}
+
+func (o ChatOptions) snapshot(name string, r *domain.Receipt) {
+	if o.Step != nil {
+		o.Step(name, domain.SnapshotReceipt(r))
+	}
 }
 
 var providePattern = regexp.MustCompile(`(?is)provide.*image`)
@@ -121,7 +129,7 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 
 	var last error
 	for attempt := 1; attempt <= RetryLimit; attempt++ {
-		content, err := p.Chat(ctx, model, msgs, copts)
+		content, err := chat(ctx, p, model, msgs, copts, attempt)
 		if err != nil {
 			return nil, err
 		}
@@ -139,7 +147,7 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 		if popts.NumbersOnly {
 			result.Focused, perr = parseFocusedResponse(content)
 		} else {
-			result.Receipt, perr = ParseResponse(content, len(images))
+			result.Receipt, perr = parseResponse(content, len(images), copts)
 		}
 		if perr == nil {
 			result.Attempts = attempt
@@ -151,6 +159,9 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 			return nil, perr
 		}
 		last = perr
+		if copts.Step != nil {
+			copts.Step("rejected", map[string]any{"attempt": attempt, "error": perr.Error()})
+		}
 		// The rejected reply is not sent back: with long receipts it alone can
 		// overflow the context window.
 		msgs = []Message{{Role: "user", Text: prompt + "\nA previous answer was rejected because it was not valid JSON matching the required " +
@@ -159,8 +170,37 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 	return nil, fmt.Errorf("Failed to get a valid response from model '%s' after %d attempts: %w", model, RetryLimit, last)
 }
 
+// chat sends one attempt and records the request and the unchanged reply.
+func chat(ctx context.Context, p Provider, model string, msgs []Message, copts ChatOptions, attempt int) (string, error) {
+	if copts.Step == nil {
+		return p.Chat(ctx, model, msgs, copts)
+	}
+	photos := []map[string]any{}
+	for _, img := range msgs[0].Images {
+		photos = append(photos, map[string]any{"media_type": img.MediaType, "size_bytes": len(img.Data)})
+	}
+	copts.Step("request", map[string]any{"attempt": attempt, "provider": p.Kind(), "model": model,
+		"temperature": p.Temperature(), "photos": photos, "prompt": msgs[0].Text})
+	telemetry, trace := map[string]any{}, copts.Trace
+	copts.Trace = func(t map[string]any) {
+		telemetry = t
+		if trace != nil {
+			trace(t)
+		}
+	}
+	content, err := p.Chat(ctx, model, msgs, copts)
+	if err == nil {
+		copts.Step("reply", map[string]any{"attempt": attempt, "telemetry": telemetry, "text": content})
+	}
+	return content, err
+}
+
 // ParseResponse validates a model reply (JSON, optionally fenced) into a Receipt.
 func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
+	return parseResponse(response, imageCount, ChatOptions{})
+}
+
+func parseResponse(response string, imageCount int, copts ChatOptions) (*domain.Receipt, error) {
 	raw := replyJSON(response)
 	if msg, ok := unreadableMessage(raw); ok {
 		return nil, &UnreadableError{Message: truncateRunes(msg, 1000)}
@@ -170,17 +210,24 @@ func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
 		if issues != nil {
 			return nil, &ValidationFailure{Detail: issues.Error()}
 		}
+		copts.snapshot("parsed", r)
 		out, err := Reconcile(r, imageCount)
 		if err != nil {
 			return nil, err
 		}
-		return settle(out), nil
+		copts.snapshot("reconciled", out)
+		out = settle(out)
+		copts.snapshot("settled", out)
+		return out, nil
 	}
 	r, issues := domain.ParseReceipt([]byte(raw), domain.Options{Extraction: true})
 	if issues != nil {
 		return nil, &ValidationFailure{Detail: issues.Error()}
 	}
-	return settle(r), nil
+	copts.snapshot("parsed", r)
+	r = settle(r)
+	copts.snapshot("settled", r)
+	return r, nil
 }
 
 // settle derives what follows exactly from the printed rows and attaches

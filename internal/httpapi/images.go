@@ -43,6 +43,7 @@ func (s *Server) imageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base+"/analyze", s.authed(s.analyzePending))
 	mux.HandleFunc("POST "+base+"/suggest-edit", s.authed(s.suggestEdit))
 	mux.HandleFunc("GET "+base+"/{image_id}", s.authed(s.getImage))
+	mux.HandleFunc("GET "+base+"/{image_id}/steps", s.authed(s.getImageSteps))
 	mux.HandleFunc("GET "+base+"/{image_id}/file", s.authed(s.getImageFile))
 	mux.HandleFunc("GET "+base+"/{image_id}/thumb", s.authed(s.getImageThumb))
 	mux.HandleFunc("DELETE "+base+"/{image_id}", s.authed(s.deleteImage))
@@ -266,7 +267,7 @@ func (s *Server) uploadImage(w http.ResponseWriter, r *http.Request, u userView)
 	}
 	chosen := analysis.ChooseModel(models, modelID, cfg.LLM.ModelName)
 
-	receipt, err := s.opts.Analysis.Analyse(actx, chosen, claimed.Parts()[:1])
+	receipt, err := s.opts.Analysis.Analyse(actx, row.ID, chosen, claimed.Parts()[:1])
 	if err != nil {
 		var unreadable *llm.UnreadableError
 		var timeout *llm.TimeoutError
@@ -299,6 +300,7 @@ func (s *Server) uploadImage(w http.ResponseWriter, r *http.Request, u userView)
 		s.internalError(w, r, err)
 		return
 	}
+	s.opts.Analysis.RecordReceipt(actx, "stored", rec.ID)
 	if rec.Verified {
 		if err := s.opts.Analysis.MovePermanent(actx, st, claimed, rec.ID); err != nil {
 			s.opts.Logger.Error("failed to move bypass-reviewed image to permanent storage", "image", row.ID, "err", err)
@@ -425,6 +427,25 @@ func (s *Server) getImage(w http.ResponseWriter, r *http.Request, u userView) {
 		return
 	}
 	writeJSON(w, http.StatusOK, img)
+}
+
+// getImageSteps returns the processing record of a submission; it is empty
+// unless the submission was analysed in test mode.
+func (s *Server) getImageSteps(w http.ResponseWriter, r *http.Request, u userView) {
+	img, ok := s.imageFor(w, r, u, newParams(r))
+	if !ok {
+		return
+	}
+	if img == nil {
+		writeError(w, http.StatusNotFound, "Image not found")
+		return
+	}
+	steps, err := s.db().ListProcessingSteps(r.Context(), img.ID)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, steps)
 }
 
 // serveFile streams a stored file with validators for conditional requests.
