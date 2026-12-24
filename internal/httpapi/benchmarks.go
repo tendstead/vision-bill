@@ -610,8 +610,8 @@ func (s *Server) compareBenchmarks(w http.ResponseWriter, r *http.Request, _ use
 			ids = append(ids, u)
 		}
 	}
-	if len(errs) == 0 && (len(ids) < 1 || len(ids) > 10) {
-		errs.add(fieldError{Type: "value_error", Loc: []any{"query", "runs"}, Msg: "Value error, runs must list 1 to 10 distinct run ids", Input: raw})
+	if len(errs) == 0 && (len(ids) < 1 || len(ids) > 20) {
+		errs.add(fieldError{Type: "value_error", Loc: []any{"query", "runs"}, Msg: "Value error, runs must list 1 to 20 distinct run ids", Input: raw})
 	}
 	p := newParams(r)
 	scoring := p.scoring()

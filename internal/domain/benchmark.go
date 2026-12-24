@@ -2,23 +2,25 @@ package domain
 
 // BenchmarkRun is a durable benchmark request and its state.
 type BenchmarkRun struct {
-	ID                 string         `json:"id"`
-	Status             string         `json:"status"`
-	ModelIDs           []string       `json:"model_ids"`
-	ReceiptIDs         []string       `json:"receipt_ids"`
-	DatasetFingerprint string         `json:"dataset_fingerprint"`
-	PromptVersion      string         `json:"prompt_version"`
-	ScoringVersion     string         `json:"scoring_version"`
-	CouncilPolicy      string         `json:"council_policy"`
-	ApplyCouncilFlags  bool           `json:"apply_council_flags"`
-	CreatedAt          Timestamp      `json:"created_at"`
-	CompletedAt        *Timestamp     `json:"completed_at"`
-	Experiment         map[string]any `json:"experiment"`
-	ParentRunID        *string        `json:"parent_run_id"`
-	Label              *string        `json:"label"`
-	ComparisonID       *string        `json:"comparison_id"`
-	ComparisonArm      *string        `json:"comparison_arm"`
-	VariantIndex       *int           `json:"variant_index"`
+	ID                 string             `json:"id"`
+	Status             string             `json:"status"`
+	ModelIDs           []string           `json:"model_ids"`
+	ReceiptIDs         []string           `json:"receipt_ids"`
+	DatasetFingerprint string             `json:"dataset_fingerprint"`
+	PromptVersion      string             `json:"prompt_version"`
+	ScoringVersion     string             `json:"scoring_version"`
+	CouncilPolicy      string             `json:"council_policy"`
+	ApplyCouncilFlags  bool               `json:"apply_council_flags"`
+	CreatedAt          Timestamp          `json:"created_at"`
+	CompletedAt        *Timestamp         `json:"completed_at"`
+	Experiment         map[string]any     `json:"experiment"`
+	ParentRunID        *string            `json:"parent_run_id"`
+	Label              *string            `json:"label"`
+	ComparisonID       *string            `json:"comparison_id"`
+	ComparisonArm      *string            `json:"comparison_arm"`
+	VariantIndex       *int               `json:"variant_index"`
+	BenchmarkID        string             `json:"benchmark_id"`
+	ModelDigests       map[string]*string `json:"model_digests"`
 }
 
 // BenchmarkSummary aggregates one model's results within a run.

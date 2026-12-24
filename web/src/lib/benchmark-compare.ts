@@ -38,6 +38,8 @@ export type CompareSummary = {
 };
 export type CompareRunInfo = {
 	id: string;
+	benchmark_id: string;
+	model_digests: Record<string, string | null>;
 	status: string;
 	model_ids: string[];
 	receipt_ids: string[];
@@ -119,12 +121,134 @@ export type Series = {
 
 export const seriesKey = (runId: string, modelId: string) => `${runId}|${modelId}`;
 export const shortId = (id: string) => id.slice(0, 8);
-export const runName = (run: CompareRunInfo) =>
-	run.label ??
-	run.comparison_arm ??
-	(run.experiment?.options?.numbers_only
+const createdTime = (run: Pick<CompareRunInfo, 'created_at'>) => {
+	const time = new Date(run.created_at).getTime();
+	return Number.isNaN(time) ? 0 : time;
+};
+/** Note if set, else date and time, so entries of the same model stay apart. */
+export const runName = (run: CompareRunInfo) => {
+	if (run.label) return run.label;
+	if (run.comparison_arm) return run.comparison_arm;
+	const date = run.created_at ? new Date(run.created_at) : null;
+	if (date && !Number.isNaN(date.getTime())) {
+		return `${run.experiment?.options?.numbers_only ? 'Numbers only · ' : ''}${date.toLocaleString()}`;
+	}
+	return run.experiment?.options?.numbers_only
 		? `Numbers only · #${shortId(run.id)}`
-		: `#${shortId(run.id)}`);
+		: `#${shortId(run.id)}`;
+};
+
+export type BenchmarkGroup<T extends CompareRunInfo> = {
+	benchmarkId: string;
+	/** Newest first. */
+	entries: T[];
+	newest: T;
+	oldest: T;
+};
+
+/** Groups the runs of each benchmark, newest activity first. */
+export function groupBenchmarks<T extends CompareRunInfo>(runs: T[]): BenchmarkGroup<T>[] {
+	const byId = new Map<string, { run: T; index: number }[]>();
+	for (const [index, run] of runs.entries()) {
+		const key = run.benchmark_id;
+		const list = byId.get(key) ?? [];
+		list.push({ run, index });
+		byId.set(key, list);
+	}
+	const groups = [...byId.entries()].map(([benchmarkId, list]) => {
+		const entries = list
+			.sort((a, b) => createdTime(b.run) - createdTime(a.run) || a.index - b.index)
+			.map(({ run }) => run);
+		return { benchmarkId, entries, newest: entries[0], oldest: entries[entries.length - 1] };
+	});
+	// Array sort is stable, so equal activity keeps first-seen order.
+	return groups.sort((a, b) => createdTime(b.newest) - createdTime(a.newest));
+}
+
+/** Picker text: oldest entry's name and date, receipt count, entry count. */
+export function benchmarkOptionLabel(group: BenchmarkGroup<CompareRunInfo>): string {
+	const { oldest, entries } = group;
+	const name = runName(oldest);
+	const date = new Date(oldest.created_at).toLocaleString();
+	return [
+		name,
+		...(name.endsWith(date) ? [] : [date]),
+		`${oldest.receipt_ids.length} ${oldest.receipt_ids.length === 1 ? 'receipt' : 'receipts'}`,
+		`${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`
+	].join(' · ');
+}
+
+/**
+ * Default shown entries for a benchmark: every other entry, newest first,
+ * except those whose numbers_only mode differs from the active entry.
+ * At most maxShown entries in total, including the active one.
+ */
+export function defaultOthersForBenchmark<T extends CompareRunInfo>(
+	entries: T[],
+	activeId: string,
+	maxShown = 20
+): string[] {
+	const active = entries.find((entry) => entry.id === activeId);
+	const activeNumbersOnly = active?.experiment?.options?.numbers_only === true;
+	return [...entries]
+		.sort((a, b) => createdTime(b) - createdTime(a))
+		.filter(
+			(entry) =>
+				entry.id !== activeId &&
+				(entry.experiment?.options?.numbers_only === true) === activeNumbersOnly
+		)
+		.slice(0, Math.max(0, maxShown - 1))
+		.map((entry) => entry.id);
+}
+
+export const hasInstructionChange = (candidate: Candidate | undefined): boolean =>
+	candidate?.reasons.some(
+		(reason) => reason.code === 'prompt_changed' || reason.code === 'schema_changed'
+	) ?? false;
+
+export function duplicateModelWarning(
+	entries: CompareRunInfo[],
+	modelId: string,
+	availableDigest: string | null | undefined
+): string | null {
+	const withModel = entries.filter((entry) => entry.model_ids.includes(modelId));
+	if (!withModel.length) return null;
+	const newest = [...withModel].sort((a, b) => createdTime(b) - createdTime(a))[0];
+	const date = new Date(newest.created_at);
+	const dateText = Number.isNaN(date.getTime()) ? newest.created_at : date.toLocaleString();
+	const entryDigest = newest.model_digests[modelId];
+	const version =
+		entryDigest && availableDigest
+			? entryDigest === availableDigest
+				? 'The model has not changed since then.'
+				: 'The model has been updated since then.'
+			: 'The server does not report versions, so an update cannot be detected.';
+	return `Already in the results (${dateText}). Are you sure you want to test it again? It is added as a second entry. ${version}`;
+}
+
+export type AddModelRequestBody = {
+	model_ids: string[];
+	label?: string;
+	experiment: { numbers_only?: boolean; scoring?: ScoringOptions };
+};
+
+export function addModelRequestBody(input: {
+	modelIds: string[];
+	label?: string | null;
+	numbersOnly: boolean;
+	activeNumbersOnly: boolean;
+	appliedScoring?: ScoringOptions | null;
+}): AddModelRequestBody {
+	const label = input.label?.trim() ?? '';
+	return {
+		model_ids: input.modelIds,
+		...(label ? { label } : {}),
+		experiment: {
+			...(input.numbersOnly !== input.activeNumbersOnly ? { numbers_only: input.numbersOnly } : {}),
+			...(input.appliedScoring ? { scoring: input.appliedScoring } : {})
+		}
+	};
+}
 
 /** Model colors and run markers are shared across charts. */
 export function buildSeries(cmp: Comparison): Series[] {

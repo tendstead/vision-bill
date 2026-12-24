@@ -7,7 +7,7 @@ import { uploadFixture } from '../helpers/ui';
 test.describe('admin: benchmark results, comparison and failures', () => {
 	stubGuard();
 
-	test('rerun, compare only comparable runs, charts and receipt links', async ({
+	test('add the same model again, compare only comparable entries, charts and receipt links', async ({
 		page,
 		context
 	}) => {
@@ -34,27 +34,42 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		const otherId = await create(receiptB, 'other receipts');
 		await expect.poll(() => terminal(otherId), { timeout: 60_000 }).toBe(1);
 
-		// The newest run is selected; a run on other receipts is not selectable and says why.
+		// The newest benchmark is selected; a run on other receipts is not selectable and says why.
 		await page.goto('/benchmarks/results');
 		await expect(page.getByTestId('run-picker')).toContainText('other receipts');
-		await page.getByText('Add a run', { exact: true }).click();
+		await page.getByText('Compare with another benchmark', { exact: true }).click();
 		const blocked = page.locator('label[data-blocked="true"]').filter({ hasText: 'baseline' });
 		await expect(blocked.getByRole('checkbox')).toBeDisabled();
 		await expect(blocked).toHaveAttribute('title', /Different receipt inputs/);
 
-		// Select the baseline run and rerun it: its rerun is comparable with it.
-		await page.getByTestId('run-picker').getByRole('combobox').selectOption(baselineId);
-		await page.getByPlaceholder('e.g. after model update, ngl 20').fill('second try');
-		await page.getByRole('button', { name: 'Rerun with the same inputs' }).click();
-		await expect(page.getByRole('status')).toContainText('Queued rerun');
+		// Select the baseline benchmark and add the same model again.
+		const baselineBenchmark = (
+			(await (await context.request.get(`/api/v1/benchmarks/${baselineId}`)).json()) as {
+				run: { benchmark_id: string };
+			}
+		).run.benchmark_id;
+		await page.getByTestId('run-picker').getByRole('combobox').selectOption(baselineBenchmark);
+		await expect(page.getByTestId('add-model')).toBeVisible();
+		const warning = page.getByRole('button', { name: /Warning: e2e-vision/ });
+		await warning.focus();
+		await expect(page.getByRole('tooltip')).toContainText('Already in the results');
+		await expect(page.getByRole('tooltip')).toContainText(
+			'Are you sure you want to test it again?'
+		);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('tooltip')).toHaveCount(0);
+		await page.getByTestId('add-model').getByRole('checkbox', { name: 'e2e-vision' }).check();
+		await page.getByPlaceholder('e.g. after model update').fill('second try');
+		await page.getByRole('button', { name: 'Add to benchmark' }).click();
+		await expect(page.getByRole('status')).toContainText('Queued 1 model(s).');
 		await expect(page.getByText('1 / 1')).toBeVisible({ timeout: 60_000 });
 
-		const original = page.locator('label').filter({ hasText: 'baseline' });
-		await expect(original.getByRole('checkbox')).toBeEnabled();
+		// Both entries of the benchmark are shown without ticking anything.
+		await expect(page.getByTestId('benchmark-entries')).toContainText('baseline');
+		await expect(page.getByTestId('benchmark-entries')).toContainText('second try');
 		await expect(
 			page.locator('label').filter({ hasText: 'other receipts' }).getByRole('checkbox')
 		).toBeDisabled();
-		await original.getByRole('checkbox').check();
 
 		await expect(page.getByTestId('comparability')).toContainText('Directly comparable');
 		await expect(page).toHaveURL(/run=.*&with=/);
@@ -114,9 +129,11 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		const { id } = (await run.json()) as { id: string };
 		await page.goto(`/benchmarks/results?run=${id}`);
 		await expect(page.getByText('1 / 1')).toBeVisible();
-		await page.getByPlaceholder('e.g. after model update, ngl 20').fill('Numbers experiment');
-		await page.getByRole('button', { name: /rerun.*numbers/i }).click();
-		await expect(page.getByRole('status')).toContainText('Queued rerun');
+		await page.getByTestId('add-model').getByRole('checkbox', { name: 'e2e-vision' }).check();
+		await page.getByPlaceholder('e.g. after model update').fill('Numbers experiment');
+		await page.getByTestId('add-model').getByRole('checkbox', { name: 'Numbers only' }).check();
+		await page.getByRole('button', { name: 'Add to benchmark' }).click();
+		await expect(page.getByRole('status')).toContainText('Queued 1 model(s).');
 		await expect(page.getByText('1 / 1')).toBeVisible();
 		await expect(page.getByTestId('comparability')).toContainText('Extraction mode changed');
 		const summary = page.getByTestId('summary-table');

@@ -44,13 +44,42 @@ test.describe('admin: benchmarks', () => {
 		await expect(payment).toContainText('Correct');
 		await page.getByRole('checkbox', { name: 'Address' }).uncheck();
 		await expect(page.getByRole('row', { name: /^Address / })).toContainText('Not counted');
-		await page.getByRole('button', { name: "Back to the run's own fields" }).click();
+		await page.getByRole('button', { name: "Back to the entry's own fields" }).click();
 		await expect(payment).toContainText('Not counted');
 		await page.getByRole('link', { name: 'Reuse these receipts and checked fields' }).click();
 		await expect(page).toHaveURL(/\/benchmarks$/);
 		await expect(page.getByPlaceholder('Comma-separated receipt UUIDs')).toHaveValue(receiptId);
 		await expect(page.getByRole('checkbox', { name: 'Payment method' })).not.toBeChecked();
 		await expect(page.getByRole('checkbox', { name: 'Merchant', exact: true })).toBeChecked();
+	});
+
+	test('add the same model again through Add models with a warning', async ({ page, context }) => {
+		test.setTimeout(180_000);
+		await loginAdmin(context);
+		const receiptId = await uploadFixture(page, context, await loadFixture('a'));
+		const run = await context.request.post('/api/v1/benchmarks', {
+			data: { model_ids: ['e2e-vision'], receipt_ids: [receiptId], label: 'first try' }
+		});
+		expect(run.status()).toBe(202);
+		const { id } = (await run.json()) as { id: string };
+		await page.goto(`/benchmarks/results?run=${id}`);
+		await expect(page.getByText('1 / 1')).toBeVisible({ timeout: 60_000 });
+		const warning = page.getByRole('button', { name: /Warning: e2e-vision/ });
+		await warning.focus();
+		await expect(page.getByRole('tooltip')).toContainText('Already in the results');
+		await expect(page.getByRole('tooltip')).toContainText(
+			'Are you sure you want to test it again?'
+		);
+		await page.keyboard.press('Escape');
+		await page.getByTestId('add-model').getByRole('checkbox', { name: 'e2e-vision' }).check();
+		await page.getByPlaceholder('e.g. after model update').fill('second try');
+		await page.getByRole('button', { name: 'Add to benchmark' }).click();
+		await expect(page.getByRole('status')).toContainText('Queued 1 model(s).');
+		await expect(page.getByText('1 / 1')).toBeVisible({ timeout: 60_000 });
+		// Both entries appear in the summary table without ticking anything.
+		const summary = page.getByTestId('summary-table');
+		await expect(summary.getByRole('row', { name: /first try/ })).toBeVisible();
+		await expect(summary.getByRole('row', { name: /second try/ })).toBeVisible();
 	});
 
 	test('receipt used in a benchmark run cannot be deleted', async ({ page, context }) => {

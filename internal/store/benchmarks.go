@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tendstead/vision-bill/internal/domain"
+	"github.com/tendstead/vision-bill/internal/ids"
 )
 
 // NewBenchmarkRun holds the values of a run to create.
@@ -35,16 +36,18 @@ type NewBenchmarkRun struct {
 
 const runCols = `id::text, status, model_ids, receipt_ids, dataset_fingerprint, prompt_version, scoring_version,
 	council_policy, apply_council_flags, created_at, completed_at, experiment_manifest,
-	parent_run_id::text, label, comparison_id::text, comparison_arm, variant_index`
+	parent_run_id::text, label, comparison_id::text, comparison_arm, variant_index,
+	benchmark_id::text, model_digests`
 
 func scanRun(row pgx.Row) (*domain.BenchmarkRun, error) {
 	var r domain.BenchmarkRun
-	var models, receipts, manifest []byte
+	var models, receipts, manifest, digests []byte
 	var created time.Time
 	var completed *time.Time
 	if err := row.Scan(&r.ID, &r.Status, &models, &receipts, &r.DatasetFingerprint, &r.PromptVersion, &r.ScoringVersion,
 		&r.CouncilPolicy, &r.ApplyCouncilFlags, &created, &completed, &manifest,
-		&r.ParentRunID, &r.Label, &r.ComparisonID, &r.ComparisonArm, &r.VariantIndex); err != nil {
+		&r.ParentRunID, &r.Label, &r.ComparisonID, &r.ComparisonArm, &r.VariantIndex,
+		&r.BenchmarkID, &digests); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
@@ -55,6 +58,12 @@ func scanRun(row pgx.Row) (*domain.BenchmarkRun, error) {
 	}
 	if err := json.Unmarshal(receipts, &r.ReceiptIDs); err != nil {
 		return nil, err
+	}
+	r.ModelDigests = map[string]*string{}
+	if string(digests) != "null" {
+		if err := json.Unmarshal(digests, &r.ModelDigests); err != nil {
+			return nil, err
+		}
 	}
 	r.CreatedAt = domain.Timestamp{Time: created}
 	r.CompletedAt = ts(completed)
@@ -107,9 +116,14 @@ func (s *Store) CreateBenchmarkRuns(ctx context.Context, news []NewBenchmarkRun)
 }
 
 func insertBenchmarkRun(ctx context.Context, tx pgx.Tx, n NewBenchmarkRun) (*domain.BenchmarkRun, error) {
+	// A rerun joins the benchmark of its parent, and the arms of a sweep share one.
+	id := ids.UUID()
+	benchmarkID := id
+	if n.ComparisonID != nil {
+		benchmarkID = *n.ComparisonID
+	}
 	if n.ParentRunID != nil {
-		var parentExists int
-		err := tx.QueryRow(ctx, `SELECT 1 FROM benchmark_runs WHERE id=$1::uuid FOR KEY SHARE`, *n.ParentRunID).Scan(&parentExists)
+		err := tx.QueryRow(ctx, `SELECT benchmark_id::text FROM benchmark_runs WHERE id=$1::uuid FOR KEY SHARE`, *n.ParentRunID).Scan(&benchmarkID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -125,16 +139,15 @@ func insertBenchmarkRun(ctx context.Context, tx pgx.Tx, n NewBenchmarkRun) (*dom
 		m := string(n.Manifest)
 		manifest = &m
 	}
-	var id string
-	if err := tx.QueryRow(ctx, `INSERT INTO benchmark_runs
-		(model_ids, receipt_ids, dataset_fingerprint, model_digests, request_timeout_seconds, council_policy,
+	if _, err := tx.Exec(ctx, `INSERT INTO benchmark_runs
+		(id, model_ids, receipt_ids, dataset_fingerprint, model_digests, request_timeout_seconds, council_policy,
 		 council_absolute_threshold, council_relative_threshold, apply_council_flags, prompt_version, scoring_version, experiment_manifest,
-		 parent_run_id, label, comparison_id, comparison_arm, variant_index)
-		VALUES ($1::jsonb,$2::jsonb,$3,$4::jsonb,$5,$6,$7::numeric,$8::numeric,$9,$10,$11,$12::jsonb,
-		        $13::uuid,$14,$15::uuid,$16,$17) RETURNING id::text`,
-		string(models), string(receipts), n.Fingerprint, string(digests), n.TimeoutSeconds, n.Policy,
+		 parent_run_id, label, comparison_id, comparison_arm, variant_index, benchmark_id)
+		VALUES ($1::uuid,$2::jsonb,$3::jsonb,$4,$5::jsonb,$6,$7,$8::numeric,$9::numeric,$10,$11,$12,$13::jsonb,
+		        $14::uuid,$15,$16::uuid,$17,$18,$19::uuid)`,
+		id, string(models), string(receipts), n.Fingerprint, string(digests), n.TimeoutSeconds, n.Policy,
 		n.AbsoluteThreshold, n.RelativeThreshold, n.ApplyFlags, n.PromptVersion, n.ScoringVersion, manifest,
-		n.ParentRunID, n.Label, n.ComparisonID, n.ComparisonArm, n.VariantIndex).Scan(&id); err != nil {
+		n.ParentRunID, n.Label, n.ComparisonID, n.ComparisonArm, n.VariantIndex, benchmarkID); err != nil {
 		return nil, err
 	}
 	for _, m := range n.ModelIDs {
