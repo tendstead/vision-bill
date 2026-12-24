@@ -64,13 +64,13 @@ test.describe('admin: benchmarks', () => {
 		const { id } = (await run.json()) as { id: string };
 		await page.goto(`/benchmarks/results?run=${id}`);
 		await expect(page.getByText('1 / 1')).toBeVisible({ timeout: 60_000 });
+		await page.getByTestId('add-model').getByText('Add models', { exact: true }).click();
 		const warning = page.getByRole('button', { name: /Warning: e2e-vision/ });
-		await warning.focus();
+		await warning.hover();
 		await expect(page.getByRole('tooltip')).toContainText('Already in the results');
 		await expect(page.getByRole('tooltip')).toContainText(
 			'Are you sure you want to test it again?'
 		);
-		await page.keyboard.press('Escape');
 		await page.getByTestId('add-model').getByRole('checkbox', { name: 'e2e-vision' }).check();
 		await page.getByPlaceholder('e.g. after model update').fill('second try');
 		await page.getByRole('button', { name: 'Add to benchmark' }).click();

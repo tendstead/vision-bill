@@ -34,7 +34,6 @@
 	let note = $state('');
 	let numbersOnly = $state(false);
 	let submitting = $state(false);
-	let openWarning = $state<string | null>(null);
 
 	// Reset the form when the active entry changes.
 	$effect(() => {
@@ -42,7 +41,6 @@
 		numbersOnly = presetNumbersOnly;
 		selected = [];
 		note = '';
-		openWarning = null;
 	});
 
 	onMount(async () => {
@@ -77,9 +75,9 @@
 	}
 </script>
 
-<div data-testid="add-model">
-	<h2 class="text-sm font-medium">Add models</h2>
-	<p class="mt-1 text-xs text-on-surface-variant">
+<details class="rounded-xl border border-outline-variant p-4" data-testid="add-model">
+	<summary class="cursor-pointer text-sm font-medium">Add models</summary>
+	<p class="mt-2 text-xs text-on-surface-variant">
 		The new entry uses the same receipts, saved values and settings as the active entry.
 	</p>
 	{#if !canExtend}
@@ -92,7 +90,7 @@
 		{#each models as model, index (model.id)}
 			{@const warning = duplicateModelWarning(entries, model.id, model.digest ?? null)}
 			{@const tooltipId = `${uid}-warning-${index}`}
-			<div class="flex flex-wrap items-center gap-2">
+			<div class="relative flex flex-wrap items-center gap-2">
 				<label class="flex items-center gap-2 text-sm">
 					<input
 						type="checkbox"
@@ -102,33 +100,23 @@
 					{model.id}
 				</label>
 				{#if warning}
-					<button
-						type="button"
-						class="rounded-full p-0.5 text-amber-700 hover:bg-surface-container dark:text-amber-400"
-						aria-label={`Warning: ${model.id} is already in the results`}
-						aria-describedby={openWarning === model.id ? tooltipId : undefined}
-						onmouseenter={() => (openWarning = model.id)}
-						onmouseleave={() => (openWarning = null)}
-						onfocus={() => (openWarning = model.id)}
-						onblur={() => (openWarning = null)}
-						onclick={() => (openWarning = model.id)}
-						onkeydown={(event) => {
-							if (event.key === 'Escape') {
-								openWarning = null;
-								event.currentTarget.blur();
-							}
-						}}
-					>
-						<Icon icon="alert" />
-					</button>
-					{#if openWarning === model.id}
+					<!-- Positioned at the icon, on narrow screens at the row. The explicit :hover also covers taps. -->
+					<span class="group flex sm:relative">
+						<button
+							type="button"
+							class="cursor-help rounded-full p-0.5 text-amber-700 dark:text-amber-400"
+							aria-label={`Warning: ${model.id} is already in the results`}
+							aria-describedby={tooltipId}
+						>
+							<Icon icon="alert" />
+						</button>
 						<span
 							id={tooltipId}
 							role="tooltip"
-							class="w-full max-w-full rounded-lg bg-surface-container-high p-2 text-xs shadow-elevation-2 sm:w-72"
+							class="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden w-72 max-w-full rounded-lg border border-outline-variant bg-surface-container-high p-2 text-xs shadow-elevation-2 group-has-focus-visible:block sm:max-w-none [.group:hover>&]:block"
 							>{warning}</span
 						>
-					{/if}
+					</span>
 				{/if}
 			</div>
 		{/each}
@@ -152,4 +140,4 @@
 			onclick={submit}>Add to benchmark</button
 		>
 	</fieldset>
-</div>
+</details>

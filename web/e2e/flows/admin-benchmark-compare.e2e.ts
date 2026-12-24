@@ -49,15 +49,26 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 			}
 		).run.benchmark_id;
 		await page.getByTestId('run-picker').getByRole('combobox').selectOption(baselineBenchmark);
-		await expect(page.getByTestId('add-model')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add to benchmark' })).toBeHidden();
+		await page.getByTestId('add-model').getByText('Add models', { exact: true }).click();
 		const warning = page.getByRole('button', { name: /Warning: e2e-vision/ });
+		const tooltip = page.getByRole('tooltip');
+		const addButton = page.getByRole('button', { name: 'Add to benchmark' });
+		const before = await addButton.boundingBox();
+		await warning.hover();
+		await expect(tooltip).toContainText('Already in the results');
+		await expect(tooltip).toContainText('Are you sure you want to test it again?');
+		expect(await addButton.boundingBox()).toEqual(before);
+		// A click does not pin the tooltip; it closes when the mouse leaves the icon.
+		await warning.click();
+		await expect(tooltip).toBeVisible();
+		await addButton.hover({ force: true });
+		await expect(tooltip).toBeHidden();
+		await page.keyboard.press('Shift+Tab');
 		await warning.focus();
-		await expect(page.getByRole('tooltip')).toContainText('Already in the results');
-		await expect(page.getByRole('tooltip')).toContainText(
-			'Are you sure you want to test it again?'
-		);
-		await page.keyboard.press('Escape');
-		await expect(page.getByRole('tooltip')).toHaveCount(0);
+		await expect(tooltip).toBeVisible();
+		await page.keyboard.press('Tab');
+		await expect(tooltip).toBeHidden();
 		await page.getByTestId('add-model').getByRole('checkbox', { name: 'e2e-vision' }).check();
 		await page.getByPlaceholder('e.g. after model update').fill('second try');
 		await page.getByRole('button', { name: 'Add to benchmark' }).click();
@@ -129,6 +140,7 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		const { id } = (await run.json()) as { id: string };
 		await page.goto(`/benchmarks/results?run=${id}`);
 		await expect(page.getByText('1 / 1')).toBeVisible();
+		await page.getByTestId('add-model').getByText('Add models', { exact: true }).click();
 		await page.getByTestId('add-model').getByRole('checkbox', { name: 'e2e-vision' }).check();
 		await page.getByPlaceholder('e.g. after model update').fill('Numbers experiment');
 		await page.getByTestId('add-model').getByRole('checkbox', { name: 'Numbers only' }).check();

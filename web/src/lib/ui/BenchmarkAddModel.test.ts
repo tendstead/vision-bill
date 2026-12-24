@@ -33,6 +33,18 @@ function stubModels(
 	);
 }
 
+it('is collapsed at first', () => {
+	stubModels();
+	render(BenchmarkAddModel, {
+		entries: [],
+		activeId: 'old',
+		numbersOnly: false,
+		canExtend: true,
+		onSubmit: vi.fn(async () => {})
+	});
+	expect(screen.getByTestId('add-model').hasAttribute('open')).toBe(false);
+});
+
 it('loads models once, none preselected, and submits the add-model body', async () => {
 	stubModels();
 	const onSubmit = vi.fn(async () => {});
@@ -80,7 +92,7 @@ it('sends numbers_only only when changed and scoring when applied', async () => 
 	});
 });
 
-it('shows the duplicate warning on focus and Escape closes it, without confirmation', async () => {
+it('describes the duplicate warning in a tooltip, without confirmation', async () => {
 	stubModels();
 	render(BenchmarkAddModel, {
 		entries: [entry],
@@ -90,18 +102,10 @@ it('shows the duplicate warning on focus and Escape closes it, without confirmat
 		onSubmit: vi.fn(async () => {})
 	});
 	const warning = await screen.findByRole('button', { name: /Warning: m1/ });
-	expect(screen.queryByRole('tooltip')).toBeNull();
-	await fireEvent.focus(warning);
 	const tooltip = screen.getByRole('tooltip');
 	expect(tooltip.textContent).toContain('Already in the results');
 	expect(tooltip.textContent).toContain('The model has not changed since then.');
 	expect(warning.getAttribute('aria-describedby')).toBe(tooltip.id);
-	// A tap enters, focuses and clicks; the tooltip must stay open.
-	await fireEvent.mouseEnter(warning);
-	await fireEvent.click(warning);
-	expect(screen.getByRole('tooltip')).toBeTruthy();
-	await fireEvent.keyDown(warning, { key: 'Escape' });
-	expect(screen.queryByRole('tooltip')).toBeNull();
 	// The checkbox stays usable and no dialog appears.
 	await fireEvent.click(screen.getByRole('checkbox', { name: 'm1' }));
 	expect(screen.getByRole('checkbox', { name: 'm1' })).toHaveProperty('checked', true);
