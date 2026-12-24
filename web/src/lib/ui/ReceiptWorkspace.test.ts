@@ -85,6 +85,65 @@ it('consumes pinch and zoomed drag events while leaving unzoomed drag available 
 	await touch('touchend', []);
 	expect(photo.style.transform).toBe('translate(30px, -20px) scale(2)');
 
-	await fireEvent.click(screen.getByRole('button', { name: 'Reset photo view' }));
+	await touch('touchstart', [
+		[50, 300],
+		[250, 300]
+	]);
+	await touch('touchmove', [
+		[125, 300],
+		[175, 300]
+	]);
+	await touch('touchend', []);
 	expect(photo.style.transform).toBe('translate(0px, 0px) scale(1)');
+});
+
+it('zooms to the mouse position and drags the zoomed photo', async () => {
+	render(ReceiptPhotoViewer, { src: '/synthetic.png', alt: 'Synthetic receipt' });
+	const photo = screen.getByRole('img', { name: 'Synthetic receipt' });
+	const frame = photo.parentElement!;
+	for (const element of [photo, frame]) {
+		Object.defineProperties(element, {
+			clientWidth: { value: 300 },
+			clientHeight: { value: 600 }
+		});
+	}
+	frame.setPointerCapture = vi.fn();
+	vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 600));
+	const wheel = async (deltaY: number) => {
+		const event = new WheelEvent('wheel', {
+			bubbles: true,
+			cancelable: true,
+			deltaY,
+			clientX: 250,
+			clientY: 300
+		});
+		await fireEvent(photo, event);
+		return event.defaultPrevented;
+	};
+	const view = () =>
+		photo.style.transform.match(/-?[\d.]+(?=px|\))/g)!.map((value) => Number(value));
+
+	expect(await wheel(100)).toBe(false);
+	expect(await wheel(-100)).toBe(true);
+	const [x, y, scale] = view();
+	expect(scale).toBeCloseTo(Math.exp(0.2));
+	expect(x).toBeCloseTo(100 - 100 * scale);
+	expect(y).toBeCloseTo(0);
+
+	const pointer = (type: string, clientX: number, clientY: number) =>
+		fireEvent(
+			photo,
+			new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0 })
+		);
+	await pointer('pointerdown', 100, 100);
+	await pointer('pointermove', 110, 120);
+	expect(view()[0]).toBeCloseTo(x + 10);
+	expect(view()[1]).toBeCloseTo(20);
+	await fireEvent(frame, new Event('lostpointercapture'));
+	await pointer('pointermove', 200, 200);
+	expect(view()[1]).toBeCloseTo(20);
+
+	expect(await wheel(100)).toBe(true);
+	expect(await wheel(100)).toBe(true);
+	expect(view()).toEqual([0, 0, 1]);
 });

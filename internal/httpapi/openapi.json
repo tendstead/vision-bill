@@ -1409,17 +1409,30 @@
      "Benchmarks"
     ],
     "summary": "Compare Benchmark Runs",
-    "description": "Compare 1-10 runs (one run gives its cells and charts without a baseline). Cells of failed or skipped tasks carry `error` and `error_kind` (timeout, unreadable, context_too_small, invalid_response, inputs_changed, missing, error). The first run is the baseline unless a run's parent is part of the comparison. Runs are directly comparable only when dataset fingerprint, model digest, prompt/schema version, scoring version and council policy match; otherwise the reasons say which part differs.",
+    "description": "Compare 1-20 runs (one run gives its cells and charts without a baseline). Cells of failed or skipped tasks carry `error` and `error_kind` (timeout, unreadable, context_too_small, invalid_response, inputs_changed, missing, error). The first run is the baseline unless a run's parent is part of the comparison. Runs are directly comparable only when dataset fingerprint, model digest, prompt/schema version, scoring version and council policy match; otherwise the reasons say which part differs.",
     "operationId": "compare_benchmark_runs_api_v1_benchmarks_compare_get",
     "parameters": [
      {
       "name": "runs",
       "in": "query",
       "required": true,
-      "description": "Comma-separated run ids (1-10).",
+      "description": "Comma-separated run ids (1-20).",
       "schema": {
        "type": "string",
        "title": "Runs"
+      }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
       }
      }
     ],
@@ -1456,6 +1469,7 @@
      "Benchmarks"
     ],
     "summary": "Individual Results",
+    "description": "Successful results list every compared value under `fields`: its path, the field name used in the scoring selection, the expected and actual value, whether it counted, and its status (correct, equivalent, wrong, missing, extra).",
     "operationId": "individual_results_api_v1_benchmarks__run_id__results_get",
     "parameters": [
      {
@@ -1489,6 +1503,19 @@
        "minimum": 0,
        "default": 0,
        "title": "Offset"
+      }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
       }
      }
     ],
@@ -1732,6 +1759,19 @@
        "format": "uuid",
        "title": "Run Id"
       }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
+      }
      }
     ],
     "responses": {
@@ -1770,7 +1810,7 @@
      "Benchmarks"
     ],
     "summary": "Rerun Benchmark",
-    "description": "Queue a new run that reuses the frozen receipts and expected values of the parent (for example after a model update or with another temperature) and records parent_run_id. Receipts deleted since are left out; deleted or changed receipts and photos are listed in `changes`.",
+    "description": "Queue a new run that reuses the frozen receipts and expected values of the parent (for example after a model update or with another temperature) and records parent_run_id. It adds an entry to the benchmark of that run, sharing its benchmark_id. Receipts deleted since are left out; deleted or changed receipts and photos are listed in `changes`.",
     "operationId": "rerun_benchmark_api_v1_benchmarks__run_id__rerun_post",
     "parameters": [
      {
@@ -2913,6 +2953,25 @@
        }
       ],
       "title": "Variant Index"
+     },
+     "benchmark_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Benchmark Id"
+     },
+     "model_digests": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "object",
+      "title": "Model Digests"
      }
     },
     "type": "object",
@@ -2926,7 +2985,9 @@
      "scoring_version",
      "council_policy",
      "apply_council_flags",
-     "created_at"
+     "created_at",
+     "benchmark_id",
+     "model_digests"
     ],
     "title": "BenchmarkRun"
    },
@@ -3628,10 +3689,72 @@
       ],
       "title": "Provider Options",
       "description": "Whitelisted per-request inference options; see GET /benchmarks/provider-options. null or {} clears them on a rerun."
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BenchmarkScoringOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the run counts. Reruns keep the parent's selection unless this is sent; null or {} checks every field."
      }
     },
     "type": "object",
     "title": "ExperimentOptions"
+   },
+   "BenchmarkScoringOptions": {
+    "properties": {
+     "ignore": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "merchant_name",
+        "merchant_address",
+        "receipt_number",
+        "date",
+        "time",
+        "currency",
+        "payment_method",
+        "subtotal",
+        "discount_total",
+        "tax_total",
+        "tip",
+        "total",
+        "line_items.description",
+        "line_items.quantity",
+        "line_items.unit_price",
+        "line_items.total_price",
+        "line_items.deposit",
+        "taxes.name",
+        "taxes.rate",
+        "taxes.amount",
+        "category",
+        "line_items.spending_category",
+        "line_items.tags"
+       ]
+      },
+      "title": "Ignore",
+      "description": "Fields left out of every score. The model still extracts them."
+     },
+     "merge_card_payments": {
+      "type": "boolean",
+      "title": "Merge Card Payments",
+      "default": false,
+      "description": "Count credit_card and debit_card as the same payment method."
+     },
+     "merge_identical_rows": {
+      "type": "boolean",
+      "title": "Merge Identical Rows",
+      "default": false,
+      "description": "Compare the sums of line items with the same name and unit price, so combined and separate rows count as the same. Numbers-only rows have no names and are combined by unit price."
+     }
+    },
+    "type": "object",
+    "title": "BenchmarkScoringOptions"
    },
    "ExtractionPipeline": {
     "type": "string",
@@ -5418,6 +5541,17 @@
       ],
       "title": "Provider Options",
       "description": "Whitelisted per-request inference options; see GET /benchmarks/provider-options. null or {} clears them on a rerun."
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BenchmarkScoringOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the run counts. Reruns keep the parent's selection unless this is sent; null or {} checks every field."
      }
     },
     "type": "object",
@@ -5585,6 +5719,25 @@
       ],
       "title": "Variant Index"
      },
+     "benchmark_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Benchmark Id"
+     },
+     "model_digests": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "object",
+      "title": "Model Digests"
+     },
      "changes": {
       "items": {
        "$ref": "#/components/schemas/BenchmarkRerunChange"
@@ -5605,6 +5758,8 @@
      "council_policy",
      "apply_council_flags",
      "created_at",
+     "benchmark_id",
+     "model_digests",
      "changes"
     ],
     "title": "BenchmarkRerunResult"

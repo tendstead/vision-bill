@@ -262,6 +262,20 @@ func parseExperiment(raw any, loc ...any) (benchmark.ExperimentOverride, validat
 			eb.fail("provider_options", "dict_type", "Input should be a valid dictionary", raw, nil)
 		}
 	}
+	if raw, ok := em["scoring"]; ok {
+		ov.Scoring = &benchmark.ScoringOptions{}
+		switch so := raw.(type) {
+		case nil:
+		case map[string]any:
+			sb := &bodyReader{m: so, loc: append(append([]any{}, loc...), "scoring")}
+			ov.Scoring.Ignore = sb.stringList("ignore", false)
+			ov.Scoring.MergeCardPayments = sb.optBool("merge_card_payments", false)
+			ov.Scoring.MergeIdenticalRows = sb.optBool("merge_identical_rows", false)
+			eb.errs = append(eb.errs, sb.errs...)
+		default:
+			eb.fail("scoring", "dict_type", "Input should be a valid dictionary", raw, nil)
+		}
+	}
 	return ov, eb.errs
 }
 
@@ -384,14 +398,29 @@ func (s *Server) listBenchmarks(w http.ResponseWriter, r *http.Request, _ userVi
 	writeJSON(w, http.StatusOK, runs[offset:end])
 }
 
+// scoring reads the optional field selection that finished runs are scored by.
+func (p *params) scoring() *benchmark.ScoringOptions {
+	raw, ok := p.has("scoring")
+	if !ok {
+		return nil
+	}
+	o, err := benchmark.ParseScoring(raw)
+	if err != nil {
+		p.fail("query", "scoring", "value_error", "Value error, "+err.Error(), raw, nil)
+		return nil
+	}
+	return o
+}
+
 func (s *Server) benchmarkResults(w http.ResponseWriter, r *http.Request, _ userView) {
 	p := newParams(r)
 	id := p.pathUUID("run_id")
 	limit, offset := p.intParam("limit", 50, 1, 200), p.intParam("offset", 0, 0, 0)
+	scoring := p.scoring()
 	if !p.ok(w) {
 		return
 	}
-	res, err := s.opts.Benchmarks.Results(r.Context(), id, limit, offset)
+	res, err := s.opts.Benchmarks.Results(r.Context(), id, limit, offset, scoring)
 	if errors.Is(err, benchmark.ErrRunNotFound) {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -582,14 +611,16 @@ func (s *Server) compareBenchmarks(w http.ResponseWriter, r *http.Request, _ use
 			ids = append(ids, u)
 		}
 	}
-	if len(errs) == 0 && (len(ids) < 1 || len(ids) > 10) {
-		errs.add(fieldError{Type: "value_error", Loc: []any{"query", "runs"}, Msg: "Value error, runs must list 1 to 10 distinct run ids", Input: raw})
+	if len(errs) == 0 && (len(ids) < 1 || len(ids) > 20) {
+		errs.add(fieldError{Type: "value_error", Loc: []any{"query", "runs"}, Msg: "Value error, runs must list 1 to 20 distinct run ids", Input: raw})
 	}
-	if len(errs) > 0 {
+	p := newParams(r)
+	scoring := p.scoring()
+	if errs = append(errs, p.errs...); len(errs) > 0 {
 		errs.write(w)
 		return
 	}
-	res, err := s.opts.Benchmarks.Compare(r.Context(), ids)
+	res, err := s.opts.Benchmarks.Compare(r.Context(), ids, scoring)
 	switch {
 	case errors.Is(err, benchmark.ErrRunNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
@@ -604,11 +635,11 @@ func (s *Server) compareBenchmarks(w http.ResponseWriter, r *http.Request, _ use
 
 func (s *Server) compareCandidates(w http.ResponseWriter, r *http.Request, _ userView) {
 	p := newParams(r)
-	id := p.pathUUID("run_id")
+	id, scoring := p.pathUUID("run_id"), p.scoring()
 	if !p.ok(w) {
 		return
 	}
-	res, err := s.opts.Benchmarks.CompareCandidates(r.Context(), id)
+	res, err := s.opts.Benchmarks.CompareCandidates(r.Context(), id, scoring)
 	switch {
 	case errors.Is(err, benchmark.ErrRunNotFound), errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "Benchmark run not found")

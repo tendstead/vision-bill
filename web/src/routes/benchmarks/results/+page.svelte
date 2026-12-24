@@ -11,13 +11,24 @@
 	import BenchmarkDumbbell from '$lib/ui/BenchmarkDumbbell.svelte';
 	import BenchmarkLatencyStrip from '$lib/ui/BenchmarkLatencyStrip.svelte';
 	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
+	import BenchmarkEntries from '$lib/ui/BenchmarkEntries.svelte';
+	import BenchmarkAddModel from '$lib/ui/BenchmarkAddModel.svelte';
 	import type { IndividualResult } from '$lib/benchmark-experiments';
+	import BenchmarkScoringControls from '$lib/ui/BenchmarkScoringControls.svelte';
 	import {
+		checksSomething,
+		sameScoring,
+		scoringSummary,
+		type ScoringOptions
+	} from '$lib/benchmark-scoring';
+	import {
+		benchmarkOptionLabel,
 		buildSeries,
 		candidateHint,
 		candidateTooltip,
 		cellFor,
 		comparisonWithMetric,
+		defaultOthersForBenchmark,
 		deltaTone,
 		failureHelp,
 		failureLabel,
@@ -26,12 +37,14 @@
 		formatPercent,
 		formatPoints,
 		formatSignedMs,
+		groupBenchmarks,
 		groupSeries,
 		orderForCompare,
 		reasonTitle,
 		runName,
 		shortId,
 		truncateMiddle,
+		type AddModelRequestBody,
 		type Candidate,
 		type CompareRunInfo,
 		type Comparison,
@@ -92,21 +105,25 @@
 	);
 	const selection = $derived(main ? orderForCompare(runs, [...others, main]) : []);
 	const activeRun = $derived(runs.find((r) => r.id === main));
-	const originalRun = $derived(
-		runs.find((r) => r.id === activeRun?.parent_run_id && candidates[r.id]?.selectable)
+	const benchmarks = $derived(groupBenchmarks(runs));
+	const activeBenchmark = $derived(
+		benchmarks.find((group) => group.entries.some((entry) => entry.id === main))
 	);
+	const benchmarkEntries = $derived(activeBenchmark?.entries ?? []);
+	const benchmarkEntriesOldestFirst = $derived([...benchmarkEntries].reverse());
+	const isSameBenchmark = (run: Run) => run.benchmark_id === activeRun?.benchmark_id;
 	const selectedRuns = $derived(
 		selection
 			.filter((id) => id !== main)
 			.flatMap((id) => {
 				const run = runs.find((item) => item.id === id);
-				return run ? [run] : [];
+				return run && !isSameBenchmark(run) ? [run] : [];
 			})
 	);
 	let runSearch = $state('');
 	const availableRuns = $derived(
 		runs.filter((run) => {
-			if (run.id === main || run.id === originalRun?.id || others.includes(run.id)) return false;
+			if (run.id === main || others.includes(run.id) || isSameBenchmark(run)) return false;
 			const text = [runName(run), run.id, ...run.model_ids].join(' ').toLowerCase();
 			return runSearch
 				.trim()
@@ -132,6 +149,25 @@
 	const fmt = (value: number | null | undefined, digits = 1) =>
 		value == null ? '—' : value.toFixed(digits);
 
+	// Another field selection for the finished runs shown here. The server scores them again from
+	// their stored values; null keeps each run's own selection.
+	let shownScoring = $state<ScoringOptions | null>(null),
+		appliedScoring = $state<ScoringOptions | null>(null);
+	const ownScoring = $derived(activeRun?.experiment?.options?.scoring ?? {});
+	const extraction = $derived({
+		numbersOnly: activeRun?.experiment?.options?.numbers_only === true,
+		includeClassification: activeRun?.experiment?.options?.include_classification !== false
+	});
+	const scoringQuery = () =>
+		appliedScoring ? `&scoring=${encodeURIComponent(JSON.stringify(appliedScoring))}` : '';
+	function showScoring(next: ScoringOptions | null) {
+		shownScoring = next && !sameScoring(next, ownScoring) ? next : null;
+		if (shownScoring && !checksSomething(shownScoring, extraction)) return;
+		appliedScoring = shownScoring;
+		void reload();
+		void loadDetails(detailsOffset);
+	}
+
 	async function getJson<T>(url: string, what: string): Promise<T> {
 		const response = await fetch(url);
 		if (!response.ok) {
@@ -140,7 +176,7 @@
 		}
 		return (await response.json()) as T;
 	}
-	const maxComparisonRuns = 10;
+	const maxComparisonRuns = 20;
 	const maxOtherRuns = maxComparisonRuns - 1;
 	let mounted = false;
 	let mainVersion = 0,
@@ -149,7 +185,8 @@
 		loadingResults = false;
 	let candidateSignature: string | null = null;
 	let requestedOthers: string[] | null = null;
-	const runsSignature = () => runs.map((run) => `${run.id}:${run.status}`).join(',');
+	const runsSignature = () =>
+		runs.map((run) => `${run.id}:${run.status}`).join(',') + scoringQuery();
 
 	function syncUrl() {
 		const query = main ? `?run=${main}${others.length ? `&with=${others.join(',')}` : ''}` : '';
@@ -169,15 +206,18 @@
 	}
 	async function loadCandidates(id: string, signature: string, current: () => boolean) {
 		const list = await getJson<Candidate[]>(
-			`/api/v1/benchmarks/${id}/candidates`,
+			`/api/v1/benchmarks/${id}/candidates?${scoringQuery().slice(1)}`,
 			'comparable runs'
 		);
 		if (!current()) return;
 		candidates = Object.fromEntries(list.map((candidate) => [candidate.run_id, candidate]));
 		candidateSignature = signature;
-		const known = new Set(runs.map((run) => run.id));
 		const valid = [...new Set(requestedOthers ?? others)]
-			.filter((other) => other !== id && known.has(other) && candidates[other]?.selectable)
+			.filter((other) => {
+				const run = runs.find((item) => item.id === other);
+				// Only entries of other benchmarks need to be selectable.
+				return run && other !== id && (isSameBenchmark(run) || candidates[other]?.selectable);
+			})
 			.slice(0, maxOtherRuns);
 		requestedOthers = null;
 		setOthers(valid);
@@ -198,7 +238,7 @@
 		}
 		if (!current()) return;
 		const next = await getJson<Comparison>(
-			`/api/v1/benchmarks/compare?runs=${selection.join(',')}`,
+			`/api/v1/benchmarks/compare?runs=${selection.join(',')}${scoringQuery()}`,
 			'the comparison'
 		);
 		if (!current()) return;
@@ -231,18 +271,26 @@
 			: '';
 		loadingResults = false;
 	}
-	function chooseMain(id: string | null, compareWith: string[] = []) {
+	function chooseMain(id: string | null, compareWith?: string[]) {
 		if (id !== null && !runs.some((run) => run.id === id)) return;
 		mainVersion++;
 		main = id;
-		others = [];
+		// Undefined means the benchmark default; an array is an explicit `with`.
+		others =
+			id && compareWith === undefined
+				? defaultOthersForBenchmark(
+						groupBenchmarks(runs).find((group) => group.entries.some((entry) => entry.id === id))
+							?.entries ?? [],
+						id
+					)
+				: [];
 		candidates = {};
 		candidateSignature = null;
-		requestedOthers = compareWith;
+		requestedOthers = compareWith ?? null;
+		shownScoring = appliedScoring = null;
 		status = null;
 		comparison = null;
 		error = '';
-		rerunLabel = '';
 		rerunNotice = '';
 		rerunError = '';
 		changes = [];
@@ -257,10 +305,16 @@
 			loadingResults = false;
 		}
 	}
+	function chooseBenchmark(benchmarkId: string) {
+		const group = groupBenchmarks(runs).find((item) => item.benchmarkId === benchmarkId);
+		if (group) chooseMain(group.newest.id);
+	}
 	function toggle(id: string) {
 		if (others.includes(id)) {
 			setOthers(others.filter((other) => other !== id));
-		} else if (id !== main && candidates[id]?.selectable && others.length < maxOtherRuns) {
+		} else if (id !== main && others.length < maxOtherRuns) {
+			const run = runs.find((item) => item.id === id);
+			if (!run || (!isSameBenchmark(run) && !candidates[id]?.selectable)) return;
 			setOthers([...others, id]);
 		} else {
 			return;
@@ -296,7 +350,7 @@
 		detailsError = '';
 		try {
 			const next = await getJson<IndividualResult[]>(
-				`/api/v1/benchmarks/${detailsRun}/results?limit=50&offset=${offset}`,
+				`/api/v1/benchmarks/${detailsRun}/results?limit=50&offset=${offset}${scoringQuery()}`,
 				'individual results'
 			);
 			if (!current()) return;
@@ -313,50 +367,59 @@
 		}
 	}
 
-	// Rerun the main run with the same frozen inputs.
+	// Add an entry to a benchmark with the same frozen inputs.
 	type Change = { receipt_id: string; change: string; detail: string };
-	let rerunLabel = $state(''),
-		rerunning = $state(false),
+	let rerunning = $state(false),
 		changes = $state<Change[]>([]),
 		rerunNotice = $state(''),
 		rerunError = $state('');
-	async function rerun(numbersOnly?: boolean) {
-		const id = main;
-		if (!id || status?.run.id !== id || !status.run.experiment || rerunning) return;
+	async function submitRerun(
+		sourceId: string,
+		body: Partial<AddModelRequestBody>,
+		preserveShown: string[],
+		modelCount: number
+	) {
+		if (rerunning) return;
 		const version = mainVersion;
 		const current = () => mounted && version === mainVersion;
-		const label = rerunLabel.trim();
 		rerunning = true;
 		rerunNotice = '';
 		rerunError = '';
 		changes = [];
 		try {
-			const response = await fetch(`/api/v1/benchmarks/${id}/rerun`, {
+			const response = await fetch(`/api/v1/benchmarks/${sourceId}/rerun`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					...(label ? { label } : {}),
-					...(numbersOnly === undefined ? {} : { experiment: { numbers_only: numbersOnly } })
-				})
+				body: JSON.stringify(body)
 			});
-			const body = (await response.json().catch(() => null)) as
+			const result = (await response.json().catch(() => null)) as
 				(Run & { changes?: Change[]; detail?: unknown }) | null;
-			if (!response.ok || !body?.id) {
-				throw new Error(typeof body?.detail === 'string' ? body.detail : 'Unable to rerun.');
+			if (!response.ok || !result?.id) {
+				throw new Error(typeof result?.detail === 'string' ? result.detail : 'Unable to rerun.');
 			}
 			if (!current()) return;
 			// The POST returns the created run. An older list request must not replace it.
-			const { changes: receiptChanges, ...run } = body;
+			const { changes: receiptChanges, ...run } = result;
 			runListVersion++;
 			runs = [run, ...runs.filter((other) => other.id !== run.id)];
-			chooseMain(run.id, [id]);
+			chooseMain(run.id, preserveShown);
 			changes = receiptChanges ?? [];
-			rerunNotice = `Queued rerun #${run.id}.`;
+			rerunNotice = `Queued ${modelCount} model(s).`;
 		} catch (cause) {
 			if (current()) rerunError = cause instanceof Error ? cause.message : 'Unable to rerun.';
 		} finally {
 			if (mounted) rerunning = false;
 		}
+	}
+	async function addModels(body: AddModelRequestBody) {
+		const id = main;
+		if (!id || status?.run.id !== id || !status.run.experiment) return;
+		await submitRerun(id, body, [...others, id], body.model_ids.length);
+	}
+	async function runAgain(id: string) {
+		const source = runs.find((run) => run.id === id);
+		if (!source?.experiment) return;
+		await submitRerun(id, {}, [...others, main ?? '', id].filter(Boolean), source.model_ids.length);
 	}
 
 	type RunAction = 'pause' | 'resume' | 'stop' | 'delete';
@@ -383,7 +446,7 @@
 			if (!response.ok) {
 				const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
 				throw new Error(
-					typeof body?.detail === 'string' ? body.detail : `Unable to ${action} the run.`
+					typeof body?.detail === 'string' ? body.detail : `Unable to ${action} the entry.`
 				);
 			}
 			const updated = action === 'delete' ? null : ((await response.json()) as Run);
@@ -394,9 +457,14 @@
 				runs = runs.map((run) => (run.id === id ? updated : run));
 				if (status?.run.id === id) status = { ...status, run: updated };
 			} else {
+				const deleted = runs.find((run) => run.id === id);
 				runs = runs.filter((run) => run.id !== id);
 				if (main === id) {
-					chooseMain(runs[0]?.id ?? null, others);
+					const remaining = deleted
+						? groupBenchmarks(runs).find((group) => group.benchmarkId === deleted.benchmark_id)
+								?.newest
+						: undefined;
+					chooseMain(remaining?.id ?? groupBenchmarks(runs)[0]?.newest.id ?? null);
 					return;
 				}
 				setOthers(others.filter((other) => other !== id));
@@ -405,7 +473,7 @@
 		} catch (cause) {
 			if (mounted && version === mainVersion) {
 				confirmation = null;
-				controlError = cause instanceof Error ? cause.message : `Unable to ${action} the run.`;
+				controlError = cause instanceof Error ? cause.message : `Unable to ${action} the entry.`;
 			}
 		} finally {
 			if (mounted) controlling = false;
@@ -416,17 +484,26 @@
 		const version = ++runListVersion;
 		const next = await getJson<Run[]>('/api/v1/benchmarks?limit=200', 'benchmark runs');
 		if (!mounted || version !== runListVersion) return;
+		const previousMain = runs.find((run) => run.id === main);
 		runs = next;
 		if (main && !runs.some((run) => run.id === main)) {
-			chooseMain(runs[0]?.id ?? null, others);
+			const remaining = previousMain
+				? groupBenchmarks(runs).find((group) => group.benchmarkId === previousMain.benchmark_id)
+						?.newest
+				: undefined;
+			chooseMain(remaining?.id ?? groupBenchmarks(runs)[0]?.newest.id ?? null);
 			return;
 		}
 		if (!main && runs.length) {
 			const query = new URLSearchParams(window.location.search);
 			const wanted = query.get('run')?.trim().toLowerCase();
-			const start = runs.find((run) => run.id === wanted)?.id ?? runs[0].id;
-			const withRuns = (query.get('with') ?? '').split(',').map((id) => id.trim().toLowerCase());
-			chooseMain(start, withRuns);
+			const start =
+				runs.find((run) => run.id === wanted)?.id ?? groupBenchmarks(runs)[0]?.newest.id;
+			const withParam = query.get('with');
+			chooseMain(
+				start ?? null,
+				withParam === null ? undefined : withParam.split(',').map((id) => id.trim().toLowerCase())
+			);
 		}
 	}
 	onMount(() => {
@@ -471,7 +548,6 @@
 			?.deltas.find((d) => d.model_id === model);
 	const runDate = (run: Pick<CompareRunInfo, 'created_at'>) =>
 		new Date(run.created_at).toLocaleString();
-	const runOption = (run: Run) => `${runName(run)} · ${runDate(run)} · ${run.status}`;
 </script>
 
 <svelte:head><title>Benchmarks · Vision Bill</title></svelte:head>
@@ -480,7 +556,7 @@
 		<div>
 			<h1 class="text-2xl font-semibold">Benchmarks</h1>
 			<p class="mt-1 text-sm text-on-surface-variant">
-				Local-model evaluation results; select further runs to compare.
+				Local-model evaluation results; select further entries to compare.
 			</p>
 		</div>
 		<a
@@ -492,28 +568,44 @@
 	{#if loaded && runs.length === 0}<div
 			class="mt-6 rounded-xl border border-dashed border-outline-variant p-8 text-center text-sm text-on-surface-variant"
 		>
-			No benchmark runs yet.
+			No benchmarks yet.
 		</div>{/if}
 
 	{#if main}
 		<div class="mt-6 rounded-xl border border-outline-variant p-4" data-testid="run-picker">
 			<label class="block max-w-2xl text-sm font-medium"
-				>Run
+				>Benchmark
 				<select
 					class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2"
-					value={main}
-					onchange={(event) => chooseMain(event.currentTarget.value)}
-					>{#each runs as run (run.id)}<option value={run.id}>{runOption(run)}</option
+					value={activeBenchmark?.benchmarkId ?? ''}
+					onchange={(event) => chooseBenchmark(event.currentTarget.value)}
+					>{#each benchmarks as group (group.benchmarkId)}<option value={group.benchmarkId}
+							>{benchmarkOptionLabel(group)}</option
 						>{/each}</select
 				></label
 			>
 			{#if activeRun}
 				<p class="mt-2 text-xs text-on-surface-variant">{activeRun.model_ids.join(', ')}</p>
 			{/if}
+			{#if benchmarkEntriesOldestFirst.length}
+				<div class="mt-4">
+					<BenchmarkEntries
+						entries={benchmarkEntriesOldestFirst}
+						activeId={main}
+						shownIds={others}
+						{candidates}
+						maxShown={maxComparisonRuns}
+						{rerunning}
+						onToggle={toggle}
+						onActivate={(id) => chooseMain(id, main ? [...others, main] : others)}
+						onRunAgain={runAgain}
+					/>
+				</div>
+			{/if}
 			{#snippet comparisonRun(run: Run, selected: boolean)}
 				{@const c = candidates[run.id]}
 				{@const blocked = !c?.selectable}
-				{@const disabled = blocked || (!selected && others.length === maxOtherRuns)}
+				{@const disabled = !selected && (blocked || others.length === maxOtherRuns)}
 				{@const differentModels =
 					run.model_ids.length !== activeRun?.model_ids.length ||
 					run.model_ids.some((model) => !activeRun?.model_ids.includes(model))}
@@ -548,16 +640,11 @@
 					{/each}
 				</fieldset>
 			{/if}
-			{#if originalRun && !others.includes(originalRun.id)}
-				<button
-					class="mt-3 text-sm underline"
-					disabled={others.length === maxOtherRuns}
-					onclick={() => toggle(originalRun.id)}>Compare with original run</button
-				>
-			{/if}
-			{#if runs.length > 1}
+			{#if availableRuns.length || selectedRuns.length}
 				<details class="mt-4">
-					<summary class="cursor-pointer text-sm font-medium">Add a run</summary>
+					<summary class="cursor-pointer text-sm font-medium"
+						>Compare with another benchmark</summary
+					>
 					<label class="mt-2 block max-w-sm text-sm">
 						<span class="sr-only">Search runs</span>
 						<input
@@ -568,15 +655,15 @@
 						/>
 					</label>
 					<p class="mt-2 text-xs text-on-surface-variant">
-						Up to {maxComparisonRuns} runs, including the selected run.
+						Up to {maxComparisonRuns} entries, including the active entry.
 						{#if others.length === maxOtherRuns}
-							Deselect a run to add another.{/if}
+							Deselect an entry to add another.{/if}
 					</p>
 					<div class="mt-2 max-h-56 space-y-1 overflow-y-auto">
 						{#each availableRuns as run (run.id)}
 							{@render comparisonRun(run, false)}
 						{:else}
-							<p class="text-sm text-on-surface-variant">No matching runs to add.</p>
+							<p class="text-sm text-on-surface-variant">No matching entries to add.</p>
 						{/each}
 					</div>
 				</details>
@@ -595,20 +682,20 @@
 					class="rounded-lg border border-outline-variant px-3 py-2 text-sm disabled:opacity-50"
 					disabled={controlling}
 					onclick={() => controlRun(run.id, active ? 'pause' : 'resume')}
-					>{active ? 'Pause run' : 'Resume run'}</button
+					>{active ? 'Pause entry' : 'Resume entry'}</button
 				>
 				<button
 					type="button"
 					class="rounded-lg border border-outline-variant px-3 py-2 text-sm disabled:opacity-50"
 					disabled={controlling}
-					onclick={() => (confirmation = { action: 'stop', id: run.id })}>Stop run</button
+					onclick={() => (confirmation = { action: 'stop', id: run.id })}>Stop entry</button
 				>
 			{/if}
 			<button
 				type="button"
 				class="rounded-lg border border-outline-variant px-3 py-2 text-sm text-error disabled:opacity-50"
 				disabled={controlling}
-				onclick={() => (confirmation = { action: 'delete', id: run.id })}>Delete run</button
+				onclick={() => (confirmation = { action: 'delete', id: run.id })}>Delete entry</button
 			>
 		</div>
 		{#if controlError}<p class="mt-2 text-sm text-error" role="alert">{controlError}</p>{/if}
@@ -619,37 +706,19 @@
 						? 'Numbers-only extraction.'
 						: 'Standard extraction.'
 					: 'Historical scoring; no stored individual outputs.'}
+				{#if status.run.experiment}{scoringSummary(status.run.experiment.options?.scoring)}{/if}
 			</p>
-			<div class="mt-3 flex flex-wrap items-end gap-3">
-				<label class="text-xs"
-					>Label for the rerun (optional)<input
-						class="mt-1 block w-64 rounded-lg border border-outline-variant bg-surface p-2 text-sm"
-						bind:value={rerunLabel}
-						maxlength="200"
-						placeholder="e.g. after model update, ngl 20"
-					/></label
-				>
-				<button
-					class="rounded-lg border border-outline-variant px-3 py-2 text-sm"
-					disabled={rerunning || !status.run.experiment}
-					title={status.run.experiment
-						? 'Same receipts and expected values, new run'
-						: 'Runs without stored inputs cannot be rerun'}
-					onclick={() => rerun()}>Rerun with the same inputs</button
-				>
-				{#if status.run.experiment}
-					<button
-						class="rounded-lg border border-outline-variant px-3 py-2 text-sm"
-						disabled={rerunning}
-						title="Reuse the same receipts and expected values with a different extraction mode"
-						onclick={() => rerun(!numbersOnly)}
-						>{numbersOnly
-							? 'Rerun with standard extraction'
-							: 'Rerun with Numbers-only extraction'}</button
-					>
-				{/if}
+			<div class="mt-3">
+				<BenchmarkAddModel
+					entries={benchmarkEntries}
+					activeId={run.id}
+					{numbersOnly}
+					canExtend={!!status.run.experiment}
+					{appliedScoring}
+					onSubmit={addModels}
+				/>
 				<a
-					class="text-sm underline"
+					class="mt-3 inline-block text-sm underline"
 					href={resolve('/benchmarks')}
 					onclick={(event) => {
 						event.preventDefault();
@@ -658,15 +727,19 @@
 							'benchmark-reuse-receipts',
 							status.run.receipt_ids.join(',')
 						);
+						window.sessionStorage.setItem(
+							'benchmark-reuse-scoring',
+							JSON.stringify(appliedScoring ?? ownScoring)
+						);
 						void goto(resolve('/benchmarks'));
-					}}>Reuse this receipt selection</a
+					}}>Reuse these receipts and checked fields</a
 				>
 			</div>
 			{#if rerunNotice}<p class="mt-2 text-xs" role="status">{rerunNotice}</p>{/if}
 			{#if rerunError}<p class="mt-2 text-xs text-error" role="alert">{rerunError}</p>{/if}
 			{#if changes.length}<div class="mt-2 text-xs" data-testid="rerun-changes">
 					<p class="font-medium">
-						Receipts changed since the original run (the frozen values are still used):
+						Receipts changed since the original entry (the frozen values are still used):
 					</p>
 					<ul class="list-disc pl-5">
 						{#each changes as c, i (`${c.receipt_id}:${c.change}:${i}`)}<li>
@@ -680,7 +753,7 @@
 					</ul>
 				</div>{/if}
 			{#if status.run.experiment}<details class="mt-2">
-					<summary class="cursor-pointer">Run settings</summary>
+					<summary class="cursor-pointer">Entry settings</summary>
 					<pre class="mt-2 overflow-x-auto whitespace-pre-wrap text-xs">{JSON.stringify(
 							status.run.experiment,
 							null,
@@ -738,6 +811,45 @@
 	{/if}
 
 	{#if comparison && metricComparison}
+		{#if activeRun?.experiment}
+			{@const liveSummaries = metricComparison.runs.flatMap((r) =>
+				r.summaries.map((summary) => ({ run: r.run, summary }))
+			)}
+			<details class="mt-5 rounded-xl border border-outline-variant p-4" data-testid="live-scoring">
+				<summary class="cursor-pointer text-sm font-medium">Try other fields to check</summary>
+				<p class="mt-2 text-sm text-on-surface-variant">
+					The scores on this page follow your selection right away, without running the model again.
+					The finished entries keep their own fields; a new entry uses the ones selected here.
+				</p>
+				<div
+					class="sticky top-0 z-10 mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-surface-container p-3 text-sm"
+					aria-live="polite"
+				>
+					<span>{scoreLabels[scoreMetric]}:</span>
+					{#each liveSummaries as { run: liveRun, summary } (liveRun.id + summary.model_id)}
+						{@const duplicate =
+							liveSummaries.filter((item) => item.summary.model_id === summary.model_id).length > 1}
+						<span>
+							{#if liveSummaries.length > 1}{summary.model_id}{#if duplicate}
+									· {liveRun.label ?? runDate(liveRun)}{/if}{/if}
+							<strong>{formatPercent(summary.average_score)}</strong></span
+						>
+					{/each}
+					{#if shownScoring}
+						<button class="underline" type="button" onclick={() => showScoring(null)}
+							>Back to the entry's own fields</button
+						>
+					{/if}
+				</div>
+				<div class="mt-3">
+					<BenchmarkScoringControls
+						bind:scoring={() => shownScoring ?? ownScoring, showScoring}
+						numbersOnly={extraction.numbersOnly}
+						includeClassification={extraction.includeClassification}
+					/>
+				</div>
+			</details>
+		{/if}
 		{#if comparison.runs.length > 1}
 			<div
 				class="mt-5 rounded-xl border p-4 text-sm {comparison.comparable.comparable
@@ -1009,11 +1121,11 @@
 
 		{#if comparison.runs.some((r) => r.run.model_ids.length)}
 			<div class="mt-8" data-testid="run-details">
-				<h2 class="text-lg font-semibold">Run details</h2>
+				<h2 class="text-lg font-semibold">Entry details</h2>
 				<div class="mt-2 flex flex-wrap items-center gap-3">
 					{#if selection.length > 1}
 						<label class="text-sm"
-							>Run
+							>Entry
 							<select
 								class="ml-1 rounded-lg border border-outline-variant bg-surface p-1.5"
 								value={detailsRun}
@@ -1052,11 +1164,11 @@
 	{@const deleting = pending.action === 'delete'}
 	<ConfirmDialog
 		open
-		title={deleting ? 'Delete benchmark?' : 'Stop benchmark?'}
+		title={deleting ? 'Delete entry?' : 'Stop entry?'}
 		body={deleting
-			? 'This permanently deletes the run and its results and stops any work in progress.'
-			: 'This ends the run and keeps the results it has already recorded.'}
-		confirmLabel={deleting ? 'Delete run' : 'Stop run'}
+			? 'This permanently deletes the entry and its results and stops any work in progress.'
+			: 'This ends the entry and keeps the results it has already recorded.'}
+		confirmLabel={deleting ? 'Delete entry' : 'Stop entry'}
 		busy={controlling}
 		onConfirm={() => controlRun(pending.id, pending.action)}
 		onCancel={() => (confirmation = null)}
