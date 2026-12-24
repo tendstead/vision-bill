@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -66,6 +67,75 @@ func TestBenchmarkScoredFieldsApplyToRunsAndReruns(t *testing.T) {
 	} {
 		if r := e.do("POST", url, body, admin.cookie); r.Code != 422 || !strings.Contains(r.Body.String(), want) {
 			t.Errorf("%s: %d %s", body, r.Code, r.Body)
+		}
+	}
+}
+
+func TestFinishedBenchmarksAreRescoredWithoutTheModel(t *testing.T) {
+	e := newEnv(t, true)
+	admin := e.user(t, "admin", true)
+	e.verifiedReceiptWithPhoto(t, admin, pngData)
+	wrong := strings.Replace(modelReceipt, `"merchant_name"`, `"payment_method": "mobile_payment", "merchant_name"`, 1)
+	e.provider.set(false, wrong)
+	const base = "/api/v1/benchmarks"
+	create := func(body string) string {
+		t.Helper()
+		id := e.do("POST", base, body, admin.cookie).json(t)["id"].(string)
+		e.drain(t)
+		return id
+	}
+	first := create(`{"model_ids":["vis:1"]}`)
+	second := create(`{"model_ids":["vis:1"],"experiment":{"scoring":{"ignore":["payment_method"]}}}`)
+	query := func(scoring string) string { return "scoring=" + url.QueryEscape(scoring) }
+	header := func(suffix string) (float64, map[string]any) {
+		t.Helper()
+		item := e.do("GET", base+"/"+first+"/results?"+suffix, nil, admin.cookie).json2(t)[0]
+		for _, f := range item["fields"].([]any) {
+			if f := f.(map[string]any); f["path"] == "payment_method" {
+				return item["scores"].(map[string]any)["header"].(float64), f
+			}
+		}
+		t.Fatalf("no payment method: %v", item["fields"])
+		return 0, nil
+	}
+	const ignore = `{"ignore":["payment_method"]}`
+	before, field := header("")
+	if field["status"] != "wrong" || field["counted"] != true || field["actual"] != "mobile_payment" {
+		t.Fatalf("field: %v", field)
+	}
+	after, field := header(query(ignore))
+	if after <= before || field["counted"] != false {
+		t.Fatalf("header %v -> %v, %v", before, after, field)
+	}
+	if again, _ := header(""); again != before {
+		t.Fatalf("the stored score changed: %v -> %v", before, again)
+	}
+
+	// One shared selection makes runs with different selections comparable.
+	candidate := func(suffix string) any {
+		return e.do("GET", base+"/"+first+"/candidates?"+suffix, nil, admin.cookie).json2(t)[0]["selectable"]
+	}
+	if candidate("") != false || candidate(query(ignore)) != true {
+		t.Fatalf("selectable: %v, %v", candidate(""), candidate(query(ignore)))
+	}
+	cmp := e.do("GET", base+"/compare?runs="+first+","+second+"&"+query(ignore), nil, admin.cookie).json(t)
+	if cmp["comparable"].(map[string]any)["comparable"] != true {
+		t.Fatalf("comparable: %v", cmp["comparable"])
+	}
+	var averages []any
+	for _, r := range cmp["runs"].([]any) {
+		averages = append(averages, r.(map[string]any)["summaries"].([]any)[0].(map[string]any)["average_score"])
+	}
+	stored := e.do("GET", base+"/"+second, nil, admin.cookie).json(t)["summaries"].([]any)[0].(map[string]any)["average_score"]
+	if averages[0] == nil || averages[0] != averages[1] || averages[1] != stored {
+		t.Fatalf("averages %v, stored %v", averages, stored)
+	}
+
+	for _, bad := range []string{`{"ignore":["nope"]}`, `[]`, `x`} {
+		for _, path := range []string{"/" + first + "/results?", "/" + first + "/candidates?", "/compare?runs=" + first + "&"} {
+			if r := e.do("GET", base+path+query(bad), nil, admin.cookie); r.Code != 422 {
+				t.Errorf("%s%s: %d", path, bad, r.Code)
+			}
 		}
 	}
 }

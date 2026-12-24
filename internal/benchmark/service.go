@@ -613,8 +613,9 @@ func hideFocusedOverallSummaries(run *domain.BenchmarkRun, sums []domain.Benchma
 	}
 }
 
-// Results pages stored task results.
-func (s *Service) Results(ctx context.Context, id string, limit, offset int) ([]map[string]any, error) {
+// Results pages stored task results with the outcome of every field. With
+// scoring, the scores follow that selection; nothing is stored.
+func (s *Service) Results(ctx context.Context, id string, limit, offset int, scoring *ScoringOptions) ([]map[string]any, error) {
 	st := s.Store()
 	run, err := st.BenchmarkRun(ctx, id)
 	if err != nil {
@@ -623,7 +624,25 @@ func (s *Service) Results(ctx context.Context, id string, limit, offset int) ([]
 	if run == nil {
 		return nil, ErrRunNotFound
 	}
-	return st.BenchmarkResults(ctx, id, limit, offset)
+	items, err := st.BenchmarkResults(ctx, id, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := st.BenchmarkManifest(ctx, id)
+	if err != nil || raw == nil {
+		return items, err
+	}
+	m, err := parseManifest(raw)
+	if err != nil {
+		return nil, err
+	}
+	if scoring != nil {
+		m.Options.Scoring = *scoring
+	}
+	for _, item := range items {
+		rescoreResult(item, m.Options, scoring != nil)
+	}
+	return items, nil
 }
 
 // ── execution ────────────────────────────────────────────────────────────

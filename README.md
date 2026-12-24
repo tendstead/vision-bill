@@ -41,6 +41,7 @@ Since different LLMs perform differently at image extraction, the project includ
 - **Benchmark Runs:** Admins queue runs via the API (`POST /api/v1/benchmarks`) or `make script-create-benchmark` (the `vbctl` tool). Each run re-extracts your **verified** receipts with the selected vision models — verified receipts serve as the ground truth.
 - **Scoring:** Extracted data is compared against the verified values field by field; runs report per-model summaries (score, confidence, attempts, latency) and are durable across restarts.
 - **Checked fields:** Each run chooses which fields count, from whole groups down to a single field, and can count credit and debit card as the same. Reruns keep the choice; your saved receipts stay as they are.
+- **Results by field:** The results page lists every value from the run next to your saved one and marks it correct or wrong. Try other fields there and the scores follow at once, without running the model again.
 - **Customization:** Swap the provider, model, or temperature from the admin Settings page (or via `LLM__*` environment variables); `make script-context-budget` measures prompt token usage of a model.
 
 For hands-on extraction tests with a real vision model, use the [synthetic receipt generator](testdata/receipts/README.md).

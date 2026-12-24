@@ -34,6 +34,18 @@ test.describe('admin: benchmarks', () => {
 		await expect(individual).toContainText('Extraction 100.0%');
 		await individual.click();
 		await expect(page.getByText(/Strict:/)).toBeVisible();
+		await expect(page.getByRole('row', { name: /^Merchant .* Correct$/ })).toBeVisible();
+		const payment = page.getByRole('row', { name: /^Payment method / });
+		await expect(payment).toContainText('Not counted');
+
+		// Another selection is scored from the stored values, without a new run.
+		await page.getByText('Try other fields to check').click();
+		await page.getByRole('checkbox', { name: 'Payment method' }).check();
+		await expect(payment).toContainText('Correct');
+		await page.getByRole('checkbox', { name: 'Address' }).uncheck();
+		await expect(page.getByRole('row', { name: /^Address / })).toContainText('Not counted');
+		await page.getByRole('button', { name: "Back to the run's own fields" }).click();
+		await expect(payment).toContainText('Not counted');
 		await page.getByRole('link', { name: 'Reuse these receipts and checked fields' }).click();
 		await expect(page).toHaveURL(/\/benchmarks$/);
 		await expect(page.getByPlaceholder('Comma-separated receipt UUIDs')).toHaveValue(receiptId);

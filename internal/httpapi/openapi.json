@@ -1421,6 +1421,19 @@
        "type": "string",
        "title": "Runs"
       }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
+      }
      }
     ],
     "responses": {
@@ -1456,6 +1469,7 @@
      "Benchmarks"
     ],
     "summary": "Individual Results",
+    "description": "Successful results list every compared value under `fields`: its path, the field name used in the scoring selection, the expected and actual value, whether it counted, and its status (correct, equivalent, wrong, missing, extra).",
     "operationId": "individual_results_api_v1_benchmarks__run_id__results_get",
     "parameters": [
      {
@@ -1489,6 +1503,19 @@
        "minimum": 0,
        "default": 0,
        "title": "Offset"
+      }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
       }
      }
     ],
@@ -1731,6 +1758,19 @@
        "type": "string",
        "format": "uuid",
        "title": "Run Id"
+      }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
       }
      }
     ],

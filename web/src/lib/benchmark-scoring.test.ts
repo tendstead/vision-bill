@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checksSomething, SCORED_GROUPS, scoringSummary } from './benchmark-scoring';
+import { checksSomething, sameScoring, SCORED_GROUPS, scoringSummary } from './benchmark-scoring';
 
 const standard = { numbersOnly: false, includeClassification: true };
 const names = (title: string) =>
@@ -14,6 +14,11 @@ describe('benchmark scoring selection', () => {
 		expect(scoringSummary({ merge_card_payments: true })).toBe(
 			'All fields checked. Credit and debit card count as the same.'
 		);
+	});
+	it('compares selections without regard to their order', () => {
+		expect(sameScoring({ ignore: ['tip', 'total'] }, { ignore: ['total', 'tip'] })).toBe(true);
+		expect(sameScoring(undefined, { ignore: [], merge_card_payments: false })).toBe(true);
+		expect(sameScoring({}, { merge_card_payments: true })).toBe(false);
 	});
 	it('needs at least one field that the run extracts', () => {
 		const extracted = SCORED_GROUPS.filter((g) => !g.classification).flatMap((g) => g.fields);

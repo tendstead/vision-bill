@@ -246,6 +246,8 @@ type Detail struct {
 	Differences []difference   `json:"differences"`
 	Rows        map[string]int `json:"rows"`
 	Checks      map[string]any `json:"checks"`
+	// Fields lists every compared value; it is derived again when results are read.
+	Fields []FieldResult `json:"-"`
 }
 
 func normalizeText(v any) any {
@@ -316,14 +318,12 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool, scorin
 	expected, actual = withAttachedDeposits(expected), withAttachedDeposits(actual)
 	left, right := Dump(expected), Dump(actual)
 	diffs := []difference{}
+	fields := []FieldResult{}
 	strict := map[string][]bool{}
 	normal := map[string][]bool{}
 	var labels []bool
 
 	field := func(group, path string, e, a any, numeric bool) {
-		if !scoring.checks(fieldName(path)) {
-			return
-		}
 		exact := equalValues(e, a)
 		var equal bool
 		ev, av := jsonValue(e), jsonValue(a)
@@ -346,10 +346,27 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool, scorin
 		// Merged card payments are the same value, so they also count as strictly equal.
 		merged := path == "payment_method" && scoring.samePayment(left.PaymentMethod, right.PaymentMethod)
 		equal = equal || merged
+		counted := scoring.checks(fieldName(path))
+		fields = append(fields, FieldResult{path, fieldName(path), ev, av, fieldStatus(exact, equal), counted})
+		if !counted {
+			return
+		}
 		strict[group] = append(strict[group], exact || merged)
 		normal[group] = append(normal[group], equal)
 		if !exact {
 			diffs = append(diffs, difference{path, ev, av, equal})
+		}
+	}
+
+	// label compares a category or tag, which count towards the classification score only.
+	label := func(path string, e, a any, equal, counted bool) {
+		if !classification {
+			return
+		}
+		counted = counted && scoring.checks(fieldName(path))
+		fields = append(fields, FieldResult{path, fieldName(path), jsonValue(e), jsonValue(a), fieldStatus(true, equal), counted})
+		if counted {
+			labels = append(labels, equal)
 		}
 	}
 
@@ -396,16 +413,11 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool, scorin
 				if e.Deposit != "" || a.Deposit != "" {
 					field("line_items", p("deposit"), cmp.Or(e.Deposit, "0"), cmp.Or(a.Deposit, "0"), true)
 				}
-				if classification {
-					if scoring.checks("line_items.spending_category") && e.SpendingCategory != "unknown" {
-						labels = append(labels, same && e.SpendingCategory == a.SpendingCategory)
-					}
-					if scoring.checks("line_items.tags") {
-						labels = append(labels, sameSet(e.Tags, a.Tags))
-					}
-				}
+				label(p("spending_category"), e.SpendingCategory, a.SpendingCategory, same && e.SpendingCategory == a.SpendingCategory, e.SpendingCategory != "unknown")
+				label(p("tags"), e.Tags, a.Tags, sameSet(e.Tags, a.Tags), true)
 			}
 			for index := i + paired; index < j; index++ {
+				fields = append(fields, unpairedRow("line_items", "line_items["+strconv.Itoa(index)+"]", fieldMissing, es[index], scoring)...)
 				pad(strict, normal, "line_items", scoring.rowWeight("line_items"))
 				if scoring.count(groupFields["line_items"]...) > 0 {
 					diffs = append(diffs, difference{"line_items[" + strconv.Itoa(index) + "]", jsonValue(es[index]), nil, false})
@@ -419,6 +431,7 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool, scorin
 				}
 			}
 			for index := k + paired; index < l; index++ {
+				fields = append(fields, unpairedRow("line_items", "line_items[extra:"+strconv.Itoa(index)+"]", fieldExtra, ac[index], scoring)...)
 				pad(strict, normal, "line_items", scoring.rowWeight("line_items"))
 				if scoring.count(groupFields["line_items"]...) > 0 {
 					diffs = append(diffs, difference{"line_items[extra:" + strconv.Itoa(index) + "]", nil, jsonValue(ac[index]), false})
@@ -449,12 +462,14 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool, scorin
 				field("taxes", p("amount"), e.Amount, a.Amount, true)
 			}
 			for index := i + paired; index < j; index++ {
+				fields = append(fields, unpairedRow("taxes", "taxes["+strconv.Itoa(index)+"]", fieldMissing, es[index], scoring)...)
 				pad(strict, normal, "taxes", scoring.rowWeight("taxes"))
 				if scoring.count(groupFields["taxes"]...) > 0 {
 					diffs = append(diffs, difference{"taxes[" + strconv.Itoa(index) + "]", jsonValue(es[index]), nil, false})
 				}
 			}
 			for index := k + paired; index < l; index++ {
+				fields = append(fields, unpairedRow("taxes", "taxes[extra:"+strconv.Itoa(index)+"]", fieldExtra, ac[index], scoring)...)
 				pad(strict, normal, "taxes", scoring.rowWeight("taxes"))
 				if scoring.count(groupFields["taxes"]...) > 0 {
 					diffs = append(diffs, difference{"taxes[extra:" + strconv.Itoa(index) + "]", nil, jsonValue(ac[index]), false})
@@ -462,9 +477,7 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool, scorin
 			}
 		}
 	}
-	if classification && scoring.checks("category") {
-		labels = append(labels, left.Category == right.Category)
-	}
+	label("category", left.Category, right.Category, left.Category == right.Category, true)
 
 	components := map[string]any{}
 	strictScore, normalScore, checkedWeight := 0.0, 0.0, 0.0
@@ -530,7 +543,7 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool, scorin
 		lineText = lineSum.StringFixed(lineScale)
 	}
 	return Detail{
-		Version: DetailScoringVersion, Scores: scores, Differences: diffs,
+		Version: DetailScoringVersion, Scores: scores, Differences: diffs, Fields: fields,
 		Rows: map[string]int{"missing": missing, "extra": extra, "matched": matched},
 		Checks: map[string]any{
 			"tax_lines_sum_matches_tax_total":   taxSum.Equal(actual.TaxTotal),

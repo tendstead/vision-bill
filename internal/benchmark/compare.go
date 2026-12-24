@@ -280,12 +280,13 @@ func digestValue(p *string) string {
 
 // Compare lines up two or more runs. The first run is the baseline unless a
 // run's parent is part of the comparison; then the parent is its baseline.
-func (s *Service) Compare(ctx context.Context, ids []string) (*CompareResult, error) {
+// With scoring, every run is scored again by that selection; nothing is stored.
+func (s *Service) Compare(ctx context.Context, ids []string, scoring *ScoringOptions) (*CompareResult, error) {
 	st := s.Store()
 	ins := make([]*compareInput, 0, len(ids))
 	byID := map[string]*compareInput{}
 	for _, id := range ids {
-		in, err := loadCompareInput(ctx, st, id, true)
+		in, err := loadCompareInput(ctx, st, id, true, scoring)
 		if err != nil {
 			return nil, err
 		}
@@ -600,7 +601,7 @@ func FailureKind(msg string) string {
 	return "error"
 }
 
-func loadCompareInput(ctx context.Context, st *store.Store, id string, withCells bool) (*compareInput, error) {
+func loadCompareInput(ctx context.Context, st *store.Store, id string, withCells bool, scoring *ScoringOptions) (*compareInput, error) {
 	run, err := st.BenchmarkRun(ctx, id)
 	if err != nil {
 		return nil, err
@@ -623,22 +624,32 @@ func loadCompareInput(ctx context.Context, st *store.Store, id string, withCells
 		if in.manifest, err = parseManifest(raw); err != nil {
 			return nil, err
 		}
+		if scoring != nil {
+			in.manifest.Options.Scoring = *scoring
+		}
 	}
 	if in.sums, err = st.BenchmarkSummaries(ctx, id); err != nil {
 		return nil, err
 	}
 	hideFocusedOverallSummaries(run, in.sums)
 	if withCells {
-		cells, err := st.BenchmarkCells(ctx, id)
+		cells, err := st.BenchmarkCells(ctx, id, scoring != nil)
 		if err != nil {
 			return nil, err
 		}
-		var scoring ScoringOptions
+		if scoring != nil {
+			for _, c := range cells {
+				in.cells[cellKey(c.ModelID, c.ReceiptID)] = c
+			}
+			in.rescoreCells()
+			return in, nil
+		}
+		var own ScoringOptions
 		if in.manifest != nil {
-			scoring = in.manifest.Options.Scoring
+			own = in.manifest.Options.Scoring
 		}
 		for _, c := range cells {
-			if scores := storedNumericScores(c.UnscoredSnapshots, scoring); scores != nil {
+			if scores := storedNumericScores(c.Snapshots, own); scores != nil {
 				if c.Scores == nil {
 					c.Scores = scores
 				} else {
@@ -646,7 +657,7 @@ func loadCompareInput(ctx context.Context, st *store.Store, id string, withCells
 						c.Scores[metric] = score
 					}
 				}
-				c.UnscoredSnapshots = nil
+				c.Snapshots = nil
 			}
 			in.cells[cellKey(c.ModelID, c.ReceiptID)] = c
 		}
@@ -672,10 +683,10 @@ var nonBlocking = map[string]bool{
 }
 
 // CompareCandidates evaluates every other run against the main run, with the
-// same rule the compare endpoint uses.
-func (s *Service) CompareCandidates(ctx context.Context, mainID string) ([]Candidate, error) {
+// same rule and scoring the compare endpoint uses.
+func (s *Service) CompareCandidates(ctx context.Context, mainID string, scoring *ScoringOptions) ([]Candidate, error) {
 	st := s.Store()
-	base, err := loadCompareInput(ctx, st, mainID, false)
+	base, err := loadCompareInput(ctx, st, mainID, false, scoring)
 	if err != nil {
 		return nil, err
 	}
@@ -688,7 +699,7 @@ func (s *Service) CompareCandidates(ctx context.Context, mainID string) ([]Candi
 		if r.ID == mainID {
 			continue
 		}
-		in, err := loadCompareInput(ctx, st, r.ID, false)
+		in, err := loadCompareInput(ctx, st, r.ID, false, scoring)
 		if errors.Is(err, ErrRunNotFound) || errors.Is(err, store.ErrNotFound) {
 			continue
 		}

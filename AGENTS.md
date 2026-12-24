@@ -24,7 +24,7 @@ Technical context for agents working on the vision-bill project.
 - `internal/llm` — providers, prompt (`BuildPrompt`), extraction/repair loop, multi-photo overlap reconciliation.
 - `internal/files` — upload validation, tmp/permanent storage, thumbnails, HEIC conversion for models.
 - `internal/analysis` — extraction service and the durable-queue `Scheduler`.
-- `internal/benchmark` — scoring (`DetailedScore`, legacy `ScoreReceipts`), row alignment, run creation and the task worker. `ScoringOptions` (`experiment.scoring`) stores the fields a run ignores; a new receipt field that is scored must be added to `ScoredFields`, `web/src/lib/benchmark-scoring.ts` and `openapi.json`.
+- `internal/benchmark` — scoring (`DetailedScore`, legacy `ScoreReceipts`), row alignment, run creation and the task worker. `ScoringOptions` (`experiment.scoring`) stores the fields a run ignores; a new receipt field that is scored must be added to `ScoredFields`, `web/src/lib/benchmark-scoring.ts` and `openapi.json`. `rescore.go` scores stored results again for the `scoring` query parameter and derives the per-field outcomes; nothing of that is stored.
 - `internal/httpapi` — routes, validation, auth middleware, OpenAPI contract (`openapi.json`), docs pages.
 - `internal/app` — database connection lifecycle and first-admin bootstrap; `internal/testdb` — throwaway test databases.
 - `web/` — SvelteKit source (routes, i18n `en`/`de`, API client). `docker-compose.e2e.yml` + `e2e/` — e2e stack: app, Postgres and a deterministic OpenAI-compatible LLM stub (`e2e/stub`, Go; committed fixtures in `e2e/stub/fixtures`, opt-in local pairs in `e2e/data` via `fixtures.txt`), the API suite in `e2e/suite`, HEIC/rotation assets in `e2e/assets`. `scripts/` — Go test runner and DB role SQL.

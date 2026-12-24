@@ -1,6 +1,7 @@
 package benchmark
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 )
@@ -49,6 +50,18 @@ func (o ScoringOptions) count(fields ...string) int {
 func (o ScoringOptions) samePayment(a, b string) bool {
 	card := func(m string) bool { return m == "credit_card" || m == "debit_card" }
 	return a == b || o.MergeCardPayments && card(a) && card(b)
+}
+
+// ParseScoring reads a selection that is applied to finished runs.
+func ParseScoring(raw string) (*ScoringOptions, error) {
+	var o ScoringOptions
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&o); err != nil {
+		return nil, userErr("scoring must be a JSON object with ignore and merge_card_payments")
+	}
+	o, err := o.normalized(false)
+	return &o, err
 }
 
 // normalized validates the field names and brings equal selections into the same form.

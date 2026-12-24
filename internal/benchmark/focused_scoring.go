@@ -59,13 +59,16 @@ func focusReceipt(r *domain.Receipt) *llm.FocusedReceipt {
 
 func focusedScore(expected, actual *llm.FocusedReceipt, scoring ScoringOptions) Detail {
 	diffs := []difference{}
+	fields := []FieldResult{}
 	numericMatched, numericCount := 0, 0
 	compare := func(path string, expected, actual *decimal.Decimal) bool {
-		if !scoring.checks(fieldName(path)) {
+		equal, counted := compareOptionalDecimal(expected, actual) == 0, scoring.checks(fieldName(path))
+		fields = append(fields, FieldResult{path, fieldName(path), jsonValue(expected), jsonValue(actual), fieldStatus(true, equal), counted})
+		if !counted {
 			return true
 		}
 		numericCount++
-		if compareOptionalDecimal(expected, actual) == 0 {
+		if equal {
 			numericMatched++
 			return true
 		}
@@ -74,9 +77,12 @@ func focusedScore(expected, actual *llm.FocusedReceipt, scoring ScoringOptions) 
 	}
 
 	var merchant any
+	sameMerchant := strings.EqualFold(normalizeText(expected.MerchantName).(string), normalizeText(actual.MerchantName).(string))
+	fields = append(fields, FieldResult{"merchant_name", "merchant_name", expected.MerchantName, actual.MerchantName,
+		fieldStatus(expected.MerchantName == actual.MerchantName, sameMerchant), scoring.checks("merchant_name")})
 	switch {
 	case !scoring.checks("merchant_name"):
-	case strings.EqualFold(normalizeText(expected.MerchantName).(string), normalizeText(actual.MerchantName).(string)):
+	case sameMerchant:
 		merchant = 1.0
 	default:
 		merchant = 0.0
@@ -109,6 +115,7 @@ func focusedScore(expected, actual *llm.FocusedReceipt, scoring ScoringOptions) 
 		for j := op.j1 + paired; j < op.j2; j++ {
 			numericCount += rowFields
 			extra++
+			fields = append(fields, unpairedRow("line_items", "line_items[extra:"+strconv.Itoa(j)+"]", fieldExtra, actual.LineItems[j], scoring)...)
 			if rowFields > 0 {
 				diffs = append(diffs, difference{"line_items[extra:" + strconv.Itoa(j) + "]", nil, jsonValue(actual.LineItems[j]), false})
 			}
@@ -116,6 +123,7 @@ func focusedScore(expected, actual *llm.FocusedReceipt, scoring ScoringOptions) 
 		for i := op.i1 + paired; i < op.i2; i++ {
 			numericCount += rowFields
 			missing++
+			fields = append(fields, unpairedRow("line_items", "line_items["+strconv.Itoa(i)+"]", fieldMissing, expected.LineItems[i], scoring)...)
 			if rowFields > 0 {
 				diffs = append(diffs, difference{"line_items[" + strconv.Itoa(i) + "]", jsonValue(expected.LineItems[i]), nil, false})
 			}
@@ -128,11 +136,13 @@ func focusedScore(expected, actual *llm.FocusedReceipt, scoring ScoringOptions) 
 		path := fmt.Sprintf("taxes[%d]", i)
 		switch {
 		case i >= len(leftTaxes):
+			fields = append(fields, unpairedRow("taxes", path, fieldExtra, rightTaxes[i], scoring)...)
 			numericCount += taxFields
 			if taxFields > 0 {
 				diffs = append(diffs, difference{path, nil, jsonValue(rightTaxes[i]), false})
 			}
 		case i >= len(rightTaxes):
+			fields = append(fields, unpairedRow("taxes", path, fieldMissing, leftTaxes[i], scoring)...)
 			numericCount += taxFields
 			if taxFields > 0 {
 				diffs = append(diffs, difference{path, jsonValue(leftTaxes[i]), nil, false})
@@ -151,6 +161,7 @@ func focusedScore(expected, actual *llm.FocusedReceipt, scoring ScoringOptions) 
 		Version:     DetailScoringVersion,
 		Scores:      map[string]any{"numbers": numbers, "merchant": merchant},
 		Differences: diffs,
+		Fields:      fields,
 		Rows:        map[string]int{"missing": missing, "extra": extra, "matched": matched},
 		Checks:      map[string]any{},
 	}

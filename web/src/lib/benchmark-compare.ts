@@ -46,7 +46,13 @@ export type CompareRunInfo = {
 	comparison_id?: string | null;
 	comparison_arm: string | null;
 	created_at: string;
-	experiment?: { options?: { numbers_only?: boolean; scoring?: ScoringOptions } } | null;
+	experiment?: {
+		options?: {
+			numbers_only?: boolean;
+			include_classification?: boolean;
+			scoring?: ScoringOptions;
+		};
+	} | null;
 };
 export type CompareRun = {
 	run: CompareRunInfo;

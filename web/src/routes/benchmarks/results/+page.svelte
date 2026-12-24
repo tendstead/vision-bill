@@ -12,7 +12,13 @@
 	import BenchmarkLatencyStrip from '$lib/ui/BenchmarkLatencyStrip.svelte';
 	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
 	import type { IndividualResult } from '$lib/benchmark-experiments';
-	import { scoringSummary } from '$lib/benchmark-scoring';
+	import BenchmarkScoringControls from '$lib/ui/BenchmarkScoringControls.svelte';
+	import {
+		checksSomething,
+		sameScoring,
+		scoringSummary,
+		type ScoringOptions
+	} from '$lib/benchmark-scoring';
 	import {
 		buildSeries,
 		candidateHint,
@@ -133,6 +139,25 @@
 	const fmt = (value: number | null | undefined, digits = 1) =>
 		value == null ? '—' : value.toFixed(digits);
 
+	// Another field selection for the finished runs shown here. The server scores them again from
+	// their stored values; null keeps each run's own selection.
+	let shownScoring = $state<ScoringOptions | null>(null),
+		appliedScoring = $state<ScoringOptions | null>(null);
+	const ownScoring = $derived(activeRun?.experiment?.options?.scoring ?? {});
+	const extraction = $derived({
+		numbersOnly: activeRun?.experiment?.options?.numbers_only === true,
+		includeClassification: activeRun?.experiment?.options?.include_classification !== false
+	});
+	const scoringQuery = () =>
+		appliedScoring ? `&scoring=${encodeURIComponent(JSON.stringify(appliedScoring))}` : '';
+	function showScoring(next: ScoringOptions | null) {
+		shownScoring = next && !sameScoring(next, ownScoring) ? next : null;
+		if (shownScoring && !checksSomething(shownScoring, extraction)) return;
+		appliedScoring = shownScoring;
+		void reload();
+		void loadDetails(detailsOffset);
+	}
+
 	async function getJson<T>(url: string, what: string): Promise<T> {
 		const response = await fetch(url);
 		if (!response.ok) {
@@ -150,7 +175,8 @@
 		loadingResults = false;
 	let candidateSignature: string | null = null;
 	let requestedOthers: string[] | null = null;
-	const runsSignature = () => runs.map((run) => `${run.id}:${run.status}`).join(',');
+	const runsSignature = () =>
+		runs.map((run) => `${run.id}:${run.status}`).join(',') + scoringQuery();
 
 	function syncUrl() {
 		const query = main ? `?run=${main}${others.length ? `&with=${others.join(',')}` : ''}` : '';
@@ -170,7 +196,7 @@
 	}
 	async function loadCandidates(id: string, signature: string, current: () => boolean) {
 		const list = await getJson<Candidate[]>(
-			`/api/v1/benchmarks/${id}/candidates`,
+			`/api/v1/benchmarks/${id}/candidates?${scoringQuery().slice(1)}`,
 			'comparable runs'
 		);
 		if (!current()) return;
@@ -199,7 +225,7 @@
 		}
 		if (!current()) return;
 		const next = await getJson<Comparison>(
-			`/api/v1/benchmarks/compare?runs=${selection.join(',')}`,
+			`/api/v1/benchmarks/compare?runs=${selection.join(',')}${scoringQuery()}`,
 			'the comparison'
 		);
 		if (!current()) return;
@@ -240,6 +266,7 @@
 		candidates = {};
 		candidateSignature = null;
 		requestedOthers = compareWith;
+		shownScoring = appliedScoring = null;
 		status = null;
 		comparison = null;
 		error = '';
@@ -297,7 +324,7 @@
 		detailsError = '';
 		try {
 			const next = await getJson<IndividualResult[]>(
-				`/api/v1/benchmarks/${detailsRun}/results?limit=50&offset=${offset}`,
+				`/api/v1/benchmarks/${detailsRun}/results?limit=50&offset=${offset}${scoringQuery()}`,
 				'individual results'
 			);
 			if (!current()) return;
@@ -337,7 +364,10 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					...(label ? { label } : {}),
-					...(numbersOnly === undefined ? {} : { experiment: { numbers_only: numbersOnly } })
+					experiment: {
+						...(numbersOnly === undefined ? {} : { numbers_only: numbersOnly }),
+						...(appliedScoring ? { scoring: appliedScoring } : {})
+					}
 				})
 			});
 			const body = (await response.json().catch(() => null)) as
@@ -662,7 +692,7 @@
 						);
 						window.sessionStorage.setItem(
 							'benchmark-reuse-scoring',
-							JSON.stringify(status.run.experiment?.options?.scoring ?? {})
+							JSON.stringify(appliedScoring ?? ownScoring)
 						);
 						void goto(resolve('/benchmarks'));
 					}}>Reuse these receipts and checked fields</a
@@ -744,6 +774,40 @@
 	{/if}
 
 	{#if comparison && metricComparison}
+		{#if activeRun?.experiment}
+			{@const summaries = metricComparison.runs.find((r) => r.run.id === main)?.summaries ?? []}
+			<details class="mt-5 rounded-xl border border-outline-variant p-4" data-testid="live-scoring">
+				<summary class="cursor-pointer text-sm font-medium">Try other fields to check</summary>
+				<p class="mt-2 text-sm text-on-surface-variant">
+					The scores on this page follow your selection right away, without running the model again.
+					The finished run keeps its own fields; a rerun uses the ones selected here.
+				</p>
+				<div
+					class="sticky top-0 z-10 mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-surface-container p-3 text-sm"
+					aria-live="polite"
+				>
+					<span>{scoreLabels[scoreMetric]}:</span>
+					{#each summaries as summary (summary.model_id)}
+						<span
+							>{#if summaries.length > 1}{summary.model_id}{/if}
+							<strong>{formatPercent(summary.average_score)}</strong></span
+						>
+					{/each}
+					{#if shownScoring}
+						<button class="underline" type="button" onclick={() => showScoring(null)}
+							>Back to the run's own fields</button
+						>
+					{/if}
+				</div>
+				<div class="mt-3">
+					<BenchmarkScoringControls
+						bind:scoring={() => shownScoring ?? ownScoring, showScoring}
+						numbersOnly={extraction.numbersOnly}
+						includeClassification={extraction.includeClassification}
+					/>
+				</div>
+			</details>
+		{/if}
 		{#if comparison.runs.length > 1}
 			<div
 				class="mt-5 rounded-xl border p-4 text-sm {comparison.comparable.comparable

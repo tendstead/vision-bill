@@ -576,21 +576,22 @@ func (s *Store) BenchmarkSettings(ctx context.Context, id string) (BenchmarkRunS
 // BenchmarkCell is the compact outcome of one (model, receipt) task, without
 // the bulky expected/actual payloads.
 type BenchmarkCell struct {
-	ModelID           string
-	ReceiptID         string
-	Success           bool
-	Scores            map[string]any
-	ElapsedMS         *float64
-	LoadMS            *float64 // model load time summed over the calls (Ollama telemetry)
-	GenMS             *float64 // prompt evaluation plus generation time summed over the calls
-	Calls             int
-	Error             *string
-	ErrorKind         *string
-	UnscoredSnapshots []byte // expected and actual, for results produced before numeric scoring
+	ModelID   string
+	ReceiptID string
+	Success   bool
+	Scores    map[string]any
+	ElapsedMS *float64
+	LoadMS    *float64 // model load time summed over the calls (Ollama telemetry)
+	GenMS     *float64 // prompt evaluation plus generation time summed over the calls
+	Calls     int
+	Error     *string
+	ErrorKind *string
+	Snapshots []byte // expected and actual, when asked for or when the result predates numeric scoring
 }
 
-// BenchmarkCells returns every stored task outcome of a run.
-func (s *Store) BenchmarkCells(ctx context.Context, id string) ([]BenchmarkCell, error) {
+// BenchmarkCells returns every stored task outcome of a run. With snapshots,
+// every successful cell carries its expected and actual values.
+func (s *Store) BenchmarkCells(ctx context.Context, id string, snapshots bool) ([]BenchmarkCell, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT model_id, receipt_id::text, success, payload->'scores',
 		(payload->'metadata'->>'elapsed_ms')::float8,
 		(SELECT sum((c->>'load_ms')::float8) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(payload->'metadata'->'calls') = 'array' THEN payload->'metadata'->'calls' ELSE '[]'::jsonb END) c),
@@ -599,10 +600,10 @@ func (s *Store) BenchmarkCells(ctx context.Context, id string) ([]BenchmarkCell,
 		  WHERE c ? 'eval_ms' OR c ? 'prompt_eval_ms'),
 		CASE WHEN jsonb_typeof(payload->'metadata'->'calls') = 'array' THEN jsonb_array_length(payload->'metadata'->'calls') ELSE 0 END,
 		payload->>'error', payload->>'error_kind',
-		CASE WHEN success AND payload->'scores'->'numbers' IS NULL
+		CASE WHEN success AND ($2::boolean OR payload->'scores'->'numbers' IS NULL)
 		    AND payload ? 'expected' AND payload ? 'actual'
 		    THEN jsonb_build_array(payload->'expected', payload->'actual') END
-		FROM benchmark_results WHERE run_id = $1::uuid ORDER BY model_id, receipt_id`, id)
+		FROM benchmark_results WHERE run_id = $1::uuid ORDER BY model_id, receipt_id`, id, snapshots)
 	if err != nil {
 		return nil, err
 	}
@@ -611,7 +612,7 @@ func (s *Store) BenchmarkCells(ctx context.Context, id string) ([]BenchmarkCell,
 	for rows.Next() {
 		var c BenchmarkCell
 		var scores []byte
-		if err := rows.Scan(&c.ModelID, &c.ReceiptID, &c.Success, &scores, &c.ElapsedMS, &c.LoadMS, &c.GenMS, &c.Calls, &c.Error, &c.ErrorKind, &c.UnscoredSnapshots); err != nil {
+		if err := rows.Scan(&c.ModelID, &c.ReceiptID, &c.Success, &scores, &c.ElapsedMS, &c.LoadMS, &c.GenMS, &c.Calls, &c.Error, &c.ErrorKind, &c.Snapshots); err != nil {
 			return nil, err
 		}
 		if len(scores) > 0 && string(scores) != "null" {
