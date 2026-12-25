@@ -125,7 +125,23 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 	if !popts.NumbersOnly && !popts.ExtractionOnly {
 		copts.Schema = replySchema(len(images) > 1)
 	}
+	// Models on Ollama call readable photos unreadable when the enforced schema
+	// offers that as an alternative, and invent a receipt when it does not. The
+	// first answer is therefore free; see the retry below.
+	schema, freeFirst := copts.Schema, p.Kind() == "OllamaProvider"
+	if freeFirst {
+		copts.Schema = nil
+	}
 	msgs := []Message{{Role: "user", Text: prompt, Images: images}}
+
+	// Both provider APIs report "length" for an answer that was cut off.
+	cutOff, trace := false, copts.Trace
+	copts.Trace = func(t map[string]any) {
+		cutOff = t["finish_reason"] == "length"
+		if trace != nil {
+			trace(t)
+		}
+	}
 
 	var last error
 	for attempt := 1; attempt <= RetryLimit; attempt++ {
@@ -135,6 +151,9 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 		}
 		if content == "" {
 			last = errors.New("Empty response from model")
+			if cutOff {
+				last = errCutOff
+			}
 			continue
 		}
 		trimmed := strings.TrimLeft(content, " \t\r\n")
@@ -159,8 +178,14 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 			return nil, perr
 		}
 		last = perr
+		if cutOff {
+			last = errCutOff
+		}
 		if copts.Step != nil {
 			copts.Step("rejected", map[string]any{"attempt": attempt, "error": perr.Error()})
+		}
+		if freeFirst && schema != nil {
+			copts.Schema = receiptOnly(schema)
 		}
 		// The rejected reply is not sent back: with long receipts it alone can
 		// overflow the context window.

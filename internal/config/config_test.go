@@ -58,6 +58,9 @@ func TestPrecedenceEnvDotenvYAML(t *testing.T) {
 		c.PG.Password != "yp" || c.Auth.SecretKey != "ys" || c.Auth.AllowRegistration {
 		t.Fatalf("precedence wrong: %+v", c)
 	}
+	if c.LLM.ContextSize != DefaultContextSize {
+		t.Errorf("context size %d", c.LLM.ContextSize)
+	}
 	src := EditableSources(envSrc(map[string]string{"LLM__MODEL_NAME": "x"}, []string{env1}, yml))
 	want := map[string]string{
 		"llm.model_name": "environment", "llm.host": "environment", "llm.temperature": "config",

@@ -283,6 +283,11 @@ func (s *Server) uploadImage(w http.ResponseWriter, r *http.Request, u userView)
 			return
 		}
 		_ = st.MarkImageFailed(actx, row.ID, err.Error())
+		if llm.ContextTooSmall(err.Error()) {
+			s.opts.Logger.Warn("context window too small", "image", row.ID, "err", err)
+			writeJSONHeaders(w, http.StatusBadGateway, loc, map[string]string{"detail": err.Error(), "image_id": row.ID, "status": "failed"})
+			return
+		}
 		s.internalError(w, r, err)
 		return
 	}
@@ -426,7 +431,10 @@ func (s *Server) getImage(w http.ResponseWriter, r *http.Request, u userView) {
 		writeError(w, http.StatusNotFound, "Image not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, img)
+	writeJSON(w, http.StatusOK, struct {
+		*domain.ImageRow
+		ContextTooSmall bool `json:"context_too_small"`
+	}{img, img.Status == "failed" && img.Error != nil && llm.ContextTooSmall(*img.Error)})
 }
 
 // getImageSteps returns the processing record of a submission; it is empty

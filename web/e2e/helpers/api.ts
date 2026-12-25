@@ -5,6 +5,7 @@ export interface LlmSettings {
 	host: string;
 	model_name: string;
 	temperature: number;
+	context_size: number;
 }
 
 export interface SettingsBody {

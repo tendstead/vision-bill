@@ -111,7 +111,12 @@ func run() error {
 		Handler: httpapi.New(httpapi.Options{
 			Config: holder, Store: db.Get, Static: static, Logger: log, ConfigSources: src,
 			Files: fileSvc, Provider: provider, Analysis: analysisSvc, Scheduler: scheduler, Benchmarks: benchmarks,
-			OnSettingsChanged: func(c config.Config) { provider.SetTemperature(c.LLM.Temperature) },
+			OnSettingsChanged: func(c config.Config) {
+				provider.SetTemperature(c.LLM.Temperature)
+				if o, ok := provider.(*llm.Ollama); ok {
+					o.SetContextSize(c.LLM.ContextSize)
+				}
+			},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Whole-request read limit, which bounds a (slow) upload of up to 200 MB.

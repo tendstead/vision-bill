@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/tendstead/vision-bill/internal/domain"
+	"github.com/tendstead/vision-bill/internal/llm"
 	"github.com/tendstead/vision-bill/internal/store"
 )
 
@@ -589,8 +590,7 @@ func FailureKind(msg string) string {
 		return "timeout"
 	case strings.HasPrefix(msg, "UnreadableReceiptError"):
 		return "unreadable"
-	case strings.Contains(msg, "exceed_context_size"), strings.Contains(msg, "exceeds the available context size"),
-		strings.Contains(strings.ToLower(msg), "context length exceeded"), strings.Contains(strings.ToLower(msg), "context window"):
+	case llm.ContextTooSmall(msg):
 		return "context_too_small"
 	case strings.Contains(msg, "Failed to get a valid response"), strings.Contains(msg, "returned a message indicating it cannot process images"):
 		return "invalid_response"

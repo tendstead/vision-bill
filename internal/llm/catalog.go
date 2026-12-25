@@ -22,6 +22,8 @@ const (
 type CatalogModel struct {
 	ID         string `json:"id"`
 	ImageInput string `json:"image_input"`
+	// ContextSize is the context window in tokens, if the server lists it.
+	ContextSize int `json:"context_size,omitempty"`
 }
 
 type CatalogResult struct {
@@ -129,8 +131,11 @@ type catalogEntry struct {
 		InputModalities []string `json:"input_modalities"`
 	} `json:"architecture"`
 	Meta struct {
-		Modalities []string `json:"modalities"`
+		Modalities  []string        `json:"modalities"`
+		ContextSize json.RawMessage `json:"n_ctx"`
 	} `json:"meta"`
+	MaxModelLen json.RawMessage `json:"max_model_len"`
+	Status      json.RawMessage `json:"status"`
 }
 
 func (e catalogEntry) imageInput(hybrid bool) string {
@@ -191,10 +196,13 @@ func parseCatalog(body []byte, provider, key string) ([]CatalogModel, string) {
 				models[position.index].ImageInput = imageInput
 				byID[id] = modelPosition{position.index, explicit}
 			}
+			if n := entry.contextSize(); n > 0 {
+				models[position.index].ContextSize = n
+			}
 			return
 		}
 		byID[id] = modelPosition{len(models), explicit}
-		models = append(models, CatalogModel{ID: id, ImageInput: imageInput})
+		models = append(models, CatalogModel{ID: id, ImageInput: imageInput, ContextSize: entry.contextSize()})
 	}
 	for _, entry := range catalog.Models {
 		id := entry.Model

@@ -130,7 +130,7 @@ func TestSavedLLMConnection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if i != 0 {
 				update := settingsView{
-					LLM:               llmSettingsView{saved.LLM.Provider, tc.host, saved.LLM.ModelName, saved.LLM.Temperature},
+					LLM:               llmSettingsView{saved.LLM.Provider, tc.host, saved.LLM.ModelName, saved.LLM.Temperature, saved.LLM.ContextSize},
 					AllowRegistration: saved.Auth.AllowRegistration,
 				}
 				r := e.do(http.MethodPut, "/api/v1/system/settings", update, admin)
