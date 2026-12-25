@@ -49,6 +49,19 @@ settings decide whether it is read completely:
 | Vision support | Choose a model with the `vision` capability. | llama.cpp also needs the model's `--mmproj` file. |
 | Temperature | `0` | `0` |
 
+How much context a receipt needs depends on its photos and rows. As a guide:
+
+| Photos of one receipt | Suggested context size |
+|---|---|
+| 1-2 | 8192 |
+| 3-5 | 16384 |
+| 6-10 | 32768 |
+
+This was measured with Gemma 4 12B for up to four photos and is estimated above
+that; other models can need more. Vision Bill warns on the Settings and upload
+pages when the context size is probably too small, if the model server reveals
+it. The warnings never block an upload.
+
 Tested with Gemma 4 12B, which read a receipt of 65 rows in four photos on a
 16 GB graphics card. Gemma 4 E4B missed rows on the same receipt. Use a
 [benchmark](#-model-testing--benchmarking) to compare models on your own receipts.

@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"mime"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tendstead/vision-bill/internal/config"
 	"github.com/tendstead/vision-bill/internal/llm"
@@ -28,6 +30,7 @@ type settingsView struct {
 
 func (s *Server) systemRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/system/ui-config", s.uiConfig)
+	mux.HandleFunc("GET /api/v1/system/model-context", s.authed(s.modelContext))
 	mux.HandleFunc("GET /api/v1/system/settings", s.admin(func(w http.ResponseWriter, _ *http.Request, _ userView) {
 		writeJSON(w, http.StatusOK, s.settingsView())
 	}))
@@ -77,6 +80,22 @@ func (s *Server) uiConfig(w http.ResponseWriter, _ *http.Request) {
 	}
 	if s.opts.Files != nil {
 		out["heic_supported"] = s.opts.Files.HEICSupported()
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// modelContext tells the context window of the configured model, or null when
+// the model server does not reveal it.
+func (s *Server) modelContext(w http.ResponseWriter, r *http.Request, _ userView) {
+	var out struct {
+		ContextSize *int `json:"context_size"`
+	}
+	if p, ok := s.opts.Provider.(llm.ContextSizer); ok && !s.opts.Config.RestartRequired() {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if n := p.ContextSize(ctx, s.cfg().LLM.ModelName); n > 0 {
+			out.ContextSize = &n
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

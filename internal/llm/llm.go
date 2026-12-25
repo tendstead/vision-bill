@@ -134,6 +134,15 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 	}
 	msgs := []Message{{Role: "user", Text: prompt, Images: images}}
 
+	// Both provider APIs report "length" for an answer that was cut off.
+	cutOff, trace := false, copts.Trace
+	copts.Trace = func(t map[string]any) {
+		cutOff = t["finish_reason"] == "length"
+		if trace != nil {
+			trace(t)
+		}
+	}
+
 	var last error
 	for attempt := 1; attempt <= RetryLimit; attempt++ {
 		content, err := chat(ctx, p, model, msgs, copts, attempt)
@@ -142,6 +151,9 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 		}
 		if content == "" {
 			last = errors.New("Empty response from model")
+			if cutOff {
+				last = errCutOff
+			}
 			continue
 		}
 		trimmed := strings.TrimLeft(content, " \t\r\n")
@@ -166,6 +178,9 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 			return nil, perr
 		}
 		last = perr
+		if cutOff {
+			last = errCutOff
+		}
 		if copts.Step != nil {
 			copts.Step("rejected", map[string]any{"attempt": attempt, "error": perr.Error()})
 		}

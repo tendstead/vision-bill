@@ -31,6 +31,47 @@ test.describe('upload page', () => {
 		await expect(page.getByRole('button', { name: 'Upload' })).toBeDisabled();
 	});
 
+	test('hints that many photos may not fit the context and still allows the upload', async ({
+		page,
+		context
+	}) => {
+		await registerUser(context, 'e2e-context');
+		await page.route('**/api/v1/system/model-context', (route) =>
+			route.fulfill({ json: { context_size: 8192 } })
+		);
+		const fixture = await loadFixture('a');
+		const photo = (name: string) => ({ name, mimeType: fixture.mimeType, buffer: fixture.bytes });
+		const input = page.locator('input[type="file"]').first();
+		await page.goto('/upload');
+		await input.setInputFiles([photo('1.png'), photo('2.png')]);
+		await expect(page.locator('img[alt="2.png"]')).toBeVisible();
+		await expect(page.getByText(/may not fit/)).toHaveCount(0);
+		await input.setInputFiles([photo('3.png')]);
+		await expect(page.getByText(/3 photos may not fit.*8192 tokens, about 16384/)).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Upload' })).toBeEnabled();
+	});
+
+	test('explains an analysis that failed because of the context size', async ({
+		page,
+		context
+	}) => {
+		await registerUser(context, 'e2e-context-failed');
+		const id = '00000000-0000-4000-8000-000000000001';
+		await page.route(`**/api/v1/images/${id}`, (route) =>
+			route.fulfill({
+				json: {
+					id,
+					status: 'failed',
+					error: 'server text',
+					receipt_id: null,
+					context_too_small: true
+				}
+			})
+		);
+		await page.goto(`/upload?job=${id}`);
+		await expect(page.getByText(/context size of the model is probably too small/)).toBeVisible();
+	});
+
 	test('mobile crop and rotation apply only to the selected upload', async ({ page, context }) => {
 		await registerUser(context, 'e2e-editor');
 		await page.setViewportSize({ width: 390, height: 844 });

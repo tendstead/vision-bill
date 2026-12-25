@@ -270,6 +270,7 @@ func (o *Ollama) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 			Content  string  `json:"content"`
 			Thinking *string `json:"thinking"`
 		} `json:"message"`
+		DoneReason         string   `json:"done_reason"`
 		LoadDuration       *float64 `json:"load_duration"`
 		PromptEvalDuration *float64 `json:"prompt_eval_duration"`
 		EvalDuration       *float64 `json:"eval_duration"`
@@ -286,6 +287,9 @@ func (o *Ollama) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 			if v != nil {
 				tele[k] = *v / 1_000_000
 			}
+		}
+		if resp.DoneReason != "" {
+			tele["finish_reason"] = resp.DoneReason
 		}
 		if resp.PromptEvalCount != nil {
 			tele["prompt_eval_count"] = *resp.PromptEvalCount

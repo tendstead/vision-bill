@@ -2447,6 +2447,47 @@
     }
    }
   },
+  "/api/v1/system/model-context": {
+   "get": {
+    "tags": [
+     "System",
+     "System"
+    ],
+    "summary": "Get Model Context",
+    "description": "Context window in tokens of the configured model; null when the model server does not reveal it.",
+    "operationId": "get_model_context",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "context_size"
+         ],
+         "properties": {
+          "context_size": {
+           "anyOf": [
+            {
+             "type": "integer"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not authenticated"
+     }
+    }
+   }
+  },
   "/api/v1/system/settings": {
    "get": {
     "tags": [
@@ -2594,6 +2635,10 @@
                "unsupported",
                "unknown"
               ]
+             },
+             "context_size": {
+              "type": "integer",
+              "description": "Context window in tokens; omitted when the server does not list it."
              }
             }
            }
@@ -3994,6 +4039,11 @@
        }
       ],
       "title": "Model Id"
+     },
+     "context_too_small": {
+      "type": "boolean",
+      "title": "Context Too Small",
+      "description": "The analysis failed because the context window of the model is probably too small. Only in the response for a single image."
      }
     },
     "type": "object",

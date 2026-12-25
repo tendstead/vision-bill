@@ -121,7 +121,10 @@ func TestCatalogCapabilityParsing(t *testing.T) {
 		{"id":"audio","architecture":{"input_modalities":["text","audio"]},"capabilities":["multimodal"]},
 		{"id":"synthetic-secret"}]
 	}`), "openai", "synthetic-secret")
-	want := []CatalogModel{{"exact", "supported"}, {"text", "unsupported"}, {"vision", "supported"}, {"audio", "unsupported"}}
+	want := []CatalogModel{
+		{ID: "exact", ImageInput: "supported"}, {ID: "text", ImageInput: "unsupported"},
+		{ID: "vision", ImageInput: "supported"}, {ID: "audio", ImageInput: "unsupported"},
+	}
 	if outcome != "listed" || !slices.Equal(models, want) {
 		t.Fatalf("outcome %s, models %+v", outcome, models)
 	}

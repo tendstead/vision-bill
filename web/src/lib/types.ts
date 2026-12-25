@@ -31,6 +31,8 @@ export interface ImageRow {
 	created_at: string | null;
 	analyzed_at: string | null;
 	processing_at: string | null;
+	/** Only in the response for a single image. */
+	context_too_small?: boolean;
 }
 
 export interface ReceiptRow {
@@ -239,7 +241,11 @@ export interface LlmCatalogResult {
 		| 'timeout'
 		| 'server_error'
 		| 'invalid_response';
-	models: { id: string; image_input: 'supported' | 'unsupported' | 'unknown' }[];
+	models: {
+		id: string;
+		image_input: 'supported' | 'unsupported' | 'unknown';
+		context_size?: number;
+	}[];
 }
 
 export interface SettingsUpdate {

@@ -6,6 +6,7 @@
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
 	import { getPreference, setPreference } from '$lib/preferences';
+	import { RECOMMENDED_CONTEXT } from '$lib/model-context';
 	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '$lib/types';
 
 	const personalOnly = $derived($session !== 'loading' && $session !== null && !$session.is_admin);
@@ -43,6 +44,35 @@
 	const matchesTestedConnection = $derived(sameConnection(testedConnection, form.llm));
 	const currentCatalog = $derived(matchesTestedConnection ? catalog : undefined);
 	const hasEndpointEdits = $derived(!sameConnection(form.llm, settings.data?.llm));
+
+	const modelContext = createQuery(
+		() => ({
+			queryKey: queryKeys.modelContext(),
+			queryFn: () => api.getModelContext(),
+			enabled: !personalOnly,
+			retry: false
+		}),
+		() => queryClient
+	);
+
+	const contextWarning = $derived.by(() => {
+		const { provider, model_name, context_size } = form.llm;
+		const stored = settings.data?.llm;
+		const unchanged = !hasEndpointEdits && model_name === stored?.model_name;
+		const active = unchanged ? modelContext.data?.context_size : undefined;
+		if (provider === 'ollama') {
+			if (context_size === 0) return { key: 'contextServer', size: 0 };
+			if (context_size && context_size < RECOMMENDED_CONTEXT)
+				return { key: 'contextLow', size: context_size };
+			// Ollama gets the stored size; a smaller window is the model's own limit.
+			if (active && stored && active < stored.context_size && active < RECOMMENDED_CONTEXT)
+				return { key: 'contextModelLimit', size: active };
+			return undefined;
+		}
+		const size =
+			currentCatalog?.models.find((model) => model.id === model_name)?.context_size ?? active;
+		return size && size < RECOMMENDED_CONTEXT ? { key: 'contextLowServer', size } : undefined;
+	});
 
 	async function testConnection() {
 		if (testing || saving || !settings.data) return;
@@ -98,6 +128,7 @@
 			};
 			queryClient.setQueryData(queryKeys.settings(), result);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.uiConfig() });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.modelContext() });
 			saved = true;
 		} catch (cause) {
 			error = cause instanceof ApiError ? cause.detail : $t('settings.saveError');
@@ -288,6 +319,19 @@
 								>{$t('settings.contextSizeHint')}</span
 							>
 						</label>
+					{/if}
+					{#if contextWarning}
+						<p
+							class="rounded-lg bg-warning-container p-3 text-sm text-on-warning-container"
+							role="status"
+						>
+							{$t(`settings.${contextWarning.key}`, {
+								values: {
+									size: String(contextWarning.size),
+									recommended: String(RECOMMENDED_CONTEXT)
+								}
+							})}
+						</p>
 					{/if}
 				</div>
 			</fieldset>
