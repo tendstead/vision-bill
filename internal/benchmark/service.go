@@ -537,6 +537,9 @@ func (s *Service) buildRun(ctx context.Context, st *store.Store, p queueParams) 
 		hashes[strconv.Itoa(c)] = sha(llm.BuildPrompt(tags, c, promptOptions(options)))
 	}
 	thinking := "server-controlled"
+	if s.Provider.Kind() == "OllamaProvider" {
+		thinking = "off"
+	}
 	if options.Think != nil {
 		thinking = "explicit"
 	}

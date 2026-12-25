@@ -392,9 +392,11 @@
 		"host": "Host",
 		"model": "Default model",
 		"temperature": "Temperature",
+		"contextSize": "Context size (tokens)",
+		"contextSizeHint": "All photos of a receipt and the answer must fit. Long receipts need about 16384; more uses more graphics memory. 0 keeps Ollama's own setting.",
 		"registration": "Registration",
 		"allowRegistration": "Allow new registrations",
-		"providerWarning": "Changing the provider or host requires a server restart. The model and temperature apply immediately.",
+		"providerWarning": "Changing the provider or host requires a server restart. The other settings apply immediately.",
 		"restartRequired": "The running provider differs from the configured provider or host. Restart the server to apply that change.",
 		"catalog": {
 			"test": "Test LLM connection",

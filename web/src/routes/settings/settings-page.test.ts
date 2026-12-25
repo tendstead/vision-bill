@@ -11,7 +11,8 @@ const original = {
 		provider: 'openai',
 		host: 'http://saved.example/v1',
 		model_name: 'original',
-		temperature: 0
+		temperature: 0,
+		context_size: 16384
 	},
 	allow_registration: false,
 	test_mode: false
@@ -122,4 +123,17 @@ it('turns test mode on only after saving', async () => {
 	await screen.findByText('Settings saved.');
 	const save = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
 	expect(JSON.parse(String(save?.[1]?.body)).test_mode).toBe(true);
+});
+
+it('offers the context size only for Ollama', async () => {
+	const fetch = renderSettings([]);
+	const provider = await screen.findByRole('combobox', { name: /Provider/ });
+	expect(screen.queryByRole('spinbutton', { name: /Context size/ })).toBeNull();
+	await fireEvent.change(provider, { target: { value: 'ollama' } });
+	const size = screen.getByRole<HTMLInputElement>('spinbutton', { name: /Context size/ });
+	expect(size.value).toBe('16384');
+	await fireEvent.input(size, { target: { value: '32768' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+	expect(JSON.parse(String(put?.[1]?.body)).llm.context_size).toBe(32768);
 });

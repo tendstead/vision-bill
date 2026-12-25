@@ -38,7 +38,7 @@
 				bind:value={settings.thinking}
 				disabled={!thinkingControl}
 			>
-				<option value="default">Server default</option>
+				<option value="default">{thinkingControl ? 'Default (disabled)' : 'Server default'}</option>
 				<option value="off">Disabled</option>
 				<option value="on">Enabled</option>
 			</select>

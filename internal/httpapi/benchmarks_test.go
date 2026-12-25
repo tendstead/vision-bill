@@ -186,7 +186,7 @@ func TestBenchmarkRunLifecycle(t *testing.T) {
 		t.Fatalf("obsolete setting exposed: %v", exp)
 	}
 	if exp["inputs"] != nil || exp["tags"] != nil || options["temperature"] != 0.2 ||
-		options["allow_ocr_fallback"] != nil || exp["thinking_default"] != "server-controlled" {
+		options["allow_ocr_fallback"] != nil || exp["thinking_default"] != "off" {
 		t.Fatalf("experiment %v", exp)
 	}
 

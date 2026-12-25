@@ -4155,6 +4155,13 @@
       "maximum": 2.0,
       "minimum": 0.0,
       "title": "Temperature"
+     },
+     "context_size": {
+      "type": "integer",
+      "maximum": 1048576,
+      "minimum": 0,
+      "title": "Context Size",
+      "description": "Context window in tokens requested from Ollama; 0 keeps Ollama's own setting. Other providers ignore it. Unchanged when omitted."
      }
     },
     "type": "object",

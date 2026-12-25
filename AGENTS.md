@@ -66,7 +66,7 @@ checkout with the e2e ports free because the suites own the stack and volumes.
 
 ## Constraints
 - **Privacy**: receipt data goes only to the configured inference endpoint (`LLM__HOST`). Do not add external calls for data processing without explicit approval.
-- **Config**: `AUTH__SECRET_KEY` is required. Admin-editable keys: `llm.provider|host|model_name|temperature|test_mode`, `auth.allow_registration`; keys controlled by environment variables answer `409` on change; provider/host changes need a restart.
+- **Config**: `AUTH__SECRET_KEY` is required. Admin-editable keys: `llm.provider|host|model_name|temperature|context_size|test_mode`, `auth.allow_registration`; keys controlled by environment variables answer `409` on change; provider/host changes need a restart.
 - Analysis timeouts are never final: `timed_out` images are re-queued with a doubling delay (10 min … 6 h, `images.retry_after`). Only `unreadable` is terminal. The LLM deadline starts after an inference slot is acquired. Photos above 3072 px (long edge) are shrunk for the model when vips is available; the stored original is untouched.
 - Background work: the analysis queue is drained by `analysis.Scheduler`, benchmark tasks by `benchmark.Service`; do not add ad-hoc loops.
 - Never log or commit real receipts, credentials or backups (`server_data/` is ignored).

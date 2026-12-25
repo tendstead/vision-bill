@@ -392,9 +392,11 @@
 		"host": "Host",
 		"model": "Standardmodell",
 		"temperature": "Temperatur",
+		"contextSize": "Kontextgröße (Tokens)",
+		"contextSizeHint": "Alle Fotos eines Belegs und die Antwort müssen hineinpassen. Lange Belege brauchen etwa 16384; mehr belegt mehr Grafikspeicher. 0 übernimmt die Einstellung von Ollama.",
 		"registration": "Registrierung",
 		"allowRegistration": "Neue Registrierungen erlauben",
-		"providerWarning": "Eine Änderung des Anbieters oder Hosts erfordert einen Neustart des Servers. Modell und Temperatur gelten sofort.",
+		"providerWarning": "Eine Änderung des Anbieters oder Hosts erfordert einen Neustart des Servers. Die übrigen Einstellungen gelten sofort.",
 		"restartRequired": "Der laufende Anbieter unterscheidet sich vom konfigurierten Anbieter oder Host. Starten Sie den Server neu, um die Änderung anzuwenden.",
 		"catalog": {
 			"test": "LLM-Verbindung testen",

@@ -20,7 +20,7 @@
 	);
 
 	let form = $state<SettingsUpdate>({
-		llm: { provider: 'ollama', host: '', model_name: '', temperature: 0 },
+		llm: { provider: 'ollama', host: '', model_name: '', temperature: 0, context_size: 0 },
 		allow_registration: true,
 		test_mode: false
 	});
@@ -267,6 +267,28 @@
 							disabled={isLocked('llm.temperature')}
 						/>
 					</label>
+					{#if form.llm.provider === 'ollama'}
+						<label class="block text-sm">
+							<span class="flex items-center justify-between gap-2"
+								><span>{$t('settings.contextSize')}</span><span
+									class="text-xs text-on-surface-variant">{sourceLabel('llm.context_size')}</span
+								></span
+							>
+							<input
+								class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2.5"
+								type="number"
+								min="0"
+								max="1048576"
+								step="1"
+								required
+								bind:value={form.llm.context_size}
+								disabled={isLocked('llm.context_size')}
+							/>
+							<span class="mt-1 block text-xs text-on-surface-variant"
+								>{$t('settings.contextSizeHint')}</span
+							>
+						</label>
+					{/if}
 				</div>
 			</fieldset>
 

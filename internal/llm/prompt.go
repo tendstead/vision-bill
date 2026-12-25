@@ -98,6 +98,12 @@ func replySchema(multi bool) map[string]any {
 	return map[string]any{"$defs": defs, "anyOf": []any{receipt, json.RawMessage(unreadableSchema)}}
 }
 
+// receiptOnly drops the unreadable alternative of a reply schema. It fits a
+// retry after the model tried to list a receipt.
+func receiptOnly(schema map[string]any) map[string]any {
+	return map[string]any{"$defs": schema["$defs"], "anyOf": schema["anyOf"].([]any)[:1]}
+}
+
 const unreadableSchema = `{"type": "object", "required": ["error"], "properties": {"error": {"type": "object",
  "required": ["code", "message"], "properties": {"code": {"type": "string", "enum": ["unreadable"]}, "message": {"type": "string"}}}}}`
 

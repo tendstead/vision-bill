@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"mime"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ type llmSettingsView struct {
 	Host        string  `json:"host"`
 	ModelName   string  `json:"model_name"`
 	Temperature float64 `json:"temperature"`
+	ContextSize int     `json:"context_size"`
 }
 
 type settingsView struct {
@@ -82,7 +84,7 @@ func (s *Server) uiConfig(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) settingsView() settingsView {
 	c := s.cfg()
 	return settingsView{
-		LLM:               llmSettingsView{c.LLM.Provider, c.LLM.Host, c.LLM.ModelName, c.LLM.Temperature},
+		LLM:               llmSettingsView{c.LLM.Provider, c.LLM.Host, c.LLM.ModelName, c.LLM.Temperature, c.LLM.ContextSize},
 		AllowRegistration: c.Auth.AllowRegistration,
 		TestMode:          c.LLM.TestMode,
 		Sources:           config.EditableSources(s.opts.ConfigSources),
@@ -96,6 +98,8 @@ type settingsUpdate struct {
 		Host        *string  `json:"host"`
 		ModelName   *string  `json:"model_name"`
 		Temperature *float64 `json:"temperature"`
+		// ContextSize stays unchanged when omitted.
+		ContextSize *int `json:"context_size"`
 	} `json:"llm"`
 	AllowRegistration *bool `json:"allow_registration"`
 	// TestMode stays unchanged when omitted.
@@ -139,6 +143,13 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 			errs.add(fieldError{Type: "less_than_equal", Loc: []any{"body", "llm", "temperature"},
 				Msg: "Input should be less than or equal to 2", Input: *l.Temperature, Ctx: map[string]any{"le": 2}})
 		}
+		if n := l.ContextSize; n != nil && *n < 0 {
+			errs.add(fieldError{Type: "greater_than_equal", Loc: []any{"body", "llm", "context_size"},
+				Msg: "Input should be greater than or equal to 0", Input: *n, Ctx: map[string]any{"ge": 0}})
+		} else if n != nil && *n > config.MaxContextSize {
+			errs.add(fieldError{Type: "less_than_equal", Loc: []any{"body", "llm", "context_size"},
+				Msg: fmt.Sprintf("Input should be less than or equal to %d", config.MaxContextSize), Input: *n, Ctx: map[string]any{"le": config.MaxContextSize}})
+		}
 	}
 	if body.AllowRegistration == nil {
 		errs.add(fieldError{Type: "missing", Loc: bodyLoc("allow_registration"), Msg: "Field required"})
@@ -160,6 +171,7 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		{"llm.host", *body.LLM.Host != cur.LLM.Host},
 		{"llm.model_name", *body.LLM.ModelName != cur.LLM.ModelName},
 		{"llm.temperature", *body.LLM.Temperature != cur.LLM.Temperature},
+		{"llm.context_size", body.LLM.ContextSize != nil && *body.LLM.ContextSize != cur.LLM.ContextSize},
 		{"llm.test_mode", body.TestMode != nil && *body.TestMode != cur.LLM.TestMode},
 		{"auth.allow_registration", *body.AllowRegistration != cur.Auth.AllowRegistration},
 	} {
@@ -177,6 +189,9 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		c.LLM.Host = *body.LLM.Host
 		c.LLM.ModelName = *body.LLM.ModelName
 		c.LLM.Temperature = *body.LLM.Temperature
+		if body.LLM.ContextSize != nil {
+			c.LLM.ContextSize = *body.LLM.ContextSize
+		}
 		c.Auth.AllowRegistration = *body.AllowRegistration
 		if body.TestMode != nil {
 			c.LLM.TestMode = *body.TestMode
