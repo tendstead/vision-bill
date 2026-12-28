@@ -147,6 +147,14 @@ export const api = {
 		return request('/system/model-context');
 	},
 
+	getReadingQuality(): Promise<{ hint: boolean; receipts: number; corrected: number }> {
+		return request('/system/reading-quality');
+	},
+
+	resetReadingQuality(): Promise<void> {
+		return request('/system/reading-quality', { method: 'DELETE' });
+	},
+
 	getStatistics(weeks = 12, collectionId?: string): Promise<ReceiptStatistics> {
 		return request<ReceiptStatistics>(
 			`/statistics${toQueryString({ weeks, collection_id: collectionId })}`

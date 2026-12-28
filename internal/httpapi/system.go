@@ -31,6 +31,8 @@ type settingsView struct {
 func (s *Server) systemRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/system/ui-config", s.uiConfig)
 	mux.HandleFunc("GET /api/v1/system/model-context", s.authed(s.modelContext))
+	mux.HandleFunc("GET /api/v1/system/reading-quality", s.admin(s.readingQuality))
+	mux.HandleFunc("DELETE /api/v1/system/reading-quality", s.admin(s.resetReadingQuality))
 	mux.HandleFunc("GET /api/v1/system/settings", s.admin(func(w http.ResponseWriter, _ *http.Request, _ userView) {
 		writeJSON(w, http.StatusOK, s.settingsView())
 	}))
@@ -98,6 +100,25 @@ func (s *Server) modelContext(w http.ResponseWriter, r *http.Request, _ userView
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// readingQuality tells an admin whether recent receipts needed many
+// corrections. It reveals counts only, not whose receipts these are.
+func (s *Server) readingQuality(w http.ResponseWriter, r *http.Request, _ userView) {
+	q, err := s.db().ReadingQuality(r.Context(), s.cfg().LLM.ModelName)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, q)
+}
+
+func (s *Server) resetReadingQuality(w http.ResponseWriter, r *http.Request, _ userView) {
+	if err := s.db().ResetReadingQuality(r.Context()); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) settingsView() settingsView {
@@ -225,6 +246,14 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		return
 	}
 	_ = s.opts.Config.Update(apply)
+	before, after := cur.LLM, candidate.LLM
+	before.TestMode = after.TestMode
+	if before != after {
+		// Receipts read with the old settings say nothing about the new ones.
+		if err := s.db().ResetReadingQuality(r.Context()); err != nil {
+			s.opts.Logger.Error("reset reading quality", "err", err)
+		}
+	}
 	if s.opts.OnSettingsChanged != nil {
 		s.opts.OnSettingsChanged(s.cfg())
 	}

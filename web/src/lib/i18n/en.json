@@ -1,4 +1,47 @@
 {
+	"readingHint": {
+		"text": "{corrected} of the last {receipts} reviewed receipts needed many corrections. Some settings may improve this.",
+		"tips": "See tips",
+		"dismiss": "Dismiss",
+		"dismissHint": "Counts again with the receipts read from now on.",
+		"dismissFailed": "The hint could not be dismissed."
+	},
+	"help": {
+		"title": "Improve reading results",
+		"intro": "What to try when receipts need many corrections. The cause can be the photo, the settings or the model, so change one thing at a time.",
+		"photos": {
+			"title": "Photos",
+			"light": "Use good, even light without shadows or reflections, and lay the receipt flat.",
+			"close": "Go close enough that small print is sharp. The receipt should fill the photo.",
+			"overlap": "Photograph a long receipt in several parts from top to bottom, and let the parts overlap by a few rows.",
+			"crop": "Turn photos upright and crop the background before the upload."
+		},
+		"context": {
+			"title": "Context size",
+			"why": "The photos and the answer must fit into the context of the model. If it is too small, the analysis fails or the answer is cut off.",
+			"photos": "Photos of one receipt",
+			"size": "Suggested context size",
+			"ollama": "Ollama: change the context size on the Settings page.",
+			"llamacpp": "llama.cpp: set it when the server starts, for example"
+		},
+		"detail": {
+			"title": "Image detail",
+			"why": "Models turn a photo into a limited number of tokens. With too few, small print and similar rows get lost.",
+			"ollama": "Ollama: try a larger context size. In our test this also gave the photos more detail.",
+			"llamacpp": "llama.cpp with Gemma 4: the value limits the detail of each photo, and 256 is too low. Start the server with"
+		},
+		"model": {
+			"title": "Model",
+			"tested": "Gemma 4 12B read a receipt of 65 rows in four photos completely in our test.",
+			"small": "Smaller models are faster but miss more. Gemma 4 E4B found 49 of the 65 rows.",
+			"temperature": "Set the temperature to 0.",
+			"thinking": "Turn thinking off on the model server. It costs time and can use up the context. For Ollama, Vision Bill does this itself."
+		},
+		"check": {
+			"title": "Check the change",
+			"text": "An administrator can run a benchmark with verified receipts before and after a change and compare the scores."
+		}
+	},
 	"vat": {
 		"confirm": "Is {rate} correct for this receipt?",
 		"missing": "The VAT rate is missing. Check the receipt and enter the rate.",
@@ -400,6 +443,7 @@
 		"contextLowServer": "The model server uses a context size of {size} tokens. Long receipts in several photos may fail; {recommended} is recommended. Change it on the model server.",
 		"contextModelLimit": "This model supports only {size} tokens of context. Long receipts in several photos may fail; a model with at least {recommended} is recommended.",
 		"contextServer": "Ollama chooses the context size itself, which can be only 4096 tokens. Long receipts in several photos may then fail; {recommended} is recommended.",
+		"readingTips": "Tips for better reading results",
 		"registration": "Registration",
 		"allowRegistration": "Allow new registrations",
 		"providerWarning": "Changing the provider or host requires a server restart. The other settings apply immediately.",

@@ -34,6 +34,7 @@ Currently that holds for:
 | `009_line_item_deposit.sql` | `line_items.deposit` (default 0) |
 | `010_processing_steps.sql` | new table `processing_steps` |
 | `011_benchmark_id.sql` | `benchmark_runs.benchmark_id` (filled for existing runs, random default) |
+| `012_reading_quality.sql` | `receipts.rows_read`, `receipts.corrections` (default 0), new table `reading_quality` |
 
 Consequences to be aware of:
 

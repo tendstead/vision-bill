@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { session } from '$lib/auth';
 	import { api, ApiError } from '$lib/api/client';
@@ -129,6 +130,7 @@
 			queryClient.setQueryData(queryKeys.settings(), result);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.uiConfig() });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.modelContext() });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.readingQuality() });
 			saved = true;
 		} catch (cause) {
 			error = cause instanceof ApiError ? cause.detail : $t('settings.saveError');
@@ -333,6 +335,9 @@
 							})}
 						</p>
 					{/if}
+					<a class="inline-block text-sm text-primary underline" href={resolve('/help')}
+						>{$t('settings.readingTips')}</a
+					>
 				</div>
 			</fieldset>
 

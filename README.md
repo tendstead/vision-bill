@@ -62,6 +62,11 @@ that; other models can need more. Vision Bill warns on the Settings and upload
 pages when the context size is probably too small, if the model server reveals
 it. The warnings never block an upload.
 
+If at least two of the last five reviewed receipts needed many corrections,
+admins see a hint on the dashboard with a link to tips. For this, Vision Bill
+stores only how many rows were read and how many values were corrected. The
+hint starts again when it is dismissed or the model settings change.
+
 Tested with Gemma 4 12B, which read a receipt of 65 rows in four photos on a
 16 GB graphics card. Gemma 4 E4B missed rows on the same receipt. Use a
 [benchmark](#-model-testing--benchmarking) to compare models on your own receipts.

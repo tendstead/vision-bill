@@ -10,6 +10,7 @@
 	import { colorToStyle } from '$lib/collection-colors';
 	import { formatMoney } from '$lib/ui/money';
 	import { snackbar } from '$lib/ui/snackbar.svelte';
+	import ReadingQualityHint from '$lib/ui/ReadingQualityHint.svelte';
 	import CollectionPicker from '$lib/ui/CollectionPicker.svelte';
 	import type { ReceiptListFilters } from '$lib/types';
 
@@ -130,6 +131,8 @@
 			{$t('dashboard.openStatistics')}
 		</a>
 	</div>
+
+	<ReadingQualityHint />
 
 	<div class="mt-6 grid items-start gap-4 sm:grid-cols-2">
 		{#if statistics.isLoading}
