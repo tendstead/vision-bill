@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { session } from '$lib/auth';
 	import { api, ApiError } from '$lib/api/client';
@@ -6,6 +7,7 @@
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
 	import { getPreference, setPreference } from '$lib/preferences';
+	import ReceiptTour from './ReceiptTour.svelte';
 	import { RECOMMENDED_CONTEXT } from '$lib/model-context';
 	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '$lib/types';
 
@@ -129,6 +131,7 @@
 			queryClient.setQueryData(queryKeys.settings(), result);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.uiConfig() });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.modelContext() });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.readingQuality() });
 			saved = true;
 		} catch (cause) {
 			error = cause instanceof ApiError ? cause.detail : $t('settings.saveError');
@@ -333,8 +336,13 @@
 							})}
 						</p>
 					{/if}
+					<a class="inline-block text-sm text-primary underline" href={resolve('/help')}
+						>{$t('settings.readingTips')}</a
+					>
 				</div>
 			</fieldset>
+
+			<ReceiptTour />
 
 			<fieldset class="rounded-xl border border-outline-variant bg-surface-container-low p-5">
 				<legend class="px-1 font-semibold">{$t('settings.registration')}</legend>

@@ -529,6 +529,16 @@ func (s *Store) UpdateReceipt(ctx context.Context, id string, r *domain.Receipt,
 	}
 	found := false
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
+		if _, e := tx.Exec(ctx, `SELECT 1 FROM receipts WHERE id = $1::uuid FOR UPDATE`, id); e != nil {
+			return e
+		}
+		before, e := loadNumbers(ctx, tx, id)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
 		args := append(a.values(), id)
 		sql := `UPDATE receipts SET confidence=$1, merchant_name=$2, merchant_address=$3, receipt_number=$4, date=$5,
 			"time"=$6::time, currency=$7, category=$8, subtotal=$9::numeric, discount_total=$10::numeric,
@@ -655,7 +665,10 @@ func (s *Store) UpdateReceipt(ctx context.Context, id string, r *domain.Receipt,
 		if _, e := tx.Exec(ctx, `DELETE FROM taxes WHERE receipt_id = $1::uuid`, id); e != nil {
 			return e
 		}
-		return insertChildren(ctx, tx, id, r, decisions)
+		if e := insertChildren(ctx, tx, id, r, decisions); e != nil {
+			return e
+		}
+		return recordCorrections(ctx, tx, id, before)
 	})
 	if err != nil || !found {
 		return nil, err

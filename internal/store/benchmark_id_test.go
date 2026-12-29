@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 )
 
@@ -12,12 +13,13 @@ func TestBenchmarkIDBackfill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) == 0 || ms[len(ms)-1].version != "011_benchmark_id" {
-		t.Fatalf("newest migration: %v", ms)
+	backfill := slices.IndexFunc(ms, func(m migration) bool { return m.version == "011_benchmark_id" })
+	if backfill < 0 {
+		t.Fatal("migration 011_benchmark_id not found")
 	}
-	// Apply every migration except 011, recording them in the ledger, so
-	// Migrate only has to backfill benchmark_id.
-	for _, m := range ms[:len(ms)-1] {
+	// Apply every migration before 011, recording them in the ledger, so
+	// Migrate has to backfill benchmark_id.
+	for _, m := range ms[:backfill] {
 		if _, err := pool.Exec(ctx, m.sql); err != nil {
 			t.Fatalf("apply %s: %v", m.version, err)
 		}
@@ -30,7 +32,7 @@ func TestBenchmarkIDBackfill(t *testing.T) {
 	if _, err := pool.Exec(ctx, "CREATE TABLE "+ledgerTable+" (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"); err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range ms[:len(ms)-1] {
+	for _, m := range ms[:backfill] {
 		if _, err := pool.Exec(ctx, "INSERT INTO "+ledgerTable+" (version) VALUES ($1)", m.version); err != nil {
 			t.Fatal(err)
 		}

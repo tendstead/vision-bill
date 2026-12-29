@@ -1,4 +1,90 @@
 {
+	"tour": {
+		"nav": "Tour",
+		"title": "From photo to verified receipt",
+		"intro": "Follow a sample shopping trip in five steps. Open each question to check your answer. The tour leaves your data and settings untouched.",
+		"next": "Next",
+		"back": "Back",
+		"restart": "Start again",
+		"photos": {
+			"name": "Photos",
+			"title": "Fit a long receipt into three photos",
+			"body": "Lay the receipt flat. Start at the shop name and work down to the total. Keep a few rows in common between photos, then check their order and crop away the background before uploading.",
+			"question": "Why might 4096 tokens be too few?",
+			"answer": "The model needs room for instructions, all three photos and the item list it writes. For three photos, try {tokens} tokens. With Ollama you can adjust the context size in Settings."
+		},
+		"review": {
+			"name": "Review",
+			"title": "Check the water bottles and deposit",
+			"body": "Open a receipt and zoom in on the photo. The shop charged €1 per bottle and €0.25 deposit each. The model found one bottle, but the photo shows three.",
+			"question": "What should the three bottles cost?",
+			"answer": "Set the quantity to 3 and the unit price to €1. Enter €0.25 as the deposit per bottle. The item costs €3 plus €0.75 deposit, or €3.75 in all. Check the receipt total before verifying."
+		},
+		"history": {
+			"name": "History",
+			"title": "Find where the quantity changed",
+			"body": "To investigate a repeat issue, enable “Store processing steps” in Settings before uploading a test receipt. Open Processing steps on that receipt and compare the original model output with your saved version.",
+			"question": "What if the original output already says 3?",
+			"answer": "Check the intermediate steps for the first change from 3 to 1. Test mode stores extra receipt content, including raw model replies. Switch it off when you finish testing."
+		},
+		"compare": {
+			"name": "Benchmarks",
+			"title": "Compare two models on the same receipt",
+			"body": "Create a benchmark with the verified receipt and two models. In Results, check the quantity and deposit scores, then open the individual values for the water bottles.",
+			"question": "Can a high overall score hide a missed deposit?",
+			"answer": "Yes. Many correct fields can outweigh a single mistake. Narrow the scoring to the fields you care about and use the same receipt inputs for both models."
+		},
+		"tips": {
+			"name": "Tips",
+			"title": "Use corrections to spot a pattern",
+			"body": "The dashboard can alert admins when at least two of the last five reviewed receipts needed many corrections. Open the tips to check photo quality and model settings.",
+			"question": "How do you know which change helped?",
+			"answer": "Change one thing at a time. For example, increase the context size and repeat the benchmark with the same photos. Compare the rows that were wrong before."
+		}
+	},
+	"readingHint": {
+		"text": "{corrected} of the last {receipts} reviewed receipts needed many corrections. Some settings may improve this.",
+		"tips": "See tips",
+		"dismiss": "Dismiss",
+		"dismissHint": "Counts again with the receipts read from now on.",
+		"dismissFailed": "The hint could not be dismissed."
+	},
+	"help": {
+		"title": "Improve reading results",
+		"intro": "What to try when receipts need many corrections. The cause can be the photo, the settings or the model, so change one thing at a time.",
+		"photos": {
+			"title": "Photos",
+			"light": "Use good, even light without shadows or reflections, and lay the receipt flat.",
+			"close": "Go close enough that small print is sharp. The receipt should fill the photo.",
+			"overlap": "Photograph a long receipt in several parts from top to bottom, and let the parts overlap by a few rows.",
+			"crop": "Turn photos upright and crop the background before the upload."
+		},
+		"context": {
+			"title": "Context size",
+			"why": "The photos and the answer must fit into the context of the model. If it is too small, the analysis fails or the answer is cut off.",
+			"photos": "Photos of one receipt",
+			"size": "Suggested context size",
+			"ollama": "Ollama: change the context size on the Settings page.",
+			"llamacpp": "llama.cpp: set it when the server starts, for example"
+		},
+		"detail": {
+			"title": "Image detail",
+			"why": "Models turn a photo into a limited number of tokens. With too few, small print and similar rows get lost.",
+			"ollama": "Ollama: try a larger context size. In our test this also gave the photos more detail.",
+			"llamacpp": "llama.cpp with Gemma 4: the value limits the detail of each photo, and 256 is too low. Start the server with"
+		},
+		"model": {
+			"title": "Model",
+			"tested": "Gemma 4 12B read a receipt of 65 rows in four photos completely in our test.",
+			"small": "Smaller models are faster but miss more. Gemma 4 E4B found 49 of the 65 rows.",
+			"temperature": "Set the temperature to 0.",
+			"thinking": "Turn thinking off on the model server. It costs time and can use up the context. For Ollama, Vision Bill does this itself."
+		},
+		"check": {
+			"title": "Check the change",
+			"text": "An administrator can run a benchmark with verified receipts before and after a change and compare the scores."
+		}
+	},
 	"vat": {
 		"confirm": "Is {rate} correct for this receipt?",
 		"missing": "The VAT rate is missing. Check the receipt and enter the rate.",
@@ -400,6 +486,7 @@
 		"contextLowServer": "The model server uses a context size of {size} tokens. Long receipts in several photos may fail; {recommended} is recommended. Change it on the model server.",
 		"contextModelLimit": "This model supports only {size} tokens of context. Long receipts in several photos may fail; a model with at least {recommended} is recommended.",
 		"contextServer": "Ollama chooses the context size itself, which can be only 4096 tokens. Long receipts in several photos may then fail; {recommended} is recommended.",
+		"readingTips": "Tips for better reading results",
 		"registration": "Registration",
 		"allowRegistration": "Allow new registrations",
 		"providerWarning": "Changing the provider or host requires a server restart. The other settings apply immediately.",

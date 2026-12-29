@@ -97,6 +97,15 @@
 	const metricComparison = $derived(
 		comparison ? comparisonWithMetric(comparison, scoreMetric) : null
 	);
+	// A weak model next to a good one is normal, so only the best score counts.
+	const bestScore = $derived(
+		Math.max(
+			...(metricComparison?.runs ?? []).flatMap((r) =>
+				r.summaries.flatMap((summary) => summary.average_score ?? [])
+			)
+		)
+	);
+	const lowScores = $derived(Number.isFinite(bestScore) && bestScore < 0.9);
 	const series = $derived(comparison ? buildSeries(comparison) : []);
 	const modelGroups = $derived(groupSeries(series));
 	const seriesByModel = $derived(modelGroups.flatMap(([, entries]) => entries));
@@ -811,6 +820,15 @@
 	{/if}
 
 	{#if comparison && metricComparison}
+		{#if lowScores}
+			<p
+				class="mt-5 rounded-lg bg-warning-container p-3 text-sm text-on-warning-container"
+				role="status"
+			>
+				The best result here is only {formatPercent(bestScore)}. Some settings may improve this.
+				<a class="font-medium underline" href={resolve('/help')}>See tips</a>
+			</p>
+		{/if}
 		{#if activeRun?.experiment}
 			{@const liveSummaries = metricComparison.runs.flatMap((r) =>
 				r.summaries.map((summary) => ({ run: r.run, summary }))

@@ -2488,6 +2488,73 @@
     }
    }
   },
+  "/api/v1/system/reading-quality": {
+   "get": {
+    "tags": [
+     "System",
+     "System"
+    ],
+    "summary": "Get Reading Quality",
+    "description": "Whether recent receipts needed many corrections (admin). Counts only.",
+    "operationId": "get_reading_quality",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "hint",
+          "receipts",
+          "corrected"
+         ],
+         "properties": {
+          "hint": {
+           "type": "boolean"
+          },
+          "receipts": {
+           "type": "integer",
+           "description": "Latest reviewed receipts that were looked at, at most 5."
+          },
+          "corrected": {
+           "type": "integer",
+           "description": "How many of them needed many corrections."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not authenticated"
+     },
+     "403": {
+      "description": "Admin access required"
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "System",
+     "System"
+    ],
+    "summary": "Reset Reading Quality",
+    "description": "Dismiss the hint and count only receipts read from now on (admin).",
+    "operationId": "reset_reading_quality",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "description": "Not authenticated"
+     },
+     "403": {
+      "description": "Admin access required"
+     }
+    }
+   }
+  },
   "/api/v1/system/settings": {
    "get": {
     "tags": [
