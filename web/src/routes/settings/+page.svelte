@@ -7,6 +7,7 @@
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
 	import { getPreference, setPreference } from '$lib/preferences';
+	import ReceiptTour from './ReceiptTour.svelte';
 	import { RECOMMENDED_CONTEXT } from '$lib/model-context';
 	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '$lib/types';
 
@@ -340,6 +341,8 @@
 					>
 				</div>
 			</fieldset>
+
+			<ReceiptTour />
 
 			<fieldset class="rounded-xl border border-outline-variant bg-surface-container-low p-5">
 				<legend class="px-1 font-semibold">{$t('settings.registration')}</legend>

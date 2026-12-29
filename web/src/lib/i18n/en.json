@@ -1,4 +1,47 @@
 {
+	"tour": {
+		"nav": "Tour",
+		"title": "From photo to verified receipt",
+		"intro": "Follow a sample shopping trip in five steps. Open each question to check your answer. The tour leaves your data and settings untouched.",
+		"next": "Next",
+		"back": "Back",
+		"restart": "Start again",
+		"photos": {
+			"name": "Photos",
+			"title": "Fit a long receipt into three photos",
+			"body": "Lay the receipt flat. Start at the shop name and work down to the total. Keep a few rows in common between photos, then check their order and crop away the background before uploading.",
+			"question": "Why might 4096 tokens be too few?",
+			"answer": "The model needs room for instructions, all three photos and the item list it writes. For three photos, try {tokens} tokens. With Ollama you can adjust the context size in Settings."
+		},
+		"review": {
+			"name": "Review",
+			"title": "Check the water bottles and deposit",
+			"body": "Open a receipt and zoom in on the photo. The shop charged €1 per bottle and €0.25 deposit each. The model found one bottle, but the photo shows three.",
+			"question": "What should the three bottles cost?",
+			"answer": "Set the quantity to 3 and the unit price to €1. Enter €0.25 as the deposit per bottle. The item costs €3 plus €0.75 deposit, or €3.75 in all. Check the receipt total before verifying."
+		},
+		"history": {
+			"name": "History",
+			"title": "Find where the quantity changed",
+			"body": "To investigate a repeat issue, enable “Store processing steps” in Settings before uploading a test receipt. Open Processing steps on that receipt and compare the original model output with your saved version.",
+			"question": "What if the original output already says 3?",
+			"answer": "Check the intermediate steps for the first change from 3 to 1. Test mode stores extra receipt content, including raw model replies. Switch it off when you finish testing."
+		},
+		"compare": {
+			"name": "Benchmarks",
+			"title": "Compare two models on the same receipt",
+			"body": "Create a benchmark with the verified receipt and two models. In Results, check the quantity and deposit scores, then open the individual values for the water bottles.",
+			"question": "Can a high overall score hide a missed deposit?",
+			"answer": "Yes. Many correct fields can outweigh a single mistake. Narrow the scoring to the fields you care about and use the same receipt inputs for both models."
+		},
+		"tips": {
+			"name": "Tips",
+			"title": "Use corrections to spot a pattern",
+			"body": "The dashboard can alert admins when at least two of the last five reviewed receipts needed many corrections. Open the tips to check photo quality and model settings.",
+			"question": "How do you know which change helped?",
+			"answer": "Change one thing at a time. For example, increase the context size and repeat the benchmark with the same photos. Compare the rows that were wrong before."
+		}
+	},
 	"readingHint": {
 		"text": "{corrected} of the last {receipts} reviewed receipts needed many corrections. Some settings may improve this.",
 		"tips": "See tips",

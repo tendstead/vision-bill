@@ -1,4 +1,47 @@
 {
+	"tour": {
+		"nav": "Tour",
+		"title": "Vom Foto zum geprüften Beleg",
+		"intro": "Begleite einen Beispieleinkauf in fünf Schritten. Klappe jede Frage auf, um deine Antwort zu prüfen. Deine Daten und Einstellungen bleiben während der Tour unverändert.",
+		"next": "Weiter",
+		"back": "Zurück",
+		"restart": "Von vorn",
+		"photos": {
+			"name": "Fotos",
+			"title": "Einen langen Beleg auf drei Fotos verteilen",
+			"body": "Lege den Beleg flach hin. Fotografiere ihn vom Geschäftsnamen bis zur Summe. Lass die Fotos um einige Zeilen überlappen. Prüfe vor dem Hochladen die Reihenfolge und schneide den Hintergrund weg.",
+			"question": "Warum reichen 4096 Token vielleicht nicht aus?",
+			"answer": "Die Anweisungen, alle drei Fotos und die erzeugte Artikelliste brauchen Platz. Probiere für drei Fotos {tokens} Token aus. Bei Ollama kannst du die Kontextgröße in den Einstellungen ändern."
+		},
+		"review": {
+			"name": "Prüfung",
+			"title": "Wasserflaschen und Pfand prüfen",
+			"body": "Öffne einen Beleg und vergrößere das Foto. Jede Flasche kostet 1 € zuzüglich 0,25 € Pfand. Das Modell hat eine Flasche erkannt, auf dem Foto stehen aber drei.",
+			"question": "Wie viel kosten die drei Flaschen zusammen?",
+			"answer": "Trage als Menge 3, als Einzelpreis 1 € und als Pfand pro Flasche 0,25 € ein. Zu den 3 € kommen 0,75 € Pfand hinzu, insgesamt also 3,75 €. Prüfe vor dem Bestätigen die Gesamtsumme."
+		},
+		"history": {
+			"name": "Verlauf",
+			"title": "Die Änderung der Menge nachvollziehen",
+			"body": "Aktiviere bei wiederkehrenden Fehlern das Speichern der Verarbeitungsschritte in den Einstellungen, bevor du einen Testbeleg hochlädst. Vergleiche in den Verarbeitungsschritten des Belegs die ursprüngliche Modellantwort mit deiner gespeicherten Version.",
+			"question": "Was, wenn die Modellantwort bereits 3 enthält?",
+			"answer": "Suche den ersten Zwischenschritt, in dem aus der 3 eine 1 wurde. Der Testmodus speichert zusätzliche Belegdaten einschließlich der Modellantworten. Schalte ihn nach dem Test wieder aus."
+		},
+		"compare": {
+			"name": "Benchmarks",
+			"title": "Zwei Modelle mit demselben Beleg vergleichen",
+			"body": "Erstelle einen Benchmark mit dem geprüften Beleg und zwei Modellen. Prüfe in den Ergebnissen die Werte für Menge und Pfand. Sieh dir dann die einzelnen Werte der Wasserflaschen an.",
+			"question": "Kann trotz hoher Gesamtwertung Pfand fehlen?",
+			"answer": "Ja. Viele richtige Felder können einen einzelnen Fehler verdecken. Beschränke die Wertung auf die wichtigen Felder und verwende für beide Modelle dieselben Belege."
+		},
+		"tips": {
+			"name": "Tipps",
+			"title": "Muster in den Korrekturen erkennen",
+			"body": "Wenn mindestens zwei der letzten fünf geprüften Belege viele Korrekturen brauchten, können Admins einen Hinweis auf der Übersicht sehen. Öffne die Tipps zur Fotoqualität und zu den Modelleinstellungen.",
+			"question": "Woran erkennst du, welche Änderung geholfen hat?",
+			"answer": "Ändere immer nur eine Sache. Erhöhe zum Beispiel die Kontextgröße und wiederhole den Benchmark mit denselben Fotos. Vergleiche die zuvor fehlerhaften Zeilen."
+		}
+	},
 	"readingHint": {
 		"text": "{corrected} der letzten {receipts} geprüften Belege brauchten viele Korrekturen. Einige Einstellungen können das verbessern.",
 		"tips": "Tipps ansehen",
