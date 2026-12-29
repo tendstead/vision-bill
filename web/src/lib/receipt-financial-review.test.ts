@@ -33,9 +33,16 @@ describe('receipt financial review', () => {
 		expect(reviewReceiptAmounts(edited).total.kind).toBe('matches');
 	});
 
-	it('counts the deposit of an item towards the total', () => {
-		const lines = [{ ...line('19.75'), deposit: '0.25' }];
-		expect(reviewReceiptAmounts({ ...receipt, lines }).total.kind).toBe('matches');
+	it('expects the deposit of an item in its total', () => {
+		const lines = [{ ...line('20', '1', '19.75'), deposit: '0.25' }];
+		const review = reviewReceiptAmounts({ ...receipt, lines });
+		expect(review.total.kind).toBe('matches');
+		expect(review.lines[0].kind).toBe('matches');
+		lines[0].deposit = '0';
+		expect(reviewReceiptAmounts({ ...receipt, lines }).lines[0]).toMatchObject({
+			kind: 'mismatch',
+			expected: '19.75'
+		});
 	});
 
 	it('explains separately printed discounts and tips', () => {

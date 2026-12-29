@@ -15,16 +15,15 @@ export function lineTotal(quantity: string, price: string): string | null {
 	return fixed(round({ int: q.int * p.int, digits: q.digits + p.digits }, 2), 2);
 }
 
-/** The amount for a new quantity when `amount` was paid for `from`. */
-export function scaleAmount(amount: string, from: string, to: string): string | null {
-	if (![amount, from, to].every(isPlainDecimal)) return null;
-	const a = toScaled(amount);
-	const f = toScaled(from);
-	const t = toScaled(to);
-	if (f.int === 0n) return null;
-	const numerator = a.int * t.int * 10n ** BigInt(f.digits + 2);
-	const denominator = f.int * 10n ** BigInt(a.digits + t.digits);
-	return fixed((numerator + denominator / 2n) / denominator, 2);
+/** The share of one unit in the deposit of a row, with two to four decimals. */
+export function depositPerUnit(deposit: string, quantity: string): string | null {
+	if (!isPlainDecimal(deposit) || !isPlainDecimal(quantity)) return null;
+	const d = toScaled(deposit);
+	const q = toScaled(quantity);
+	if (q.int === 0n) return null;
+	const numerator = d.int * 10n ** BigInt(q.digits + 4);
+	const denominator = q.int * 10n ** BigInt(d.digits);
+	return fixed((numerator + denominator / 2n) / denominator, 4).replace(/0{1,2}$/, '');
 }
 
 /** The quantity one step up or down; never below the smallest useful value. */

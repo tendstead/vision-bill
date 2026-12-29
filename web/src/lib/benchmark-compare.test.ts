@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addModelRequestBody,
+	benchmarkOptionLabel,
 	buildSeries,
 	candidateHint,
 	candidateTooltip,
+	defaultOthersForBenchmark,
+	duplicateModelWarning,
 	failureLabel,
 	failureReason,
+	groupBenchmarks,
+	hasInstructionChange,
 	labelColumnWidth,
 	truncateMiddle,
 	orderForCompare,
@@ -16,7 +22,10 @@ import {
 	formatPoints,
 	niceTicks,
 	linearScale,
+	runName,
+	type Candidate,
 	type CompareCell,
+	type CompareRunInfo,
 	type Comparison
 } from './benchmark-compare';
 
@@ -43,6 +52,8 @@ const run = (
 ) => ({
 	run: {
 		id,
+		benchmark_id: 'bench',
+		model_digests: {},
 		status: 'completed',
 		model_ids: models,
 		receipt_ids: ['r1', 'r2'],
@@ -191,6 +202,152 @@ describe('failures and candidates', () => {
 	it('orders the selection oldest first', () => {
 		const runs = [{ id: 'new' }, { id: 'mid' }, { id: 'old' }];
 		expect(orderForCompare(runs, ['new', 'old', 'mid', 'new'])).toEqual(['old', 'mid', 'new']);
+	});
+});
+
+const entry = (
+	id: string,
+	benchmarkId: string,
+	createdAt: string,
+	extra: Partial<CompareRunInfo> = {}
+): CompareRunInfo => ({
+	id,
+	benchmark_id: benchmarkId,
+	model_digests: {},
+	status: 'completed',
+	model_ids: ['m1'],
+	receipt_ids: ['r1', 'r2'],
+	label: null,
+	parent_run_id: null,
+	comparison_arm: null,
+	created_at: createdAt,
+	...extra
+});
+
+describe('benchmark grouping', () => {
+	it('groups by benchmark_id, newest activity first, even when the first run was deleted', () => {
+		const runs = [
+			entry('new-b', 'bench-b', '2026-04-12T10:00:00Z'),
+			entry('old-a', 'bench-a', '2026-04-10T10:00:00Z', { label: 'First' }),
+			entry('new-a', 'bench-a', '2026-04-11T10:00:00Z', { label: 'Second' })
+		];
+		const groups = groupBenchmarks(runs);
+		// bench-a's newest (04-11) is older than bench-b's (04-12).
+		expect(groups.map((g) => g.benchmarkId)).toEqual(['bench-b', 'bench-a']);
+		expect(groups[1].entries.map((e) => e.id)).toEqual(['new-a', 'old-a']);
+		expect(groups[1].oldest.id).toBe('old-a');
+		// A group whose first run was deleted still groups by benchmark_id.
+		const afterDelete = groupBenchmarks(runs.filter((r) => r.id !== 'old-a'));
+		expect(afterDelete.find((g) => g.benchmarkId === 'bench-a')?.entries).toHaveLength(1);
+		expect(benchmarkOptionLabel(groups[1])).toContain('First');
+		expect(benchmarkOptionLabel(groups[1])).toContain('2 receipts');
+		expect(benchmarkOptionLabel(groups[1])).toContain('2 entries');
+	});
+	it('writes the date of an unnamed benchmark once', () => {
+		const [group] = groupBenchmarks([entry('solo', 'x', '2026-04-12T10:00:00Z')]);
+		const date = new Date('2026-04-12T10:00:00Z').toLocaleString();
+		expect(benchmarkOptionLabel(group)).toBe(`${date} · 2 receipts · 1 entry`);
+	});
+	it('shows all other entries except numbers_only mismatches, newest first, capped at 20', () => {
+		const entries = [
+			entry('active', 'b', '2026-04-12T10:00:00Z', {
+				experiment: { options: { numbers_only: false } }
+			}),
+			entry('focused', 'b', '2026-04-11T10:00:00Z', {
+				experiment: { options: { numbers_only: true } }
+			}),
+			entry('older', 'b', '2026-04-10T10:00:00Z', {
+				experiment: { options: { numbers_only: false } }
+			})
+		];
+		expect(defaultOthersForBenchmark(entries, 'active')).toEqual(['older']);
+		expect(defaultOthersForBenchmark(entries, 'focused')).toEqual([]);
+		const many = Array.from({ length: 25 }, (_, i) =>
+			entry(`e${i}`, 'b', new Date(Date.UTC(2026, 3, 12 - i)).toISOString())
+		);
+		expect(defaultOthersForBenchmark(many, 'e0')).toHaveLength(19);
+	});
+	it('names entries by note, else date and time', () => {
+		expect(runName(entry('x', 'b', '2026-04-12T10:30:00Z', { label: 'Note' }))).toBe('Note');
+		const dated = runName(entry('x', 'b', '2026-04-12T10:30:00Z'));
+		expect(dated).toContain('2026');
+		expect(dated).not.toContain('#x');
+		expect(runName(entry('x', 'b', ''))).toBe('#x');
+	});
+});
+
+describe('duplicate model warning', () => {
+	const entries = [
+		entry('old', 'b', '2026-04-10T10:00:00Z', {
+			model_digests: { m1: 'aaa111' }
+		}),
+		entry('new', 'b', '2026-04-12T10:00:00Z', {
+			model_digests: { m1: 'bbb222' }
+		})
+	];
+	it('returns null for a model not in the benchmark', () => {
+		expect(duplicateModelWarning(entries, 'other', 'bbb222')).toBeNull();
+	});
+	it('reports an unchanged model from the newest entry', () => {
+		const text = duplicateModelWarning(entries, 'm1', 'bbb222')!;
+		expect(text).toContain('Already in the results (');
+		expect(text).toContain('Are you sure you want to test it again?');
+		expect(text).toContain('It is added as a second entry.');
+		expect(text).toContain('The model has not changed since then.');
+	});
+	it('reports an updated model', () => {
+		expect(duplicateModelWarning(entries, 'm1', 'ccc333')).toContain(
+			'The model has been updated since then.'
+		);
+	});
+	it('reports unknown versions when either side lacks a digest', () => {
+		expect(duplicateModelWarning(entries, 'm1', null)).toContain(
+			'The server does not report versions, so an update cannot be detected.'
+		);
+		expect(
+			duplicateModelWarning(
+				[entry('x', 'b', '2026-04-12T10:00:00Z', { model_digests: { m1: null } })],
+				'm1',
+				'abc'
+			)
+		).toContain('The server does not report versions');
+	});
+});
+
+describe('add-model request and unfair entries', () => {
+	it('builds a body with label and experiment only when changed', () => {
+		expect(
+			addModelRequestBody({
+				modelIds: ['m1'],
+				label: '  after update  ',
+				numbersOnly: false,
+				activeNumbersOnly: false
+			})
+		).toEqual({ model_ids: ['m1'], label: 'after update', experiment: {} });
+		expect(
+			addModelRequestBody({
+				modelIds: ['m1', 'm2'],
+				label: '   ',
+				numbersOnly: true,
+				activeNumbersOnly: false,
+				appliedScoring: { ignore: ['total'] }
+			})
+		).toEqual({
+			model_ids: ['m1', 'm2'],
+			experiment: { numbers_only: true, scoring: { ignore: ['total'] } }
+		});
+	});
+	it('detects prompt and schema changes only', () => {
+		const candidate = (code: string): Candidate => ({
+			run_id: 'x',
+			comparable: false,
+			selectable: true,
+			reasons: [{ code, message: 'changed', run_ids: ['x'] }]
+		});
+		expect(hasInstructionChange(candidate('prompt_changed'))).toBe(true);
+		expect(hasInstructionChange(candidate('schema_changed'))).toBe(true);
+		expect(hasInstructionChange(candidate('dataset_changed'))).toBe(false);
+		expect(hasInstructionChange(undefined)).toBe(false);
 	});
 });
 

@@ -6,6 +6,7 @@ interface ReviewLine {
 	description?: string;
 	quantity: Amount;
 	unit_price: Amount;
+	/** What was paid for the row, including `deposit`. */
 	total_price: Amount;
 	deposit?: Amount;
 }
@@ -81,10 +82,9 @@ export function reviewReceiptAmounts(receipt: ReviewReceipt) {
 			return { kind: 'missing' };
 		}
 
-		const expected = round(
-			{ int: quantity.int * unit.int, digits: quantity.digits + unit.digits },
-			digits
-		);
+		const expected =
+			round({ int: quantity.int * unit.int, digits: quantity.digits + unit.digits }, digits) +
+			(money(line.deposit) ?? 0n);
 		const extracted = round(amount, digits);
 		const difference = abs(expected - extracted);
 		return difference <= 1n
@@ -104,10 +104,8 @@ export function reviewReceiptAmounts(receipt: ReviewReceipt) {
 		const printed = money(receipt.total);
 		if (printed === null) return { kind: 'missingTotal' };
 
-		const deposits = receipt.lines.flatMap((line) => decimal(line.deposit) ?? []);
-		const paid = [...itemAmounts, ...deposits];
-		const sumDigits = paid.reduce((scale, amount) => Math.max(scale, amount.digits), digits);
-		const sum = paid.reduce((total, amount) => total + round(amount, sumDigits), 0n);
+		const sumDigits = itemAmounts.reduce((scale, amount) => Math.max(scale, amount.digits), digits);
+		const sum = itemAmounts.reduce((total, amount) => total + round(amount, sumDigits), 0n);
 		const items = round({ int: sum, digits: sumDigits }, digits);
 		const difference = abs(items - printed);
 		const summary = { items: show(items), printed: show(printed), difference: show(difference) };

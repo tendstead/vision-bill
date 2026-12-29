@@ -955,7 +955,7 @@ func TestBenchmarkCellsSplitLoadFromGeneration(t *testing.T) {
 	insert("vis:1", `{"scores": {"normalized": 0.5}, "metadata": {"elapsed_ms": 900, "calls": [
 		{"load_ms": 400, "prompt_eval_ms": 100, "eval_ms": 200}, {"load_ms": 1, "prompt_eval_ms": 50, "eval_ms": 150}]}}`)
 	insert("vis:2", `{"scores": {"normalized": 1}, "metadata": {"elapsed_ms": 70, "calls": [{"elapsed_ms": 70}]}}`) // no Ollama telemetry
-	cells, err := e.st.BenchmarkCells(ctx, run.ID)
+	cells, err := e.st.BenchmarkCells(ctx, run.ID, false)
 	if err != nil || len(cells) != 2 {
 		t.Fatalf("%v %v", cells, err)
 	}

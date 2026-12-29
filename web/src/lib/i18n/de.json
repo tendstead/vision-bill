@@ -225,8 +225,6 @@
 		"editTab": "Bearbeiten",
 		"photosTab": "Fotos",
 		"photoPosition": "Foto {number} von {total}",
-		"zoomPhoto": "Vergrößern",
-		"resetPhoto": "Fotoansicht zurücksetzen",
 		"verified": "Geprüft",
 		"unverified": "Nicht geprüft",
 		"verify": "Prüfen",
@@ -382,7 +380,7 @@
 		"device": {
 			"title": "Auf diesem Gerät",
 			"autoLineTotals": "Zeilensummen automatisch berechnen",
-			"autoLineTotalsHint": "Eine Änderung von Menge oder Einzelpreis aktualisiert die Summe und das Pfand der Position.",
+			"autoLineTotalsHint": "Eine Änderung von Menge, Einzelpreis oder Pfand aktualisiert die Summe der Position.",
 			"autoAdjustPhotos": "Fotos automatisch drehen und zuschneiden",
 			"autoAdjustPhotosHint": "Das eingestellte Modell schlägt für jedes neue Foto Drehung und Zuschnitt vor. Prüfe die Vorschau vor dem Hochladen."
 		},
@@ -441,7 +439,8 @@
 	"editor": {
 		"quantityDown": "Menge verringern",
 		"quantityUp": "Menge erhöhen",
-		"deposit": "Pfand",
+		"depositUnit": "Pfand pro Stück",
+		"totalWithDeposit": "Gesamt inkl. Pfand",
 		"attachDeposit": "Pfand zu „{name}“ hinzufügen",
 		"spendingCategory": "Ausgabenkategorie",
 		"optionalTags": "Optionale Schlagwörter",
@@ -491,6 +490,7 @@
 			"missingItems": "Für die Summenprüfung ist mindestens ein Posten mit einem Betrag je Zeile erforderlich.",
 			"missingTotal": "Für die Summenprüfung ist die gedruckte Belegsumme erforderlich.",
 			"line": "Erwartet aus Menge × Einzelpreis: {expected}. Erkannt: {extracted}. Differenz {difference}.",
+			"lineWithDeposit": "Erwartet aus Menge × Einzelpreis + Menge × Pfand: {expected}. Erkannt: {extracted}. Differenz {difference}.",
 			"missingLine": "Für die Postenprüfung sind Menge, Einzelpreis und Zeilensumme erforderlich."
 		},
 		"lineItems": "Positionen",

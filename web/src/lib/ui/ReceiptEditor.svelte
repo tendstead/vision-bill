@@ -5,7 +5,7 @@
 	import { locale, t, translate } from '$lib/i18n';
 	import { reviewReceiptAmounts } from '$lib/receipt-financial-review';
 	import { combineLines, identicalLines, sum } from '$lib/combine-lines';
-	import { lineTotal, scaleAmount, stepQuantity } from '$lib/line-amounts';
+	import { lineTotal, depositPerUnit, stepQuantity } from '$lib/line-amounts';
 	import { getPreference } from '$lib/preferences';
 	import { api } from '$lib/api/client';
 	import { queryClient } from '$lib/query/client';
@@ -54,10 +54,11 @@
 		original_description: string;
 		quantity: string;
 		unit_price: string;
+		/** Includes the deposit, unlike the stored field of the same name. */
 		total_price: string;
+		/** The deposit of the whole row, derived from `deposit_unit` after an edit. */
 		deposit: string;
-		/** The last deposit entered or loaded, and the quantity it was paid for. */
-		depositBasis: { amount: string; quantity: string };
+		deposit_unit: string;
 		spending_category: string;
 		category_source: LineItemRow['category_source'];
 		manualChoice: boolean;
@@ -96,6 +97,16 @@
 		collection_ids: string[];
 	}
 
+	/** The amount fields of a row that cost `price` plus `deposit`. */
+	function withDeposit(price: string, deposit: string, quantity: string) {
+		if (!Number(deposit)) return { total_price: price, deposit: '0', deposit_unit: '' };
+		return {
+			total_price: sum([price, deposit]),
+			deposit,
+			deposit_unit: depositPerUnit(deposit, quantity) ?? ''
+		};
+	}
+
 	function buildForm(
 		receipt: ReceiptRow,
 		lineItems: LineItemRow[],
@@ -123,9 +134,11 @@
 				original_description: line.original_description ?? line.description,
 				quantity: String(line.quantity),
 				unit_price: String(line.unit_price),
-				total_price: String(line.total_price),
-				deposit: Number(line.deposit) ? String(line.deposit) : '',
-				depositBasis: { amount: String(line.deposit ?? ''), quantity: String(line.quantity) },
+				...withDeposit(
+					String(line.total_price),
+					String(line.deposit ?? '0'),
+					String(line.quantity)
+				),
 				spending_category: line.spending_category ?? 'unknown',
 				category_source: line.category_source ?? 'unknown',
 				manualChoice: line.category_source === 'user',
@@ -195,9 +208,7 @@
 
 	function dirtyForm(value: EditorForm): string {
 		return JSON.stringify(value, (key, item: unknown) =>
-			['manualChoice', 'depositBasis', 'suggestion', 'lookupVersion', 'category_source'].includes(
-				key
-			)
+			['manualChoice', 'deposit', 'suggestion', 'lookupVersion', 'category_source'].includes(key)
 				? undefined
 				: item
 		);
@@ -286,7 +297,7 @@
 			if (/\.\d{5,}$/.test(line.unit_price.trim())) {
 				set.add('editor.invalidUnitPricePrecision');
 			}
-			if (line.deposit.trim() !== '' && !isPlainDecimal(line.deposit)) {
+			if (line.deposit_unit.trim() !== '' && !isPlainDecimal(line.deposit_unit)) {
 				set.add('editor.invalidAmount');
 			}
 			if (!isSignedDecimal(line.unit_price) || !isSignedDecimal(line.total_price)) {
@@ -340,8 +351,8 @@
 				description: line.description.trim(),
 				quantity: Number(line.quantity),
 				unit_price: line.unit_price.trim(),
-				total_price: line.total_price.trim(),
-				deposit: line.deposit.trim() || '0',
+				total_price: sum([line.total_price, `-${line.deposit}`]),
+				deposit: line.deposit,
 				spending_category: line.spending_category,
 				...(line.remember_category ? { remember_category: true } : {}),
 				tags: line.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0)
@@ -369,8 +380,8 @@
 			quantity: '1',
 			unit_price: '',
 			total_price: '',
-			deposit: '',
-			depositBasis: { amount: '', quantity: '1' },
+			deposit: '0',
+			deposit_unit: '',
 			spending_category: 'unknown',
 			category_source: 'unknown',
 			manualChoice: false,
@@ -448,8 +459,7 @@
 		const lines = $state.snapshot(form.lines) as EditorLine[];
 		form.lines = combineLines(form.lines, groups).map((line) => ({
 			...line,
-			deposit: Number(line.deposit) ? line.deposit : '',
-			depositBasis: { amount: line.deposit, quantity: line.quantity }
+			deposit_unit: Number(line.deposit) ? (depositPerUnit(line.deposit, line.quantity) ?? '') : ''
 		}));
 		beforeCombining = { lines, combined: JSON.stringify(form.lines) };
 	}
@@ -464,38 +474,41 @@
 
 	function updateTotal(line: EditorLine) {
 		if (!autoLineTotals) return;
-		line.total_price = lineTotal(line.quantity, line.unit_price) ?? line.total_price;
+		const price = lineTotal(line.quantity, line.unit_price);
+		if (price !== null) line.total_price = sum([price, line.deposit]);
+	}
+
+	function updateDeposit(line: EditorLine) {
+		line.deposit = lineTotal(line.quantity, line.deposit_unit.trim() || '0') ?? line.deposit;
+		updateTotal(line);
 	}
 
 	function changeQuantity(line: EditorLine, quantity: string) {
 		line.quantity = quantity;
-		updateTotal(line);
-		if (autoLineTotals && line.deposit.trim() && Number(quantity) > 0) {
-			const { amount, quantity: from } = line.depositBasis;
-			line.deposit = scaleAmount(amount, from, quantity) ?? line.deposit;
-		}
-	}
-
-	function changeDeposit(line: EditorLine, deposit: string) {
-		line.deposit = deposit;
-		line.depositBasis = { amount: deposit, quantity: line.quantity };
+		updateDeposit(line);
 	}
 
 	/** A charged deposit in its own row, directly below the item it can belong to. */
 	function canAttachDeposit(index: number): boolean {
 		const line = form.lines[index];
+		const above = form.lines[index - 1];
 		return (
 			index > 0 &&
 			line.spending_category === 'deposit' &&
 			isPlainDecimal(line.total_price) &&
-			form.lines[index - 1].spending_category !== 'deposit' &&
-			(form.lines[index - 1].deposit.trim() === '' || isPlainDecimal(form.lines[index - 1].deposit))
+			above.spending_category !== 'deposit' &&
+			isSignedDecimal(above.total_price) &&
+			isPlainDecimal(above.quantity) &&
+			Number(above.quantity) > 0
 		);
 	}
 
 	function attachDeposit(index: number) {
 		const above = form.lines[index - 1];
-		changeDeposit(above, sum([above.deposit.trim() || '0', form.lines[index].total_price]));
+		const added = form.lines[index].total_price;
+		above.deposit = sum([above.deposit, added]);
+		above.deposit_unit = depositPerUnit(above.deposit, above.quantity) ?? '';
+		above.total_price = sum([above.total_price, added]);
 		removeLine(index);
 	}
 
@@ -889,7 +902,25 @@
 								/>
 							</div>
 							<div>
-								<label class={labelClass} for="li-{index}-total">{$t('editor.totalPrice')}</label>
+								<label class={labelClass} for="li-{index}-deposit">{$t('editor.depositUnit')}</label
+								>
+								<input
+									id="li-{index}-deposit"
+									inputmode="decimal"
+									class={inputClass}
+									value={line.deposit_unit}
+									oninput={(e) => {
+										line.deposit_unit = (e.currentTarget as HTMLInputElement).value;
+										updateDeposit(line);
+									}}
+								/>
+							</div>
+							<div>
+								<label class={labelClass} for="li-{index}-total"
+									>{$t(
+										Number(line.deposit) ? 'editor.totalWithDeposit' : 'editor.totalPrice'
+									)}</label
+								>
 								<input
 									id="li-{index}-total"
 									aria-describedby={finding.kind === 'matches'
@@ -899,16 +930,6 @@
 									class={inputClass}
 									value={line.total_price}
 									oninput={(e) => (line.total_price = (e.currentTarget as HTMLInputElement).value)}
-								/>
-							</div>
-							<div>
-								<label class={labelClass} for="li-{index}-deposit">{$t('editor.deposit')}</label>
-								<input
-									id="li-{index}-deposit"
-									inputmode="decimal"
-									class={inputClass}
-									value={line.deposit}
-									oninput={(e) => changeDeposit(line, (e.currentTarget as HTMLInputElement).value)}
 								/>
 							</div>
 							{#if canAttachDeposit(index)}
@@ -927,25 +948,30 @@
 										id="li-{index}-financial"
 										class="rounded bg-error-container p-2 text-sm text-on-error-container"
 									>
-										{$t('editor.financial.line', {
-											values: {
-												expected: formatMoney(
-													finding.expected,
-													form.currency,
-													$locale ?? undefined
-												),
-												extracted: formatMoney(
-													finding.extracted,
-													form.currency,
-													$locale ?? undefined
-												),
-												difference: formatMoney(
-													finding.difference,
-													form.currency,
-													$locale ?? undefined
-												)
+										{$t(
+											Number(line.deposit)
+												? 'editor.financial.lineWithDeposit'
+												: 'editor.financial.line',
+											{
+												values: {
+													expected: formatMoney(
+														finding.expected,
+														form.currency,
+														$locale ?? undefined
+													),
+													extracted: formatMoney(
+														finding.extracted,
+														form.currency,
+														$locale ?? undefined
+													),
+													difference: formatMoney(
+														finding.difference,
+														form.currency,
+														$locale ?? undefined
+													)
+												}
 											}
-										})}
+										)}
 									</p>
 								{:else if finding.kind === 'missing'}
 									<p id="li-{index}-financial" class="text-sm text-on-surface-variant">
