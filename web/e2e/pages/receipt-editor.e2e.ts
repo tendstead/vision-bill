@@ -154,6 +154,7 @@ test.describe('receipt editor', () => {
 	test('tax rate 1.5 shows the rate error', async ({ page, context }) => {
 		test.setTimeout(120_000);
 		await uploadFixture(page, context, await loadFixture('b'), { verify: false });
+		await page.getByRole('combobox', { name: 'Tax type' }).selectOption('other');
 		await page.locator('#tax-0-rate').fill('1.5');
 		await expect(page.getByText('Rate must be a number between 0 and 1.')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();

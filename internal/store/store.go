@@ -145,6 +145,11 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		} else if _, err := tx.Exec(ctx, m.sql); err != nil {
 			return fmt.Errorf("migration %s: %w", m.version, err)
 		}
+		if m.version == "009_vat_identity" {
+			if err := backfillVAT(ctx, tx); err != nil {
+				return fmt.Errorf("VAT backfill: %w", err)
+			}
+		}
 		if _, err := tx.Exec(ctx, "INSERT INTO "+ledgerTable+" (version) VALUES ($1)", m.version); err != nil {
 			return err
 		}

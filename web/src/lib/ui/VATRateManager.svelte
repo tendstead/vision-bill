@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
+	import { vatLabel } from './vat';
+	import { locale, t } from '$lib/i18n';
 	import type { VATRateOption } from '$lib/types';
 
 	let {
@@ -29,7 +30,7 @@
 							onclick={() => onArchiveChange(option.rate, !archived)}
 						>
 							{$t(archived ? 'vat.restoreRate' : 'vat.archiveRate', {
-								values: { rate: option.label }
+								values: { rate: vatLabel(option.rate, $locale, $t('vat.prefix')) }
 							})}
 						</button>
 					</li>

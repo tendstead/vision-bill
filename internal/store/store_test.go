@@ -99,3 +99,52 @@ func TestRejectsOtherRevisionsAndDrift(t *testing.T) {
 		t.Fatal("unmarked database adopted")
 	}
 }
+
+func TestLegacyVATIdentities(t *testing.T) {
+	pool := newDB(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("CREATE TABLE " + ledgerTable + " (version text PRIMARY KEY)")
+	ms, err := loadMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range ms {
+		if m.version == "009_vat_identity" {
+			break
+		}
+		exec(m.sql)
+		exec("INSERT INTO "+ledgerTable+" VALUES ($1)", m.version)
+	}
+	exec(`INSERT INTO users(username,hashed_password) VALUES ('synthetic','unused');
+ INSERT INTO user_vat_profile_rates SELECT id,'DE',.085 FROM users;
+ INSERT INTO user_archived_vat_rates SELECT id,'DE',.085 FROM users;
+ INSERT INTO receipts(user_id,merchant_name,date,total,verified,status)
+ SELECT id,'Example','2025-01-02',123.45,true,'verified' FROM users;
+ INSERT INTO taxes(receipt_id,name,rate,amount)
+ SELECT id,label,rate,1.23 FROM receipts CROSS JOIN (VALUES
+ ('VAT',19),('MwSt 7,00%',NULL),('USt.',.085),('Mehrwertsteuer',7),
+ ('VAT 17%',NULL),('VAT 19.7%',NULL),('VAT 7%',.19),('Tax A',.19),('VAT',1),('Sales tax',.19)
+ ) AS fixture(label,rate)`)
+	for range 2 {
+		if err := Migrate(ctx, pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mapped, pending, other, unchanged int
+	err = pool.QueryRow(ctx, `SELECT
+ count(*) FILTER(WHERE tax_kind='registered' AND vat_owner=user_id AND
+ (rate=.19 AND extracted_rate='19.0000' OR rate=.07 AND original_name IN ('MwSt 7,00%','Mehrwertsteuer') OR rate=.085)),
+ count(*) FILTER(WHERE tax_kind='pending' AND vat_review IS NOT NULL),
+ count(*) FILTER(WHERE tax_kind='other' AND name='Sales tax'),
+ count(*) FILTER(WHERE verified AND total=123.45 AND date='2025-01-02' AND amount=1.23)
+ FROM taxes JOIN receipts ON receipts.id=receipt_id`).Scan(&mapped, &pending, &other, &unchanged)
+	if err != nil || mapped != 4 || pending != 5 || other != 1 || unchanged != 10 {
+		t.Fatalf("mapped %d pending %d other %d unchanged %d: %v", mapped, pending, other, unchanged, err)
+	}
+}

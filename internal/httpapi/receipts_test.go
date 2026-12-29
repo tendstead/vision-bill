@@ -463,6 +463,11 @@ func TestVATReviewAndProfileIsolation(t *testing.T) {
 	}
 	edit := strings.Replace(receiptBody, `"name": "VAT", "rate": 0.19`,
 		`"id":"`+tax.ID+`","name":"VAT 8%","rate":0.08`, 1)
+	for _, forged := range []string{receiptBody, strings.Replace(edit, "VAT 8%", "Service", 1), strings.Replace(edit, `"rate":0.08`, `"rate":0.08,"tax_kind":"exception"`, 1)} {
+		if got := e.do("PUT", unfamiliar, forged, alice.cookie); got.Code != 422 {
+			t.Fatalf("pending review bypass: %d", got.Code)
+		}
+	}
 	if got := e.do("PUT", unfamiliar, edit, alice.cookie); got.Code != 200 {
 		t.Fatalf("receipt edit failed: %d %s", got.Code, got.Body)
 	}
@@ -472,7 +477,7 @@ func TestVATReviewAndProfileIsolation(t *testing.T) {
 	}
 	review(bob, unfamiliar, tax.ID, `{"action":"remember"}`, 404)
 	review(alice, unfamiliar, tax.ID, `{"action":"use"}`, 204)
-	if got := details(alice, unfamiliar).Taxes[0]; got.VATReview != nil || got.Rate == nil || *got.Rate != 0.08 {
+	if got := details(alice, unfamiliar).Taxes[0]; got.Kind != "exception" || got.VATReview != nil || got.Rate == nil || *got.Rate != 0.08 {
 		t.Fatalf("receipt-only confirmation changed rate: %+v", got)
 	}
 	if got := e.do("POST", unfamiliar+"/verify", nil, alice.cookie); got.Code != 200 {
@@ -498,6 +503,13 @@ func TestVATReviewAndProfileIsolation(t *testing.T) {
 	setArchived(bob, `{"rate":"0.08","archived":true}`, 422)
 	setArchived(alice, `{"rate":"0.19","archived":true}`, 204)
 	setArchived(alice, `{"rate":"0.08","archived":true}`, 204)
+	historical := strings.Replace(receiptBody, `"name": "VAT", "rate": 0.19`, `"id":"`+rememberTax.ID+`","tax_kind":"registered","name":"VAT 8%","rate":0.08`, 1)
+	if got := e.do("PUT", rememberPath, historical, alice.cookie); got.Code != 200 {
+		t.Fatalf("archived reference lost: %d %s", got.Code, got.Body)
+	}
+	if saved := details(alice, rememberPath).Taxes[0]; saved.Kind != "registered" || saved.ID != rememberTax.ID || saved.ExtractedRate == nil || *saved.ExtractedRate != "8" {
+		t.Fatalf("lost reference or evidence: %+v", saved)
+	}
 	if old := details(alice, unfamiliar); !old.Receipt.Verified || old.Taxes[0].VATReview != nil {
 		t.Fatal("archiving reopened a prior VAT decision")
 	}
@@ -554,18 +566,26 @@ func TestVATReviewAndProfileIsolation(t *testing.T) {
 	}
 }
 
-func TestManualTaxEditsKeepRecordedRateAndLabel(t *testing.T) {
+func TestManualTaxEditsRequireRegisteredRate(t *testing.T) {
 	e := newEnv(t, true)
 	owner := e.user(t, "owner", false)
 	id := e.seed(t, owner, receiptBody, "unverified")
 	path := "/api/v1/receipts/" + id
-	body := strings.Replace(receiptBody, `"name": "VAT", "rate": 0.19`, `"name": "Custom VAT", "rate": 19`, 1)
-	if got := e.do("PUT", path, body, owner.cookie); got.Code != 200 {
-		t.Fatalf("manual edit: %d %s", got.Code, got.Body)
+	other := e.user(t, "other", false)
+	for _, fields := range []string{
+		`"tax_kind":"registered","name":"VAT","rate":0.17`,
+		`"tax_kind":"other","name":"USt.","rate":0.17`,
+		`"tax_kind":"exception","name":"VAT","rate":0.17`,
+		`"name":"Tax A","rate":0.19`,
+		`"name":"VAT","rate":0.19,"vat_owner":"` + other.id + `"`,
+	} {
+		forged := strings.Replace(receiptBody, `"name": "VAT", "rate": 0.19`, fields, 1)
+		if got := e.do("PUT", path, forged, owner.cookie); got.Code != 422 {
+			t.Fatalf("invalid assignment accepted: %s (%d)", fields, got.Code)
+		}
 	}
-	got := e.do("GET", path, nil, owner.cookie)
-	if got.Code != 200 || !strings.Contains(got.Body.String(), `"name":"Custom VAT","rate":19`) ||
-		strings.Contains(got.Body.String(), `"vat_review"`) {
-		t.Fatalf("manual rate unexpectedly normalized: %d %s", got.Code, got.Body)
+	body := strings.Replace(receiptBody, `"name": "VAT", "rate": 0.19`, `"name": "Custom VAT", "rate": 19`, 1)
+	if got := e.do("PUT", path, body, owner.cookie); got.Code != 422 {
+		t.Fatalf("arbitrary manual VAT accepted: %d %s", got.Code, got.Body)
 	}
 }

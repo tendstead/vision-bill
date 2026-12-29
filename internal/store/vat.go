@@ -15,8 +15,7 @@ const vatProfile = "DE"
 // ErrPendingVAT indicates that a receipt still has VAT decisions to review.
 var ErrPendingVAT = errors.New("Resolve VAT rates before verifying this receipt")
 
-const knownVATSQL = `SELECT rate FROM vat_profile_rates WHERE profile = $1
-	UNION SELECT rate FROM user_vat_profile_rates WHERE profile = $1 AND user_id = $2::uuid`
+const knownVATSQL = `SELECT rate FROM user_vat_profile_rates WHERE profile = $1 AND user_id = $2::uuid`
 
 type vatQuerier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -94,22 +93,46 @@ func containsRate(rates []decimal.Decimal, rate decimal.Decimal) bool {
 
 func classifyExtractedVAT(taxes []domain.TaxLine, known []decimal.Decimal) ([]domain.TaxLine, bool) {
 	out := append([]domain.TaxLine(nil), taxes...)
-	needsReview := false
+	pending := false
 	for i := range out {
-		tax := &out[i]
-		if tax.OriginalName == nil {
+		t := &out[i]
+		label := t.Name
+		if t.OriginalName != nil {
+			label = *t.OriginalName
+		}
+		explicit := domain.IsVAT(label)
+		if !explicit && !domain.GenericTax(label) && !domain.IsVAT(t.Name) {
+			t.Kind = "other"
+			t.VATReview = ""
 			continue
 		}
-		if tax.Rate != nil {
-			rate := domain.Rate(*tax.Rate)
-			tax.Name = domain.VATLabel(rate)
-			if !containsRate(known, rate) {
-				tax.VATReview = "unfamiliar"
+		t.OriginalName = &label
+		printed, bad := domain.PrintedVAT(label)
+		switch {
+		case !explicit || bad || (printed != nil && t.Rate != nil && !printed.Equal(*t.Rate)):
+			t.VATReview = "ambiguous"
+		case t.Rate == nil:
+			if t.VATReview == "" {
+				t.VATReview = "missing"
 			}
+		case !validVATRate(t.Rate):
+			t.VATReview = "ambiguous"
+		case !containsRate(known, *t.Rate):
+			t.VATReview = "unfamiliar"
 		}
-		needsReview = needsReview || tax.VATReview != ""
+		if t.Rate != nil && !validVATRate(t.Rate) {
+			t.Rate = nil
+		}
+		if t.Rate != nil && (t.VATReview == "" || t.VATReview == "unfamiliar") {
+			t.Name = domain.VATLabel(*t.Rate)
+		}
+		t.Kind = "registered"
+		if t.VATReview != "" {
+			t.Kind = "pending"
+			pending = true
+		}
 	}
-	return out, needsReview
+	return out, pending
 }
 
 // ReviewVAT applies an explicit decision to one pending row. Remembering a rate
@@ -126,9 +149,9 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 		if err != nil {
 			return err
 		}
-		var existing, review *string
-		err = tx.QueryRow(ctx, `SELECT rate::text, vat_review FROM taxes WHERE receipt_id = $1::uuid AND id = $2::uuid`,
-			receiptID, taxID).Scan(&existing, &review)
+		var existing, review, original *string
+		err = tx.QueryRow(ctx, `SELECT rate::text, vat_review,original_name FROM taxes WHERE receipt_id = $1::uuid AND id = $2::uuid`,
+			receiptID, taxID).Scan(&existing, &review, &original)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -142,11 +165,20 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 		var rate decimal.Decimal
 		var nextReview *string
 		switch action {
+		case "delete":
+			_, err := tx.Exec(ctx, `DELETE FROM taxes WHERE id=$1`, taxID)
+			return err
+		case "other":
+			if original == nil || domain.IsVAT(*original) {
+				return &ValidationError{"Correct VAT through review"}
+			}
+			_, err := tx.Exec(ctx, `UPDATE taxes SET tax_kind='other',name=original_name,vat_review=NULL WHERE id=$1`, taxID)
+			return err
 		case "unknown":
 			if existing != nil || correction != nil {
 				return &ValidationError{"Only an unresolved VAT rate can be kept unknown"}
 			}
-			_, err := tx.Exec(ctx, `UPDATE taxes SET vat_review = NULL WHERE id = $1::uuid`, taxID)
+			_, err := tx.Exec(ctx, `UPDATE taxes SET tax_kind='exception', vat_review = NULL WHERE id = $1::uuid`, taxID)
 			return err
 		case "use", "remember", "restore":
 			if *review != "unfamiliar" || existing == nil || correction != nil {
@@ -155,6 +187,9 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 			rate, err = decimal.NewFromString(*existing)
 			if err != nil {
 				return err
+			}
+			if !validVATRate(&rate) {
+				return &ValidationError{"Resolve the VAT rate first"}
 			}
 			if action != "use" && reviewProfileOwner(owner, sc) == nil {
 				return &ValidationError{"Only the receipt owner can change their VAT profile"}
@@ -187,7 +222,7 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 				return &ValidationError{"Enter a decimal VAT rate from 0 to 1 with up to four decimal places"}
 			}
 			rate = *correction
-			known, _, err := vatRates(ctx, tx, reviewProfileOwner(owner, sc))
+			known, _, err := vatRates(ctx, tx, owner)
 			if err != nil {
 				return err
 			}
@@ -202,44 +237,121 @@ func (s *Store) ReviewVAT(ctx context.Context, receiptID, taxID, action string, 
 		default:
 			return &ValidationError{"Invalid VAT review action"}
 		}
-		_, err = tx.Exec(ctx, `UPDATE taxes SET name = $2, rate = $3::numeric, vat_review = $4 WHERE id = $1::uuid`,
-			taxID, domain.VATLabel(rate), rate.String(), nextReview)
+		kind := "registered"
+		if action == "use" {
+			kind = "exception"
+		} else if nextReview != nil {
+			kind = "pending"
+		} else if owner == nil {
+			return &ValidationError{"No VAT profile"}
+		}
+		_, err = tx.Exec(ctx, `UPDATE taxes SET name = $2, rate = $3::numeric, vat_review = $4,tax_kind=$5,vat_owner=CASE WHEN $5='registered' THEN $6::uuid END WHERE id = $1::uuid`,
+			taxID, domain.VATLabel(rate), rate.String(), nextReview, kind, owner)
 		return err
 	})
 }
 
-// preserveTaxEvidence carries extraction metadata across receipt edits by row ID.
-func preserveTaxEvidence(ctx context.Context, tx pgx.Tx, receiptID string, taxes []domain.TaxLine) error {
-	seen := map[string]bool{}
+// Restore evidence from the locked receipt, never from client metadata.
+func preserveTaxEvidence(ctx context.Context, tx pgx.Tx, receiptID string, owner *string, taxes []domain.TaxLine) error {
+	active, _, err := vatRates(ctx, tx, owner)
+	if err != nil {
+		return err
+	}
+	type storedTax struct {
+		ID, Kind, Name      string
+		Rate, Original      *string
+		Raw, Review, Amount string
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text,tax_kind,name,rate::text,original_name,
+ coalesce(extracted_rate,''),coalesce(vat_review,''),amount::text
+ FROM taxes WHERE receipt_id=$1`, receiptID)
+	if err != nil {
+		return err
+	}
+	previous, err := pgx.CollectRows(rows, pgx.RowToStructByPos[storedTax])
+	if err != nil {
+		return err
+	}
+	pending := 0
+	byID := map[string]storedTax{}
+	for _, old := range previous {
+		byID[old.ID] = old
+		if old.Kind == "pending" {
+			pending++
+		}
+	}
 	for i := range taxes {
-		tax := &taxes[i]
-		if tax.ID == nil {
-			continue
-		}
-		if seen[*tax.ID] {
-			return &ValidationError{"Duplicate tax row id"}
-		}
-		seen[*tax.ID] = true
-		var review, raw, rate *string
-		err := tx.QueryRow(ctx, `SELECT original_name, extracted_rate, vat_review, rate::text
-			FROM taxes WHERE receipt_id = $1::uuid AND id = $2::uuid`, receiptID, *tax.ID).
-			Scan(&tax.OriginalName, &raw, &review, &rate)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return &ValidationError{"Tax row id does not belong to this receipt"}
-		}
-		if err != nil {
-			return err
-		}
-		if raw != nil {
-			tax.ExtractedRate = *raw
-		}
-		if review != nil {
-			tax.VATReview = *review
-			if (tax.Rate == nil) != (rate == nil) ||
-				(rate != nil && domain.Rate(*tax.Rate).StringFixed(domain.RateScale) != *rate) {
-				return &ValidationError{"Use VAT review to resolve this tax rate"}
+		t := &taxes[i]
+		var old storedTax
+		if t.ID != nil {
+			var ok bool
+			old, ok = byID[*t.ID]
+			if !ok {
+				return &ValidationError{"Invalid or duplicate tax row id"}
+			}
+			delete(byID, *t.ID)
+		} else if t.Kind == "" && domain.IsVAT(t.Name) && t.Rate != nil {
+			// Legacy clients may echo a canonical row without its id. Only carry
+			// evidence forward when the match is unique and unchanged.
+			for _, candidate := range previous {
+				if candidate.Kind == "registered" && candidate.Name == t.Name && candidate.Rate != nil && t.Rate.Equal(decimal.RequireFromString(*candidate.Rate)) && t.Amount.Equal(decimal.RequireFromString(candidate.Amount)) {
+					if old.ID != "" {
+						return &ValidationError{"Send tax row ids for duplicate VAT rates"}
+					}
+					old = candidate
+				}
+			}
+			if old.ID != "" {
+				if _, ok := byID[old.ID]; !ok {
+					return &ValidationError{"Duplicate tax row id"}
+				}
+				t.ID = &old.ID
+				delete(byID, old.ID)
 			}
 		}
+		kind, name, rate := old.Kind, old.Name, old.Rate
+		t.OriginalName, t.ExtractedRate, t.VATReview = old.Original, old.Raw, old.Review
+		same := rate == nil && t.Rate == nil || rate != nil && t.Rate != nil && t.Rate.Equal(decimal.RequireFromString(*rate))
+		if kind == "pending" {
+			if !same || !t.Amount.Equal(decimal.RequireFromString(old.Amount)) || name != t.Name || (t.Kind != "" && t.Kind != kind) {
+				return &ValidationError{"Resolve pending VAT through review"}
+			}
+			pending--
+			t.Kind = kind
+			continue
+		}
+		if kind == "exception" && same && name == t.Name && (t.Kind == "" || t.Kind == kind) {
+			t.Kind = kind
+			continue
+		}
+		if t.Kind == "" {
+			if kind == "registered" || kind == "exception" || domain.IsVAT(t.Name) {
+				t.Kind = "registered"
+			} else if domain.GenericTax(t.Name) && kind != "other" {
+				return &ValidationError{"Choose VAT or other tax"}
+			} else {
+				t.Kind = "other"
+			}
+		}
+		switch t.Kind {
+		case "other":
+			if domain.IsVAT(t.Name) {
+				return &ValidationError{"Select a registered VAT rate"}
+			}
+		case "registered":
+			if owner == nil || !validVATRate(t.Rate) || !(kind == "registered" && same || containsRate(active, *t.Rate)) {
+				return &ValidationError{"Select an active VAT rate"}
+			}
+			if printed, bad := domain.PrintedVAT(t.Name); bad || printed != nil && !printed.Equal(*t.Rate) {
+				return &ValidationError{"VAT label conflicts with rate"}
+			}
+			t.Name = domain.VATLabel(*t.Rate)
+		default:
+			return &ValidationError{"Invalid tax classification"}
+		}
+	}
+	if pending != 0 {
+		return &ValidationError{"Explicitly resolve or delete pending VAT rows"}
 	}
 	return nil
 }
