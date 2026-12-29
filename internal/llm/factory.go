@@ -12,7 +12,9 @@ func New(c config.LLM) (Provider, error) {
 	timeout := time.Duration(c.AnalysisTimeoutSeconds * float64(time.Second))
 	switch c.Provider {
 	case "ollama":
-		return NewOllama(c.Host, c.Temperature, timeout), nil
+		o := NewOllama(c.Host, c.Temperature, timeout)
+		o.SetContextSize(c.ContextSize)
+		return o, nil
 	case "openai":
 		return NewOpenAI(c.Host, c.APIKey, c.Temperature, timeout), nil
 	}

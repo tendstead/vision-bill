@@ -294,6 +294,7 @@ func (o *OpenAI) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 			Message struct {
 				Content *string `json:"content"`
 			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Usage *struct {
 			PromptTokens     *int `json:"prompt_tokens"`
@@ -305,6 +306,9 @@ func (o *OpenAI) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 	}
 	if opts.Trace != nil {
 		tele := telemetry(msgs, time.Since(started))
+		if len(resp.Choices) > 0 && resp.Choices[0].FinishReason != "" {
+			tele["finish_reason"] = resp.Choices[0].FinishReason
+		}
 		if resp.Usage != nil {
 			if resp.Usage.PromptTokens != nil {
 				tele["prompt_tokens"] = *resp.Usage.PromptTokens

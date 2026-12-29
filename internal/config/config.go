@@ -16,6 +16,10 @@ import (
 const (
 	ConfigPathEnv     = "VISION_BILL_CONFIG_PATH"
 	DefaultConfigPath = "/app/config/config.yaml"
+
+	// DefaultContextSize holds a long receipt in several photos and its answer.
+	DefaultContextSize = 16384
+	MaxContextSize     = 1 << 20
 )
 
 // EditableKeys maps admin-editable settings to their environment variables.
@@ -24,6 +28,7 @@ var EditableKeys = map[string]string{
 	"llm.host":                "LLM__HOST",
 	"llm.model_name":          "LLM__MODEL_NAME",
 	"llm.temperature":         "LLM__TEMPERATURE",
+	"llm.context_size":        "LLM__CONTEXT_SIZE",
 	"llm.test_mode":           "LLM__TEST_MODE",
 	"auth.allow_registration": "AUTH__ALLOW_REGISTRATION",
 }
@@ -57,6 +62,9 @@ type LLM struct {
 	ModelName              string  `yaml:"model_name"`
 	Temperature            float64 `yaml:"temperature"`
 	AnalysisTimeoutSeconds float64 `yaml:"analysis_timeout_seconds"`
+	// ContextSize is the context window in tokens requested from Ollama; 0 keeps
+	// Ollama's own setting. Other servers configure it themselves.
+	ContextSize int `yaml:"context_size"`
 	// TestMode stores the model output and every processing step of new analyses.
 	TestMode bool `yaml:"test_mode"`
 }
@@ -277,6 +285,7 @@ func Load(s Sources) (*Config, error) {
 	c.LLM.ModelName = r.required("llm.model_name")
 	c.LLM.Temperature = r.floatRequired("llm.temperature")
 	c.LLM.AnalysisTimeoutSeconds = r.floatv("llm.analysis_timeout_seconds", 600, 0, 600, true)
+	c.LLM.ContextSize = r.intv("llm.context_size", DefaultContextSize, 0, MaxContextSize)
 	c.LLM.TestMode = r.boolv("llm.test_mode", false)
 	c.PG.User = r.required("pg.user")
 	c.PG.Password = r.required("pg.password")

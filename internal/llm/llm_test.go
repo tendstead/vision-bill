@@ -436,6 +436,8 @@ type receiptReplyProvider struct {
 	reply string
 }
 
+func (receiptReplyProvider) Kind() string { return "OpenAIProvider" }
+
 func (p receiptReplyProvider) Chat(context.Context, string, []Message, ChatOptions) (string, error) {
 	return p.reply, nil
 }

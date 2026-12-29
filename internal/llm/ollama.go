@@ -106,11 +106,13 @@ type Ollama struct {
 	timeout time.Duration
 	client  *http.Client
 
-	mu   sync.RWMutex
-	temp float64
+	mu          sync.RWMutex
+	temp        float64
+	contextSize int
 }
 
-// NewOllama creates an Ollama provider for host.
+// NewOllama creates an Ollama provider for host. It leaves the context window
+// to the server until SetContextSize is called.
 func NewOllama(host string, temperature float64, timeout time.Duration) *Ollama {
 	return &Ollama{base: ParseOllamaHost(host), host: host, timeout: timeout, client: httpClient(), temp: temperature}
 }
@@ -120,12 +122,17 @@ func (o *Ollama) Timeout() time.Duration   { return o.timeout }
 func (o *Ollama) SetTemperature(t float64) { o.mu.Lock(); o.temp = t; o.mu.Unlock() }
 func (o *Ollama) temperature() float64     { o.mu.RLock(); defer o.mu.RUnlock(); return o.temp }
 func (o *Ollama) Temperature() float64     { return o.temperature() }
-func (o *Ollama) SupportsThinking() bool   { return true }
-func (o *Ollama) Kind() string             { return "OllamaProvider" }
+
+// SetContextSize sets the context window in tokens; 0 leaves it to the server.
+func (o *Ollama) SetContextSize(tokens int) { o.mu.Lock(); o.contextSize = tokens; o.mu.Unlock() }
+func (o *Ollama) context() int              { o.mu.RLock(); defer o.mu.RUnlock(); return o.contextSize }
+
+func (o *Ollama) SupportsThinking() bool { return true }
+func (o *Ollama) Kind() string           { return "OllamaProvider" }
 
 // WithTemperature returns an independent copy with a different temperature.
 func (o *Ollama) WithTemperature(t float64) Provider {
-	return &Ollama{base: o.base, host: o.host, timeout: o.timeout, client: o.client, temp: t}
+	return &Ollama{base: o.base, host: o.host, timeout: o.timeout, client: o.client, temp: t, contextSize: o.context()}
 }
 
 // EndpointFingerprint hashes the normalised base URL.
@@ -241,6 +248,9 @@ func (o *Ollama) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 		wire[i] = w
 	}
 	options := map[string]any{}
+	if n := o.context(); n > 0 {
+		options["num_ctx"] = n
+	}
 	for k, v := range opts.Options {
 		options[k] = v
 	}
@@ -249,14 +259,18 @@ func (o *Ollama) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 		"model": model, "messages": wire, "stream": false,
 		"options": options,
 	}
-	if opts.Think != nil {
-		body["think"] = *opts.Think
+	if opts.Schema != nil {
+		body["format"] = opts.Schema
 	}
+	// Models that can think do so unless told otherwise. On a receipt that
+	// uses up the context or the deadline before the answer starts.
+	body["think"] = opts.Think != nil && *opts.Think
 	var resp struct {
 		Message struct {
 			Content  string  `json:"content"`
 			Thinking *string `json:"thinking"`
 		} `json:"message"`
+		DoneReason         string   `json:"done_reason"`
 		LoadDuration       *float64 `json:"load_duration"`
 		PromptEvalDuration *float64 `json:"prompt_eval_duration"`
 		EvalDuration       *float64 `json:"eval_duration"`
@@ -273,6 +287,9 @@ func (o *Ollama) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 			if v != nil {
 				tele[k] = *v / 1_000_000
 			}
+		}
+		if resp.DoneReason != "" {
+			tele["finish_reason"] = resp.DoneReason
 		}
 		if resp.PromptEvalCount != nil {
 			tele["prompt_eval_count"] = *resp.PromptEvalCount

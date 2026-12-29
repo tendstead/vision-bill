@@ -33,8 +33,38 @@ on first startup from environment defaults. Environment variables always take
 precedence and are marked as environment-controlled in the admin Settings page.
 The page can change the default model, provider connection settings, and
 registration policy without exposing database credentials or secrets. Model,
-temperature, and registration changes apply immediately; changing the
+temperature, context size, and registration changes apply immediately; changing the
 provider or host requires a server restart.
+
+### 🧠 Recommended model settings
+Any vision model that Ollama or an OpenAI-compatible server offers can be used.
+A long receipt in several photos goes to the model in one request, so a few
+settings decide whether it is read completely:
+
+| Setting | Ollama | llama.cpp and other OpenAI-compatible servers |
+|---|---|---|
+| Context size | Vision Bill requests 16384 tokens (`LLM__CONTEXT_SIZE` or the Settings page). Ollama's own default can be 4096, which is too small. | Set it on the server, for example `--ctx-size 16384`. |
+| Thinking | Vision Bill turns it off. | Turn it off on the server, for example `--reasoning off`. It costs time and can use up the context. |
+| Image detail | Ollama chooses it. In our test it rose with the context size. | llama.cpp limits Gemma 4 to `--ubatch-size` tokens per photo. Use `--ubatch-size 1120`, the model's maximum. Small print is lost at 256. |
+| Vision support | Choose a model with the `vision` capability. | llama.cpp also needs the model's `--mmproj` file. |
+| Temperature | `0` | `0` |
+
+How much context a receipt needs depends on its photos and rows. As a guide:
+
+| Photos of one receipt | Suggested context size |
+|---|---|
+| 1-2 | 8192 |
+| 3-5 | 16384 |
+| 6-10 | 32768 |
+
+This was measured with Gemma 4 12B for up to four photos and is estimated above
+that; other models can need more. Vision Bill warns on the Settings and upload
+pages when the context size is probably too small, if the model server reveals
+it. The warnings never block an upload.
+
+Tested with Gemma 4 12B, which read a receipt of 65 rows in four photos on a
+16 GB graphics card. Gemma 4 E4B missed rows on the same receipt. Use a
+[benchmark](#-model-testing--benchmarking) to compare models on your own receipts.
 
 ### 📊 Model Testing & Benchmarking
 Since different LLMs perform differently at image extraction, the project includes a benchmark system:

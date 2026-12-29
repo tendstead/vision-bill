@@ -11,6 +11,7 @@
 	import { snackbar } from '$lib/ui/snackbar.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
 	import { decodePhoto, previewPhoto, renderEdit, type PhotoEdit } from '$lib/photo-edit';
+	import { contextNeed, suggestedContext } from '$lib/model-context';
 	import { getPreference } from '$lib/preferences';
 	import PhotoEditor from './PhotoEditor.svelte';
 	import SubmissionStatus from '$lib/ui/SubmissionStatus.svelte';
@@ -86,6 +87,19 @@
 		}),
 		() => queryClient
 	);
+
+	const modelContext = createQuery(
+		() => ({
+			queryKey: queryKeys.modelContext(),
+			queryFn: () => api.getModelContext(),
+			enabled: photos.length > 0,
+			retry: false,
+			staleTime: 60_000
+		}),
+		() => queryClient
+	);
+	const contextSize = $derived(modelContext.data?.context_size);
+	const contextLow = $derived(!!contextSize && contextNeed(photos.length) > contextSize);
 
 	$effect(() => {
 		if (!bypassReviewDefaultApplied && uiConfig.data) {
@@ -371,6 +385,21 @@
 				</span>
 			</label>
 		</div>
+
+		{#if photos.length > 0 && contextLow}
+			<p
+				class="mt-4 rounded-lg bg-warning-container p-3 text-sm text-on-warning-container"
+				role="status"
+			>
+				{$t('upload.contextLow', {
+					values: {
+						photos: photos.length,
+						size: String(contextSize),
+						suggested: String(suggestedContext(photos.length))
+					}
+				})}
+			</p>
+		{/if}
 
 		<button
 			type="button"

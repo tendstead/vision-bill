@@ -42,7 +42,13 @@
 			>
 		{:else}
 			<p class="mt-2 text-sm text-error">{job.data.error}</p>
-			<p class="mt-2 text-sm">{$t('submission.tryAgain')}</p>
+			{#if job.data.context_too_small}
+				<p class="mt-2 rounded-lg bg-warning-container p-3 text-sm text-on-warning-container">
+					{$t('submission.contextTooSmall')}
+				</p>
+			{:else}
+				<p class="mt-2 text-sm">{$t('submission.tryAgain')}</p>
+			{/if}
 			<ProcessingSteps imageId={id} />
 		{/if}
 		<p class="mt-4 break-all text-xs text-on-surface-variant">{$t('submission.reference')}: {id}</p>

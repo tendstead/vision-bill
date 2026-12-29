@@ -20,6 +20,7 @@ import (
 type shortProvider struct{ llm.Provider }
 
 func (shortProvider) Timeout() time.Duration { return 50 * time.Millisecond }
+func (shortProvider) Kind() string           { return "OllamaProvider" }
 func (shortProvider) Chat(context.Context, string, []llm.Message, llm.ChatOptions) (string, error) {
 	return `{"error": {"code": "unreadable", "message": "blurry"}}`, nil
 }

@@ -105,6 +105,30 @@ func TestProcessingStepsOfFailedAnalysis(t *testing.T) {
 	}
 }
 
+func TestSettingsContextSize(t *testing.T) {
+	e := newEnv(t, true)
+	admin := e.user(t, "root", true)
+	const route = "/api/v1/system/settings"
+	llm := e.do("GET", route, nil, admin.cookie).json(t)["llm"].(map[string]any)
+	put := func() resp {
+		return e.do("PUT", route, map[string]any{"llm": llm, "allow_registration": true}, admin.cookie)
+	}
+	llm["context_size"] = 32768
+	if r := put(); r.Code != 200 || e.cfg.Get().LLM.ContextSize != 32768 {
+		t.Fatalf("change: %d %s", r.Code, r.Body)
+	}
+	delete(llm, "context_size")
+	if r := put(); r.Code != 200 || e.cfg.Get().LLM.ContextSize != 32768 {
+		t.Fatalf("an omitted field must keep the value: %d %s", r.Code, r.Body)
+	}
+	for _, invalid := range []int{-1, 1<<20 + 1} {
+		llm["context_size"] = invalid
+		if r := put(); r.Code != 422 {
+			t.Errorf("%d: %d %s", invalid, r.Code, r.Body)
+		}
+	}
+}
+
 func TestSettingsTestMode(t *testing.T) {
 	e := newEnv(t, true)
 	admin := e.user(t, "root", true)

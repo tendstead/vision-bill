@@ -143,6 +143,10 @@ export const api = {
 		return request<UiConfig>('/system/ui-config');
 	},
 
+	getModelContext(): Promise<{ context_size: number | null }> {
+		return request('/system/model-context');
+	},
+
 	getStatistics(weeks = 12, collectionId?: string): Promise<ReceiptStatistics> {
 		return request<ReceiptStatistics>(
 			`/statistics${toQueryString({ weeks, collection_id: collectionId })}`
