@@ -142,8 +142,7 @@
 			id: 'settings',
 			href: resolve('/settings'),
 			label: $t('nav.settings'),
-			icon: Settings,
-			permitted: currentUser?.is_admin === true
+			icon: Settings
 		}
 	]);
 </script>

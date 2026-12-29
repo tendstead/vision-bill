@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loginAdmin } from '../helpers/auth';
+import { loginAdmin, registerUser } from '../helpers/auth';
 import { getSettings, putSettings } from '../helpers/api';
 
 test.describe('settings (admin)', () => {
@@ -32,4 +32,16 @@ test.describe('settings (admin)', () => {
 		// Restore the original value for the other tests.
 		await putSettings(context, { temperature: before.llm.temperature });
 	});
+});
+
+test('other users see only the options of this device', async ({ page, context }) => {
+	await registerUser(context, 'e2e-device-options');
+	await page.goto('/settings');
+	const totals = page.getByLabel('Calculate line totals automatically');
+	await expect(totals).toBeChecked();
+	await totals.uncheck();
+	await page.reload();
+	await expect(totals).not.toBeChecked();
+	await expect(page.getByText('Vision model')).toHaveCount(0);
+	await expect(page.getByText('Could not load settings.')).toHaveCount(0);
 });

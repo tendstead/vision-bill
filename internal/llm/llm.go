@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/tendstead/vision-bill/internal/domain"
 )
 
@@ -99,6 +101,8 @@ type ChatOptions struct {
 	// Options are whitelisted per-request provider options (see
 	// SanitizeProviderOptions); the provider maps them onto its request.
 	Options map[string]any
+	// Schema, when set, is a JSON schema the backend should enforce on the reply.
+	Schema map[string]any
 	// Trace, when set, receives request telemetry after every chat call.
 	Trace func(map[string]any)
 }
@@ -109,7 +113,11 @@ var providePattern = regexp.MustCompile(`(?is)provide.*image`)
 // self-correcting attempts.
 func Analyse(ctx context.Context, p Provider, model string, images []Image, tags []string, popts PromptOptions, copts ChatOptions) (*Analysis, error) {
 	started := time.Now()
-	msgs := []Message{{Role: "user", Text: BuildPrompt(tags, len(images), popts), Images: images}}
+	prompt := BuildPrompt(tags, len(images), popts)
+	if !popts.NumbersOnly && !popts.ExtractionOnly {
+		copts.Schema = replySchema(len(images) > 1)
+	}
+	msgs := []Message{{Role: "user", Text: prompt, Images: images}}
 
 	var last error
 	for attempt := 1; attempt <= RetryLimit; attempt++ {
@@ -143,10 +151,10 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 			return nil, perr
 		}
 		last = perr
-		msgs = append(msgs,
-			Message{Role: "assistant", Text: content},
-			Message{Role: "user", Text: "That response was not valid JSON matching the required schema. " +
-				"Error: " + perr.Error() + "\n\nPlease respond again with ONLY corrected JSON."})
+		// The rejected reply is not sent back: with long receipts it alone can
+		// overflow the context window.
+		msgs = []Message{{Role: "user", Text: prompt + "\nA previous answer was rejected because it was not valid JSON matching the required " +
+			"schema. Error: " + truncateRunes(perr.Error(), 1000) + "\nAvoid this error and respond with ONLY the JSON.", Images: images}}
 	}
 	return nil, fmt.Errorf("Failed to get a valid response from model '%s' after %d attempts: %w", model, RetryLimit, last)
 }
@@ -166,13 +174,36 @@ func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
 		if err != nil {
 			return nil, err
 		}
-		return out, nil
+		return settle(out), nil
 	}
 	r, issues := domain.ParseReceipt([]byte(raw), domain.Options{Extraction: true})
 	if issues != nil {
 		return nil, &ValidationFailure{Detail: issues.Error()}
 	}
-	return r, nil
+	return settle(r), nil
+}
+
+// settle derives what follows exactly from the printed rows and attaches
+// deposits to their items. When the rows add up to the total, prices include
+// tax and every discount is already a row: subtotal is then the total without
+// tax. Models often return the gross sum or a savings hint there.
+func settle(r *domain.Receipt) *domain.Receipt {
+	rows, taxes := decimal.Zero, decimal.Zero
+	for _, item := range r.LineItems {
+		rows = rows.Add(item.TotalPrice)
+	}
+	for _, tax := range r.Taxes {
+		taxes = taxes.Add(tax.Amount)
+	}
+	noTip := r.Tip == nil || r.Tip.IsZero()
+	if len(r.LineItems) > 0 && noTip && rows.Equal(r.Total) {
+		r.DiscountTotal = decimal.Zero
+		if taxes.IsPositive() && taxes.Equal(r.TaxTotal) {
+			r.Subtotal = r.Total.Sub(r.TaxTotal)
+		}
+	}
+	r.LineItems = domain.AttachDeposits(r.LineItems)
+	return r
 }
 
 func replyJSON(response string) string {
@@ -205,11 +236,9 @@ func Reconcile(r *domain.Receipt, imageCount int) (*domain.Receipt, error) {
 	groups := map[int][]pair{}
 	for _, c := range r.DuplicateCandidates {
 		a, b := c.First, c.Second
-		if !(0 <= a && a < b && b < len(items)) {
-			return nil, &ValidationFailure{"Duplicate candidate indices are out of order or out of range"}
-		}
-		if sources[b] != sources[a]+1 {
-			return nil, &ValidationFailure{"Duplicate candidates must come from adjacent photos"}
+		// A wrong hint is ignored: rejecting it would discard a good extraction.
+		if !(0 <= a && a < b && b < len(items)) || sources[b] != sources[a]+1 {
+			continue
 		}
 		groups[sources[a]] = append(groups[sources[a]], pair{a, b})
 	}
@@ -240,7 +269,7 @@ func Reconcile(r *domain.Receipt, imageCount int) (*domain.Receipt, error) {
 			}
 		}
 		if !ok {
-			return nil, &ValidationFailure{"Duplicate candidates must describe an ordered photo-boundary overlap"}
+			continue
 		}
 		all := true
 		for _, p := range pairs {

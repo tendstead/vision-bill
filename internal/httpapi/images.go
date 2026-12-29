@@ -26,7 +26,9 @@ import (
 
 const (
 	maxPhotoBytes = 20 * 1024 * 1024
-	maxPhotos     = 10
+	// maxPreviewBytes caps the reduced photo sent for an edit suggestion.
+	maxPreviewBytes = 4 * 1024 * 1024
+	maxPhotos       = 10
 	// maxUploadBytes caps one whole request (all photos plus multipart
 	// framing). Photos are streamed to disk, so this bounds disk and time,
 	// not memory.
@@ -39,6 +41,7 @@ func (s *Server) imageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base, s.authed(s.uploadImage))
 	mux.HandleFunc("GET "+base, s.authed(s.listImages))
 	mux.HandleFunc("POST "+base+"/analyze", s.authed(s.analyzePending))
+	mux.HandleFunc("POST "+base+"/suggest-edit", s.authed(s.suggestEdit))
 	mux.HandleFunc("GET "+base+"/{image_id}", s.authed(s.getImage))
 	mux.HandleFunc("GET "+base+"/{image_id}/file", s.authed(s.getImageFile))
 	mux.HandleFunc("GET "+base+"/{image_id}/thumb", s.authed(s.getImageThumb))
@@ -216,13 +219,7 @@ func (s *Server) uploadImage(w http.ResponseWriter, r *http.Request, u userView)
 
 	var models []llm.ModelInfo
 	if len(parts) == 1 && s.opts.Provider != nil {
-		pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		if s.opts.Provider.CheckConnection(pctx) {
-			if m, err := s.opts.Provider.Models(pctx); err == nil {
-				models = m
-			}
-		}
-		cancel()
+		models = s.reachableModels(ctx)
 		if len(models) == 0 {
 			s.opts.Logger.Warn("LLM provider unreachable - queueing image for background analysis")
 		}
@@ -312,6 +309,57 @@ func (s *Server) uploadImage(w http.ResponseWriter, r *http.Request, u userView)
 		"original_filename": claimed.OriginalFilename, "media_type": first.MediaType,
 		"size_bytes": first.SizeBytes, "image_path": claimed.ImagePath,
 	})
+}
+
+// suggestEdit proposes a rotation and crop for a photo that is not uploaded
+// yet. The body is a reduced JPEG or PNG preview, which is not stored.
+func (s *Server) suggestEdit(w http.ResponseWriter, r *http.Request, _ userView) {
+	preview, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPreviewBytes))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeError(w, http.StatusRequestEntityTooLarge, "The preview must be at most 4 MB")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "Could not read the preview")
+		return
+	}
+	if mt := http.DetectContentType(preview); mt != "image/jpeg" && mt != "image/png" {
+		writeError(w, http.StatusUnsupportedMediaType, "The preview must be a JPEG or PNG image")
+		return
+	}
+	models := s.reachableModels(r.Context())
+	if len(models) == 0 {
+		writeError(w, http.StatusServiceUnavailable, "The model server is not reachable")
+		return
+	}
+	edit, err := s.opts.Analysis.SuggestEdit(r.Context(), analysis.ChooseModel(models, nil, s.cfg().LLM.ModelName), preview)
+	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
+		s.opts.Logger.Warn("no photo edit suggested", "err", err)
+		writeError(w, http.StatusUnprocessableEntity, "The photo could not be straightened automatically")
+		return
+	}
+	writeJSON(w, http.StatusOK, edit)
+}
+
+// reachableModels lists the provider's models, or none when it is unreachable.
+func (s *Server) reachableModels(ctx context.Context) []llm.ModelInfo {
+	if s.opts.Provider == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if !s.opts.Provider.CheckConnection(ctx) {
+		return nil
+	}
+	models, err := s.opts.Provider.Models(ctx)
+	if err != nil {
+		return nil
+	}
+	return models
 }
 
 func (s *Server) listImages(w http.ResponseWriter, r *http.Request, u userView) {

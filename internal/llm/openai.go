@@ -275,6 +275,10 @@ func (o *OpenAI) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 		wire[i] = map[string]any{"role": m.Role, "content": parts}
 	}
 	body := map[string]any{"model": model, "messages": wire, "temperature": o.temperature(), "reasoning_effort": "low"}
+	if opts.Schema != nil {
+		body["response_format"] = map[string]any{"type": "json_schema",
+			"json_schema": map[string]any{"name": "receipt", "schema": opts.Schema}}
+	}
 	for _, k := range []string{"seed", "top_p"} {
 		if v, ok := opts.Options[k]; ok {
 			body[k] = v

@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -555,5 +557,37 @@ func TestUnitPriceSurvivesExtractionAndReceiptEdits(t *testing.T) {
 			t.Fatalf("expected unit price error for %s, got %d %s", price, r.Code, r.Body)
 		}
 		assertPrice("0.3245")
+	}
+}
+
+func TestSuggestEdit(t *testing.T) {
+	e := newEnv(t, true)
+	a := e.user(t, "suggest", false)
+	var preview bytes.Buffer
+	if err := png.Encode(&preview, image.NewGray(image.Rect(0, 0, 40, 20))); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/v1/images/suggest-edit"
+	if r := e.do("POST", path, preview.String()); r.Code != 401 {
+		t.Fatalf("anonymous = %d", r.Code)
+	}
+	if r := e.do("POST", path, "text", a.cookie); r.Code != 415 {
+		t.Fatalf("text = %d", r.Code)
+	}
+	if r := e.do("POST", path, preview.String()+strings.Repeat("x", maxPreviewBytes), a.cookie); r.Code != 413 {
+		t.Fatalf("too large = %d", r.Code)
+	}
+	e.provider.set(true)
+	if r := e.do("POST", path, preview.String(), a.cookie); r.Code != 503 {
+		t.Fatalf("model down = %d", r.Code)
+	}
+	e.provider.set(false, "no idea")
+	if r := e.do("POST", path, preview.String(), a.cookie); r.Code != 422 {
+		t.Fatalf("unclear = %d", r.Code)
+	}
+	e.provider.set(false, `{"upright": 2}`, `{"upright": 4}`, `{"box_2d": [0, 0, 1000, 1000]}`)
+	r := e.do("POST", path, preview.String(), a.cookie)
+	if got := r.json(t); r.Code != 200 || got["turns"] != 1.0 || got["l"] != 0.0 || got["b"] != 1.0 {
+		t.Fatalf("suggestion = %d %v", r.Code, got)
 	}
 }

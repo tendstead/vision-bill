@@ -13,12 +13,14 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"image/jpeg"
 	"io"
 	"log"
 	"net/http"
@@ -104,6 +106,15 @@ func (s *stub) logRequest(digest *string, served string) {
 // photos returns the sha256 of every image in the chat request, in order.
 func photos(body map[string]any) []string {
 	var out []string
+	for _, raw := range photoData(body) {
+		sum := sha256.Sum256(raw)
+		out = append(out, hex.EncodeToString(sum[:]))
+	}
+	return out
+}
+
+func photoData(body map[string]any) [][]byte {
+	var out [][]byte
 	msgs, _ := body["messages"].([]any)
 	for _, m := range msgs {
 		content, _ := m.(map[string]any)["content"].([]any)
@@ -122,20 +133,46 @@ func photos(body map[string]any) []string {
 			if err != nil {
 				continue
 			}
-			sum := sha256.Sum256(raw)
-			out = append(out, hex.EncodeToString(sum[:]))
+			out = append(out, raw)
 		}
 	}
 	return out
 }
 
+// photoEditContent answers the two questions of the photo edit suggestion:
+// the upright rotation is the one with a red top edge, and the paper spans the
+// middle of the photo. ok is false for every other request.
+func photoEditContent(body map[string]any) (string, bool) {
+	switch {
+	case promptStarts(body, "Detect the receipt paper"):
+		return `{"box_2d": [140, 240, 860, 760]}`, true
+	case !promptStarts(body, "The four images show the same photo"):
+		return "", false
+	}
+	for i, raw := range photoData(body) {
+		img, err := jpeg.Decode(bytes.NewReader(raw))
+		if err != nil {
+			continue
+		}
+		b := img.Bounds()
+		if r, g, _, _ := img.At(b.Min.X+b.Dx()/2, b.Min.Y+2).RGBA(); r > 0x8000 && g < 0x8000 {
+			return fmt.Sprintf(`{"upright": %d}`, i+1), true
+		}
+	}
+	return "no upright photo", true
+}
+
 func focusedRequest(body map[string]any) bool {
+	return promptStarts(body, "Read the merchant and monetary values from ONE receipt")
+}
+
+func promptStarts(body map[string]any, prefix string) bool {
 	messages, _ := body["messages"].([]any)
 	for _, message := range messages {
 		parts, _ := message.(map[string]any)["content"].([]any)
 		for _, part := range parts {
 			if p, ok := part.(map[string]any); ok {
-				if text, ok := p["text"].(string); ok && strings.HasPrefix(text, "Read the merchant and monetary values from ONE receipt") {
+				if text, ok := p["text"].(string); ok && strings.HasPrefix(text, prefix) {
 					return true
 				}
 			}
@@ -215,6 +252,9 @@ func (s *stub) content(body map[string]any) string {
 		return `{"error": {"code": "unreadable", "message": "Photo is too blurry"}}`
 	case "slow":
 		time.Sleep(3 * time.Second)
+	}
+	if reply, ok := photoEditContent(body); ok {
+		return reply
 	}
 	digests := photos(body)
 	s.mu.Lock()

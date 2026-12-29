@@ -10,7 +10,9 @@
 	import { queryKeys } from '$lib/query/keys';
 	import { snackbar } from '$lib/ui/snackbar.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
-	import PhotoEditor, { type Edit } from './PhotoEditor.svelte';
+	import { decodePhoto, previewPhoto, renderEdit, type PhotoEdit } from '$lib/photo-edit';
+	import { getPreference } from '$lib/preferences';
+	import PhotoEditor from './PhotoEditor.svelte';
 	import SubmissionStatus from '$lib/ui/SubmissionStatus.svelte';
 
 	const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif';
@@ -18,18 +20,54 @@
 	let galleryInput: HTMLInputElement | undefined = $state();
 	let cameraInput: HTMLInputElement | undefined = $state();
 
-	type Photo = { original: File; file: File; url: string; edit?: Edit };
+	const ADJUST_MESSAGES = {
+		waiting: 'photoEditor.autoRunning',
+		failed: 'photoEditor.autoFailed',
+		uncropped: 'photoEditor.autoUncropped'
+	};
+
+	type Photo = {
+		original: File;
+		file: File;
+		url: string;
+		edit?: PhotoEdit;
+		adjusting?: 'waiting' | 'failed' | 'uncropped';
+	};
 	let photos = $state<Photo[]>([]);
 	let editing = $state<Photo>();
 
-	function applyEdit(photo: Photo, file: File, edit: Edit) {
+	function applyEdit(photo: Photo, file: File, edit: PhotoEdit) {
 		const url = URL.createObjectURL(file);
 		URL.revokeObjectURL(photo.url);
 		photo.file = file;
 		photo.url = url;
 		photo.edit = edit;
+		photo.adjusting = undefined;
 		editing = undefined;
 	}
+
+	const autoAdjust = getPreference('autoAdjustPhotos');
+	let adjusting = $derived(photos.some((photo) => photo.adjusting === 'waiting'));
+	let adjustQueue = Promise.resolve();
+
+	function adjust(photo: Photo) {
+		photo.adjusting = 'waiting';
+		// One photo at a time: the model server also has to serve analyses.
+		adjustQueue = adjustQueue.then(async () => {
+			if (!photos.includes(photo)) return;
+			try {
+				const image = await decodePhoto(photo.original);
+				const edit = await api.suggestPhotoEdit(await previewPhoto(image));
+				const file = await renderEdit(photo.original, image, edit);
+				if (!photos.includes(photo)) return;
+				applyEdit(photo, file, edit);
+				if (edit.l <= 0 && edit.t <= 0 && edit.r >= 1 && edit.b >= 1) photo.adjusting = 'uncropped';
+			} catch {
+				photo.adjusting = 'failed';
+			}
+		});
+	}
+
 	let file = $derived(photos[0]?.file ?? null);
 	let jobId = $derived(page.url.searchParams.get('job'));
 	onDestroy(() => photos.forEach((photo) => URL.revokeObjectURL(photo.url)));
@@ -66,6 +104,7 @@
 			...photos,
 			...next.map((file) => ({ original: file, file, url: URL.createObjectURL(file) }))
 		];
+		if (autoAdjust) photos.slice(photos.length - next.length).forEach(adjust);
 		queued = null;
 		uploadError = '';
 	}
@@ -98,7 +137,7 @@
 	}
 
 	async function upload() {
-		if (!file || uploading) {
+		if (!file || uploading || adjusting) {
 			return;
 		}
 		uploading = true;
@@ -210,11 +249,21 @@
 					<div class="min-w-0 w-full sm:w-auto sm:flex-1">
 						<p class="truncate text-sm font-medium">{index + 1}. {photo.file.name}</p>
 						<p class="text-xs text-on-surface-variant">{formatSize(photo.file.size)}</p>
+						{#if photo.adjusting}
+							<p
+								class="text-xs {photo.adjusting === 'failed'
+									? 'text-error'
+									: 'text-on-surface-variant'}"
+								role="status"
+							>
+								{$t(ADJUST_MESSAGES[photo.adjusting])}
+							</p>
+						{/if}
 					</div>
 					<button
 						type="button"
 						class="flex items-center gap-1.5 rounded-lg px-2 py-3 text-sm text-primary"
-						disabled={uploading}
+						disabled={uploading || photo.adjusting === 'waiting'}
 						onclick={() => (editing = photo)}
 					>
 						<Icon icon="edit" />{$t('photoEditor.edit')}</button
@@ -326,7 +375,7 @@
 		<button
 			type="button"
 			class="mt-4 w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
-			disabled={!file || uploading}
+			disabled={!file || uploading || adjusting}
 			onclick={upload}
 		>
 			{#if uploading}

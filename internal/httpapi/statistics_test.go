@@ -112,12 +112,12 @@ func TestItemStatistics(t *testing.T) {
 	e := newEnv(t, true)
 	alice := e.user(t, "alice", false)
 	today := time.Now().UTC().Format("2006-01-02")
-	// Milk 6.00, a deposit 0.25 and an unknown item; the receipt total carries an extra 1.00 not on any line.
+	// Milk 6.00 with a deposit of 0.15, a separate deposit of 0.10 and an unknown item; the receipt total carries an extra 1.00 not on any line.
 	body := `{"confidence": 90, "merchant_name": "Shop", "date": "` + today + `", "currency": "EUR", "category": "grocery",
 	 "subtotal": "8.25", "total": "9.25", "tax_total": "0", "discount_total": "0",
 	 "line_items": [
-	  {"description": "Milk", "spending_category": "milk", "quantity": 2, "unit_price": "3.00", "total_price": "6.00"},
-	  {"description": "Bottle deposit", "spending_category": "deposit", "quantity": 1, "unit_price": "0.25", "total_price": "0.25"},
+	  {"description": "Milk", "spending_category": "milk", "quantity": 2, "unit_price": "3.00", "total_price": "6.00", "deposit": "0.15"},
+	  {"description": "Bottle deposit", "spending_category": "deposit", "quantity": 1, "unit_price": "0.10", "total_price": "0.10"},
 	  {"description": "Thing", "spending_category": "unknown", "quantity": 1, "unit_price": "2.00", "total_price": "2.00"}]}`
 	e.seed(t, alice, body, "verified")
 	r := e.do("GET", "/api/v1/statistics/items?months=3", nil, alice.cookie)

@@ -68,6 +68,8 @@ export interface LineItemRow {
 	quantity: number;
 	unit_price: string;
 	total_price: string;
+	/** Container deposit paid with this row, not part of total_price. */
+	deposit: string;
 	spending_category: string;
 	category_source: 'llm' | 'history' | 'user' | 'unknown';
 	tags: string[];
@@ -249,6 +251,7 @@ export interface LineItemWrite {
 	quantity: number;
 	unit_price: string;
 	total_price: string;
+	deposit?: string;
 	spending_category: string;
 	remember_category?: boolean;
 	tags?: string[];

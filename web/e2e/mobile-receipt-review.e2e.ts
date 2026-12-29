@@ -41,6 +41,7 @@ function receipt(id: string, user: User): ReceiptWithDetails {
 			quantity: 1,
 			unit_price: '2.00',
 			total_price: '2.00',
+			deposit: '0.00',
 			spending_category: 'unknown',
 			category_source: 'unknown',
 			tags: []

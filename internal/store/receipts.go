@@ -140,8 +140,8 @@ RETURNING id::text`
 
 const insertLineItemSQL = `
 INSERT INTO line_items (receipt_id, description, quantity, unit_price, total_price, tags, position, id,
-  spending_category, category_source, original_description)
-VALUES ($1::uuid,$2,$3::numeric,$4::numeric,$5::numeric,$6,$7,COALESCE($8::uuid, gen_random_uuid()),$9,$10,$11)`
+  spending_category, category_source, original_description, deposit)
+VALUES ($1::uuid,$2,$3::numeric,$4::numeric,$5::numeric,$6,$7,COALESCE($8::uuid, gen_random_uuid()),$9,$10,$11,$12::numeric)`
 
 type itemDecision struct {
 	id       *string
@@ -161,7 +161,8 @@ func insertChildren(ctx context.Context, tx pgx.Tx, receiptID string, r *domain.
 			domain.Quantity(item.Quantity).StringFixed(domain.QuantityScale),
 			item.UnitPrice.StringFixed(domain.UnitPriceScale),
 			domain.Money(item.TotalPrice).StringFixed(domain.MoneyScale),
-			tags, i, d.id, d.category, d.source, d.original); err != nil {
+			tags, i, d.id, d.category, d.source, d.original,
+			domain.Money(item.Deposit).StringFixed(domain.MoneyScale)); err != nil {
 			return err
 		}
 	}
@@ -431,22 +432,22 @@ func (s *Store) ReceiptDetails(ctx context.Context, id string, sc Scope) (*domai
 	d := &domain.ReceiptWithDetails{Receipt: *row, ImagePath: imagePath, LineItems: []domain.LineItemRow{}, Taxes: []domain.TaxLineRow{}, CollectionIDs: []string{}}
 
 	li, err := s.Pool.Query(ctx, `SELECT id::text, receipt_id::text, description, original_description, spending_category,
-		category_source, quantity::text, unit_price::text, total_price::text, tags, position
+		category_source, quantity::text, unit_price::text, total_price::text, deposit::text, tags, position
 		FROM line_items WHERE receipt_id = $1::uuid ORDER BY position`, id)
 	if err != nil {
 		return nil, err
 	}
 	for li.Next() {
 		var r domain.LineItemRow
-		var q, up, tp string
+		var q, up, tp, deposit string
 		var tags []string
 		if err := li.Scan(&r.ID, &r.ReceiptID, &r.Description, &r.OriginalDescription, &r.SpendingCategory,
-			&r.CategorySource, &q, &up, &tp, &tags, &r.Position); err != nil {
+			&r.CategorySource, &q, &up, &tp, &deposit, &tags, &r.Position); err != nil {
 			li.Close()
 			return nil, err
 		}
 		f, _ := strconv.ParseFloat(q, 64)
-		r.Quantity, r.UnitPrice, r.TotalPrice = f, unitPriceText(up), domain.DecimalStr(tp)
+		r.Quantity, r.UnitPrice, r.TotalPrice, r.Deposit = f, unitPriceText(up), domain.DecimalStr(tp), domain.DecimalStr(deposit)
 		if tags == nil {
 			tags = []string{}
 		}

@@ -7,6 +7,7 @@ interface ReviewLine {
 	quantity: Amount;
 	unit_price: Amount;
 	total_price: Amount;
+	deposit?: Amount;
 }
 
 interface ReviewReceipt {
@@ -45,7 +46,7 @@ function decimal(value: Amount) {
 	return value != null && isSignedDecimal(value) ? toScaled(value) : null;
 }
 
-function round(value: ReturnType<typeof toScaled>, digits: number): bigint {
+export function round(value: ReturnType<typeof toScaled>, digits: number): bigint {
 	const places = digits - value.digits;
 	if (places >= 0) return value.int * 10n ** BigInt(places);
 
@@ -103,8 +104,10 @@ export function reviewReceiptAmounts(receipt: ReviewReceipt) {
 		const printed = money(receipt.total);
 		if (printed === null) return { kind: 'missingTotal' };
 
-		const sumDigits = itemAmounts.reduce((scale, amount) => Math.max(scale, amount.digits), digits);
-		const sum = itemAmounts.reduce((total, amount) => total + round(amount, sumDigits), 0n);
+		const deposits = receipt.lines.flatMap((line) => decimal(line.deposit) ?? []);
+		const paid = [...itemAmounts, ...deposits];
+		const sumDigits = paid.reduce((scale, amount) => Math.max(scale, amount.digits), digits);
+		const sum = paid.reduce((total, amount) => total + round(amount, sumDigits), 0n);
 		const items = round({ int: sum, digits: sumDigits }, digits);
 		const difference = abs(items - printed);
 		const summary = { items: show(items), printed: show(printed), difference: show(difference) };

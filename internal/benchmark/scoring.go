@@ -4,6 +4,7 @@
 package benchmark
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,9 +20,9 @@ import (
 
 // Versions recorded with every run.
 const (
-	PromptVersion        = "5"
+	PromptVersion        = "6"
 	LegacyScoringVersion = "2"
-	DetailScoringVersion = "3"
+	DetailScoringVersion = "4"
 )
 
 var weights = []struct {
@@ -37,6 +38,7 @@ type itemDump struct {
 	Quantity         float64  `json:"quantity"`
 	UnitPrice        string   `json:"unit_price"`
 	TotalPrice       string   `json:"total_price"`
+	Deposit          string   `json:"deposit,omitempty"`
 	Tags             []string `json:"tags"`
 }
 
@@ -97,7 +99,12 @@ func Dump(r *domain.Receipt) ReceiptDump {
 		if tags == nil {
 			tags = []string{}
 		}
-		d.LineItems = append(d.LineItems, itemDump{it.Description, it.SpendingCategory, floatOf(it.Quantity), decText(it.UnitPrice), decText(it.TotalPrice), tags})
+		item := itemDump{Description: it.Description, SpendingCategory: it.SpendingCategory, Quantity: floatOf(it.Quantity),
+			UnitPrice: decText(it.UnitPrice), TotalPrice: decText(it.TotalPrice), Tags: tags}
+		if !it.Deposit.IsZero() {
+			item.Deposit = decText(it.Deposit)
+		}
+		d.LineItems = append(d.LineItems, item)
 	}
 	for _, t := range r.Taxes {
 		td := taxDump{Name: t.Name, Amount: decText(t.Amount)}
@@ -159,6 +166,7 @@ func dp(d decimal.Decimal) *decimal.Decimal { return &d }
 // ScoreReceipts is the legacy per-field comparison; it returns the score
 // components including "overall".
 func ScoreReceipts(expected, actual *domain.Receipt) map[string]float64 {
+	expected, actual = withAttachedDeposits(expected), withAttachedDeposits(actual)
 	header := 0
 	for _, eq := range []bool{
 		expected.MerchantName == actual.MerchantName, ptrEq(expected.MerchantAddress, actual.MerchantAddress),
@@ -182,7 +190,8 @@ func ScoreReceipts(expected, actual *domain.Receipt) map[string]float64 {
 	ei, ai := expected.LineItems, actual.LineItems
 	itemMatches := 0
 	for i := 0; i < len(ei) && i < len(ai); i++ {
-		if ei[i].Description == ai[i].Description && moneyEqual(dp(ei[i].TotalPrice), dp(ai[i].TotalPrice)) {
+		if ei[i].Description == ai[i].Description && moneyEqual(dp(ei[i].TotalPrice), dp(ai[i].TotalPrice)) &&
+			moneyEqual(dp(ei[i].Deposit), dp(ai[i].Deposit)) {
 			itemMatches++
 		}
 	}
@@ -302,6 +311,7 @@ func jsonEqual(a, b any) bool {
 // formatting differences ("12.9" vs "12.90") are equivalent; a one-cent
 // error is not forgiven.
 func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail {
+	expected, actual = withAttachedDeposits(expected), withAttachedDeposits(actual)
 	left, right := Dump(expected), Dump(actual)
 	diffs := []difference{}
 	groups := []string{"header", "totals", "line_items", "taxes"}
@@ -375,6 +385,9 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 				field("line_items", p("quantity"), e.Quantity, a.Quantity, true)
 				field("line_items", p("unit_price"), e.UnitPrice, a.UnitPrice, true)
 				field("line_items", p("total_price"), e.TotalPrice, a.TotalPrice, true)
+				if e.Deposit != "" || a.Deposit != "" {
+					field("line_items", p("deposit"), cmp.Or(e.Deposit, "0"), cmp.Or(a.Deposit, "0"), true)
+				}
 				if classification {
 					if e.SpendingCategory != "unknown" {
 						labels = append(labels, normalizeText(e.Description) == normalizeText(a.Description) && e.SpendingCategory == a.SpendingCategory)
@@ -458,7 +471,7 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 		for i, it := range left.LineItems {
 			o := right.LineItems[i]
 			ok = append(ok, i < len(right.LineItems) && it.Description == o.Description && it.Quantity == o.Quantity &&
-				it.UnitPrice == o.UnitPrice && it.TotalPrice == o.TotalPrice)
+				it.UnitPrice == o.UnitPrice && it.TotalPrice == o.TotalPrice && it.Deposit == o.Deposit)
 		}
 		scores["ordered_items"] = fractionBools(ok)
 	}
@@ -473,8 +486,8 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 	}
 	lineSum, lineScale := decimal.Zero, int32(0)
 	for _, it := range actual.LineItems {
-		lineSum = lineSum.Add(it.TotalPrice)
-		lineScale = max(lineScale, -it.TotalPrice.Exponent())
+		lineSum = lineSum.Add(it.TotalPrice).Add(it.Deposit)
+		lineScale = max(lineScale, -it.TotalPrice.Exponent(), -it.Deposit.Exponent())
 	}
 	lineText := "0"
 	if len(actual.LineItems) > 0 {
@@ -490,6 +503,14 @@ func DetailedScore(expected, actual *domain.Receipt, classification bool) Detail
 			"note":                              "Arithmetic checks are diagnostics; tax-inclusive receipt conventions may differ from the schema.",
 		},
 	}
+}
+
+// withAttachedDeposits lets receipts saved with separate deposit rows be
+// compared with receipts that hold the deposit in the item.
+func withAttachedDeposits(r *domain.Receipt) *domain.Receipt {
+	out := *r
+	out.LineItems = domain.AttachDeposits(r.LineItems)
+	return &out
 }
 
 func pad(strict, normal map[string][]bool, group string, n int) {

@@ -24,6 +24,9 @@
 		"restoreAndUse": "Wiederherstellen und verwenden"
 	},
 	"photoEditor": {
+		"autoRunning": "Drehung und Zuschnitt werden ermittelt…",
+		"autoFailed": "Kein zuverlässiger Vorschlag. Das Foto ist unverändert, du kannst es selbst bearbeiten.",
+		"autoUncropped": "Keine klaren Papierränder gefunden, zum Beispiel bei weißem Papier auf weißem Tisch. Das Foto ist nicht zugeschnitten; du kannst es selbst zuschneiden.",
 		"edit": "Foto bearbeiten",
 		"left": "Nach links drehen",
 		"right": "Nach rechts drehen",
@@ -375,7 +378,14 @@
 		"deactivateFailed": "Aufnahme konnte nicht gestoppt werden."
 	},
 	"settings": {
-		"description": "Ändern Sie sichere Laufzeiteinstellungen. Zugangsdaten und Geheimnisse werden hier nie angezeigt.",
+		"description": "Persönliche Optionen und für Administratoren sichere Laufzeiteinstellungen. Zugangsdaten und Geheimnisse werden hier nie angezeigt.",
+		"device": {
+			"title": "Auf diesem Gerät",
+			"autoLineTotals": "Zeilensummen automatisch berechnen",
+			"autoLineTotalsHint": "Eine Änderung von Menge oder Einzelpreis aktualisiert die Summe und das Pfand der Position.",
+			"autoAdjustPhotos": "Fotos automatisch drehen und zuschneiden",
+			"autoAdjustPhotosHint": "Das eingestellte Modell schlägt für jedes neue Foto Drehung und Zuschnitt vor. Prüfe die Vorschau vor dem Hochladen."
+		},
 		"loadError": "Einstellungen konnten nicht geladen werden.",
 		"saveError": "Einstellungen konnten nicht gespeichert werden.",
 		"saved": "Einstellungen gespeichert.",
@@ -426,6 +436,10 @@
 		"sourceDefault": "Standard"
 	},
 	"editor": {
+		"quantityDown": "Menge verringern",
+		"quantityUp": "Menge erhöhen",
+		"deposit": "Pfand",
+		"attachDeposit": "Pfand zu „{name}“ hinzufügen",
 		"spendingCategory": "Ausgabenkategorie",
 		"optionalTags": "Optionale Schlagwörter",
 		"originalDescription": "Auf dem Beleg",
@@ -477,6 +491,13 @@
 			"missingLine": "Für die Postenprüfung sind Menge, Einzelpreis und Zeilensumme erforderlich."
 		},
 		"lineItems": "Positionen",
+		"combine": {
+			"hint": "Diese Positionen sind mehrfach gedruckt. Du kannst sie zu einer Zeile zusammenfassen, die Summe bleibt gleich.",
+			"action": "Zusammenfassen",
+			"one": "{name} zusammenfassen",
+			"all": "Alle zusammenfassen",
+			"undo": "Zusammenfassen rückgängig machen"
+		},
 		"noLineItems": "Noch keine Positionen.",
 		"addItem": "Position hinzufügen",
 		"description": "Bezeichnung",

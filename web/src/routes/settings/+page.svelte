@@ -1,18 +1,20 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { session } from '$lib/auth';
 	import { api, ApiError } from '$lib/api/client';
 	import { t } from '$lib/i18n';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
+	import { getPreference, setPreference } from '$lib/preferences';
 	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '$lib/types';
+
+	const personalOnly = $derived($session !== 'loading' && $session !== null && !$session.is_admin);
 
 	const settings = createQuery(
 		() => ({
 			queryKey: queryKeys.settings(),
-			queryFn: () => api.getSettings()
+			queryFn: () => api.getSettings(),
+			enabled: !personalOnly
 		}),
 		() => queryClient
 	);
@@ -68,12 +70,6 @@
 		}
 	});
 
-	$effect(() => {
-		if ($session !== 'loading' && $session !== null && !$session.is_admin) {
-			void goto(resolve('/'));
-		}
-	});
-
 	function source(field: string): string {
 		return settings.data?.sources[field] ?? 'default';
 	}
@@ -113,11 +109,35 @@
 	<h1 class="text-2xl font-semibold">{$t('pages.settings.title')}</h1>
 	<p class="mt-2 text-on-surface-variant">{$t('settings.description')}</p>
 
-	{#if settings.isLoading}
+	<fieldset
+		class="mt-6 max-w-2xl rounded-xl border border-outline-variant bg-surface-container-low p-5"
+	>
+		<legend class="px-1 font-semibold">{$t('settings.device.title')}</legend>
+		<div class="mt-2 space-y-4">
+			{#each ['autoLineTotals', 'autoAdjustPhotos'] as const as name (name)}
+				<label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
+					<span>
+						<span class="block">{$t(`settings.device.${name}`)}</span>
+						<span class="block text-xs text-on-surface-variant"
+							>{$t(`settings.device.${name}Hint`)}</span
+						>
+					</span>
+					<input
+						type="checkbox"
+						class="size-4 shrink-0"
+						checked={getPreference(name)}
+						onchange={(event) => setPreference(name, event.currentTarget.checked)}
+					/>
+				</label>
+			{/each}
+		</div>
+	</fieldset>
+
+	{#if !personalOnly && settings.isLoading}
 		<p class="mt-6 text-sm text-on-surface-variant">{$t('common.loading')}</p>
-	{:else if settings.error}
+	{:else if !personalOnly && settings.error}
 		<p class="mt-6 text-sm text-error" role="alert">{$t('settings.loadError')}</p>
-	{:else if settings.data}
+	{:else if !personalOnly && settings.data}
 		<form
 			class="mt-6 max-w-2xl space-y-6"
 			onsubmit={(event) => {

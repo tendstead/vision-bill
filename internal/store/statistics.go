@@ -244,6 +244,9 @@ WITH scoped_receipts AS (
 SELECT 'item' AS kind, date_trunc('month', r.date)::date AS month, li.spending_category AS category, r.currency, SUM(li.total_price)::text AS total
 FROM scoped_receipts r JOIN line_items li ON li.receipt_id = r.id GROUP BY month, li.spending_category, r.currency
 UNION ALL
+SELECT 'item', date_trunc('month', r.date)::date AS month, 'deposit', r.currency, SUM(li.deposit)::text
+FROM scoped_receipts r JOIN line_items li ON li.receipt_id = r.id WHERE li.deposit <> 0 GROUP BY month, r.currency
+UNION ALL
 SELECT 'receipt', NULL::date, NULL::text, currency, SUM(total)::text FROM scoped_receipts GROUP BY currency`,
 		start, today, canSeeAll, userID, collectionID)
 	if err != nil {

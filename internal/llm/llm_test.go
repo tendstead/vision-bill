@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -120,10 +121,10 @@ func TestOllamaModelsAndAnalyse(t *testing.T) {
 	if a.Attempts != 2 || a.Receipt.MerchantName != "Shop" {
 		t.Fatalf("%+v", a)
 	}
-	// The retry carries the failed output and a repair instruction.
+	// The retry names the error but leaves out the failed output.
 	msgs := stub.chats[1]["messages"].([]any)
-	if len(msgs) != 3 || msgs[1].(map[string]any)["role"] != "assistant" || msgs[1].(map[string]any)["content"] != "not json at all" ||
-		!strings.Contains(msgs[2].(map[string]any)["content"].(string), "Please respond again with ONLY corrected JSON.") {
+	if retry := msgs[0].(map[string]any)["content"].(string); len(msgs) != 1 || strings.Contains(retry, "not json at all") ||
+		!strings.Contains(retry, "A previous answer was rejected") {
 		t.Fatalf("repair messages: %v", msgs)
 	}
 	first := stub.chats[0]
@@ -200,6 +201,9 @@ func TestOpenAIProvider(t *testing.T) {
 	if err != nil || a.Receipt.MerchantName != "Shop" {
 		t.Fatalf("%v %+v", err, a)
 	}
+	if format, _ := chat["response_format"].(map[string]any); format["type"] != "json_schema" {
+		t.Errorf("reply schema not requested: %v", chat["response_format"])
+	}
 	if chat["reasoning_effort"] != "low" || chat["temperature"] != 0.5 || chat["model"] != "gemma" {
 		t.Fatalf("request %v", chat)
 	}
@@ -254,13 +258,106 @@ func TestMultiImageReconcile(t *testing.T) {
   {"description": "B"`, `"source_image": 1},
   {"description": "B"`, 1),
 		"source range":      strings.Replace(multiReceipt, `"source_image": 1}],`, `"source_image": 5}],`, 1),
-		"out of range":      strings.Replace(multiReceipt, `"second_index": 2`, `"second_index": 9`, 1),
-		"not adjacent":      strings.Replace(multiReceipt, `{"first_index": 1, "second_index": 2}`, `{"first_index": 0, "second_index": 1}`, 1),
-		"not boundary":      strings.Replace(multiReceipt, `{"first_index": 1, "second_index": 2}`, `{"first_index": 0, "second_index": 3}`, 1),
 		"missing candidate": strings.Replace(multiReceipt, `"duplicate_candidates": [{"first_index": 1, "second_index": 2}]`, `"x": 1`, 1),
 	} {
 		if _, err := ParseResponse(mod, 2); err == nil {
 			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestInvalidDuplicateHintsAreIgnored(t *testing.T) {
+	const hint = `{"first_index": 1, "second_index": 2}`
+	for name, pair := range map[string]string{
+		"out of range": `{"first_index": 1, "second_index": 9}`,
+		"same photo":   `{"first_index": 0, "second_index": 1}`,
+		"not boundary": `{"first_index": 0, "second_index": 3}`,
+	} {
+		r, err := ParseResponse(strings.Replace(multiReceipt, hint, pair, 1), 2)
+		if err != nil || len(r.LineItems) != 4 {
+			t.Errorf("%s: want all 4 rows kept, got %v %v", name, r, err)
+		}
+	}
+}
+
+func TestExtractionAcceptsPrintedNumberFormats(t *testing.T) {
+	reply := `{"confidence": 90, "merchant_name": "Shop", "date": "2025-03-04", "receipt_number": 4711,
+ "subtotal": "1.234,56", "total": "1.234,56", "line_items": [{"description": "A", "quantity": 1, "unit_price": "-0,2599", "total_price": "1234,56"}]}`
+	r, err := ParseResponse(reply, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Total.String() != "1234.56" || r.LineItems[0].UnitPrice.String() != "-0.2599" || *r.ReceiptNumber != "4711" {
+		t.Fatalf("unexpected values: %+v", r)
+	}
+	if _, err := ParseResponse(strings.Replace(reply, `"total": "1.234,56"`, `"total": "1,234.56"`, 1), 1); err == nil {
+		t.Error("ambiguous amount accepted")
+	}
+}
+
+func TestReplySchema(t *testing.T) {
+	for _, multi := range []bool{false, true} {
+		b, err := json.Marshal(replySchema(multi))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		for _, want := range []string{`"maxItems":2,`, `"maxItems":200`, `"unreadable"`, `"required":["name","rate","amount"]`,
+			`"required":["row","description","spending_category","quantity"`} {
+			if !strings.Contains(s, want) {
+				t.Errorf("multi=%v: reply schema misses %s", multi, want)
+			}
+		}
+		var schema struct {
+			AnyOf []struct {
+				Required   []string       `json:"required"`
+				Properties map[string]any `json:"properties"`
+			} `json:"anyOf"`
+		}
+		if err := json.Unmarshal(b, &schema); err != nil {
+			t.Fatal(err)
+		}
+		// Models skip optional fields, such as the address or the tax total.
+		for field := range schema.AnyOf[0].Properties {
+			if !slices.Contains(schema.AnyOf[0].Required, field) {
+				t.Errorf("multi=%v: %s is optional", multi, field)
+			}
+		}
+		if strings.Contains(s, `"pattern"`) {
+			t.Errorf("multi=%v: amounts can still be text", multi)
+		}
+		// The model writes the fields in this order.
+		at := -1
+		for _, field := range []string{`"merchant_name":{`, `"line_items":{`, `"taxes":{`, `"total":{`} {
+			next := strings.Index(s, field)
+			if next <= at {
+				t.Errorf("multi=%v: %s is out of order", multi, field)
+			}
+			at = next
+		}
+		if strings.Index(s, `"unit_price":{`) > strings.Index(s, `"total_price":{`) {
+			t.Errorf("multi=%v: unit_price must come before total_price", multi)
+		}
+	}
+}
+
+func TestTotalsFollowFromMatchingRows(t *testing.T) {
+	reply := func(total string) string {
+		return `{"confidence":90,"merchant_name":"Shop","date":"2026-01-02","subtotal":1.24,"discount_total":0.60,"tax_total":0.20,"total":` + total + `,
+		 "taxes":[{"name":"A","rate":0.19,"amount":0.20}],"line_items":[
+		 {"description":"Cola","spending_category":"soft_drinks","quantity":1,"unit_price":0.99,"total_price":0.99},
+		 {"description":"Pfand","spending_category":"deposit","quantity":1,"unit_price":0.25,"total_price":0.25}]}`
+	}
+	for total, want := range map[string][2]string{"1.24": {"1.04", "0"}, "1.50": {"1.24", "0.6"}} {
+		r, err := ParseResponse(reply(total), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Subtotal.String() != want[0] || r.DiscountTotal.String() != want[1] {
+			t.Errorf("total %s: subtotal %s, discount %s, want %v", total, r.Subtotal, r.DiscountTotal, want)
+		}
+		if len(r.LineItems) != 1 || r.LineItems[0].Deposit.String() != "0.25" {
+			t.Errorf("total %s: deposit is not attached: %+v", total, r.LineItems)
 		}
 	}
 }

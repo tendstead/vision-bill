@@ -38,12 +38,17 @@ func focusReceipt(r *domain.Receipt) *llm.FocusedReceipt {
 		MerchantName: r.MerchantName,
 		Subtotal:     &r.Subtotal, DiscountTotal: &r.DiscountTotal, TaxTotal: &r.TaxTotal,
 		Tip: r.Tip, Total: &r.Total,
-		LineItems: make([]llm.FocusedLine, len(r.LineItems)),
+		LineItems: make([]llm.FocusedLine, 0, len(r.LineItems)),
 		Taxes:     make([]llm.FocusedTax, len(r.Taxes)),
 	}
 	for i := range r.LineItems {
 		line := &r.LineItems[i]
-		out.LineItems[i] = llm.FocusedLine{Quantity: &line.Quantity, UnitPrice: &line.UnitPrice, TotalPrice: &line.TotalPrice}
+		out.LineItems = append(out.LineItems, llm.FocusedLine{Quantity: &line.Quantity, UnitPrice: &line.UnitPrice, TotalPrice: &line.TotalPrice})
+		// The receipt prints an attached deposit as its own row.
+		if line.Deposit.IsPositive() && line.Quantity.IsPositive() {
+			unit := line.Deposit.DivRound(line.Quantity, domain.UnitPriceScale)
+			out.LineItems = append(out.LineItems, llm.FocusedLine{Quantity: &line.Quantity, UnitPrice: &unit, TotalPrice: &line.Deposit})
+		}
 	}
 	for i := range r.Taxes {
 		tax := &r.Taxes[i]

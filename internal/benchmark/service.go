@@ -259,7 +259,7 @@ func expectedFromDetails(d *domain.ReceiptWithDetails) (*domain.Receipt, error) 
 		q, _ := decimal.NewFromString(strconv.FormatFloat(li.Quantity, 'f', -1, 64))
 		out.LineItems = append(out.LineItems, domain.LineItem{
 			Description: li.Description, SpendingCategory: li.SpendingCategory, Quantity: q,
-			UnitPrice: dec(li.UnitPrice), TotalPrice: dec(li.TotalPrice), Tags: li.Tags,
+			UnitPrice: dec(li.UnitPrice), TotalPrice: dec(li.TotalPrice), Deposit: dec(li.Deposit), Tags: li.Tags,
 		})
 	}
 	for _, t := range d.Taxes {
