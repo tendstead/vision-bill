@@ -472,3 +472,17 @@ func TestExtractionPreservesPrintedUnitPricePrecision(t *testing.T) {
 		}
 	}
 }
+
+func TestStepsOfMultiPhotoReply(t *testing.T) {
+	var names []string
+	opts := ChatOptions{Step: func(name string, _ any) { names = append(names, name) }}
+	reply := `{"confidence":90,"merchant_name":"Shop","date":"2026-01-02","currency":"EUR","category":"grocery",
+		"line_items":[{"description":"Milk","quantity":1,"unit_price":1,"total_price":1,"source_image":0}],
+		"taxes":[],"subtotal":1,"discount_total":0,"tax_total":0,"total":1,"payment_method":"cash","duplicate_candidates":[]}`
+	if _, err := parseResponse(reply, 2, opts); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(names, " "); got != "parsed reconciled settled" {
+		t.Fatal(got)
+	}
+}

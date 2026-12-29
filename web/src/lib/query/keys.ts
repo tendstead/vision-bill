@@ -3,6 +3,7 @@ import type { ImageListFilters, ReceiptListFilters, User } from '$lib/types';
 export const queryKeys = {
 	images: (filters: ImageListFilters = {}) => ['images', filters] as const,
 	image: (id: string) => ['images', id] as const,
+	imageSteps: (id: string) => ['images', id, 'steps'] as const,
 	receipts: (filters: ReceiptListFilters = {}, user?: User | null) =>
 		['receipts', filters, ...(user ? [user.id, user.can_see_all] : [])] as const,
 	receipt: (id: string) => ['receipts', id] as const,

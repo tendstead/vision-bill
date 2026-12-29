@@ -19,6 +19,7 @@ type llmSettingsView struct {
 type settingsView struct {
 	LLM               llmSettingsView   `json:"llm"`
 	AllowRegistration bool              `json:"allow_registration"`
+	TestMode          bool              `json:"test_mode"`
 	Sources           map[string]string `json:"sources"`
 	RestartRequired   bool              `json:"restart_required"`
 }
@@ -83,6 +84,7 @@ func (s *Server) settingsView() settingsView {
 	return settingsView{
 		LLM:               llmSettingsView{c.LLM.Provider, c.LLM.Host, c.LLM.ModelName, c.LLM.Temperature},
 		AllowRegistration: c.Auth.AllowRegistration,
+		TestMode:          c.LLM.TestMode,
 		Sources:           config.EditableSources(s.opts.ConfigSources),
 		RestartRequired:   s.opts.Config.RestartRequired(),
 	}
@@ -96,6 +98,8 @@ type settingsUpdate struct {
 		Temperature *float64 `json:"temperature"`
 	} `json:"llm"`
 	AllowRegistration *bool `json:"allow_registration"`
+	// TestMode stays unchanged when omitted.
+	TestMode *bool `json:"test_mode"`
 }
 
 func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userView) {
@@ -156,6 +160,7 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		{"llm.host", *body.LLM.Host != cur.LLM.Host},
 		{"llm.model_name", *body.LLM.ModelName != cur.LLM.ModelName},
 		{"llm.temperature", *body.LLM.Temperature != cur.LLM.Temperature},
+		{"llm.test_mode", body.TestMode != nil && *body.TestMode != cur.LLM.TestMode},
 		{"auth.allow_registration", *body.AllowRegistration != cur.Auth.AllowRegistration},
 	} {
 		if c.changed && sources[c.field] == "environment" {
@@ -173,6 +178,9 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		c.LLM.ModelName = *body.LLM.ModelName
 		c.LLM.Temperature = *body.LLM.Temperature
 		c.Auth.AllowRegistration = *body.AllowRegistration
+		if body.TestMode != nil {
+			c.LLM.TestMode = *body.TestMode
+		}
 		return nil
 	}
 	candidate := cur

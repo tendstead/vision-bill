@@ -95,11 +95,13 @@ func (s *Service) LoadImages(ctx context.Context, parts []domain.ImagePart) ([]l
 }
 
 // Analyse extracts a receipt from the photos within the configured deadline.
-// Deadline expiry is reported as *llm.TimeoutError.
-func (s *Service) Analyse(ctx context.Context, model string, parts []domain.ImagePart) (*domain.Receipt, error) {
+// Deadline expiry is reported as *llm.TimeoutError. In test mode the processing
+// steps are stored with the submission imageID.
+func (s *Service) Analyse(ctx context.Context, imageID, model string, parts []domain.ImagePart) (*domain.Receipt, error) {
 	// The deadline covers loading and the model calls but not the wait for an
 	// inference slot: a busy server must delay an analysis, never time it out.
 	var receipt *domain.Receipt
+	record := s.recorder(ctx, imageID)
 	err := s.Inference(ctx, func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, s.Provider.Timeout())
 		defer cancel()
@@ -107,7 +109,7 @@ func (s *Service) Analyse(ctx context.Context, model string, parts []domain.Imag
 		if err != nil {
 			return err
 		}
-		a, err := llm.Analyse(ctx, s.Provider, model, images, s.Tags(ctx), llm.PromptOptions{}, llm.ChatOptions{})
+		a, err := llm.Analyse(ctx, s.Provider, model, images, s.Tags(ctx), llm.PromptOptions{}, llm.ChatOptions{Step: record})
 		if err != nil {
 			return err
 		}
@@ -115,7 +117,11 @@ func (s *Service) Analyse(ctx context.Context, model string, parts []domain.Imag
 		return nil
 	})
 	if err != nil {
-		return nil, s.mapErr(err)
+		err = s.mapErr(err)
+		if record != nil {
+			record("failed", map[string]any{"error": err.Error()})
+		}
+		return nil, err
 	}
 	return receipt, nil
 }

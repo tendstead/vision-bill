@@ -21,7 +21,8 @@
 
 	let form = $state<SettingsUpdate>({
 		llm: { provider: 'ollama', host: '', model_name: '', temperature: 0 },
-		allow_registration: true
+		allow_registration: true,
+		test_mode: false
 	});
 	let initialized = $state(false);
 	let saving = $state(false);
@@ -64,7 +65,8 @@
 		if (!initialized && settings.data) {
 			form = {
 				llm: { ...settings.data.llm },
-				allow_registration: settings.data.allow_registration
+				allow_registration: settings.data.allow_registration,
+				test_mode: settings.data.test_mode
 			};
 			initialized = true;
 		}
@@ -89,7 +91,11 @@
 		error = '';
 		try {
 			const result = await api.updateSettings(form);
-			form = { llm: { ...result.llm }, allow_registration: result.allow_registration };
+			form = {
+				llm: { ...result.llm },
+				allow_registration: result.allow_registration,
+				test_mode: result.test_mode
+			};
 			queryClient.setQueryData(queryKeys.settings(), result);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.uiConfig() });
 			saved = true;
@@ -277,6 +283,24 @@
 						class="size-4"
 						bind:checked={form.allow_registration}
 						disabled={isLocked('auth.allow_registration')}
+					/>
+				</label>
+			</fieldset>
+
+			<fieldset class="rounded-xl border border-outline-variant bg-surface-container-low p-5">
+				<legend class="px-1 font-semibold">{$t('settings.testMode')}</legend>
+				<label class="mt-2 flex items-center justify-between gap-3 text-sm">
+					<span
+						><span class="block">{$t('settings.recordSteps')}</span><span
+							class="block text-xs text-on-surface-variant">{$t('settings.recordStepsHint')}</span
+						><span class="text-xs text-on-surface-variant">{sourceLabel('llm.test_mode')}</span
+						></span
+					>
+					<input
+						type="checkbox"
+						class="size-4 shrink-0"
+						bind:checked={form.test_mode}
+						disabled={isLocked('llm.test_mode')}
 					/>
 				</label>
 			</fieldset>

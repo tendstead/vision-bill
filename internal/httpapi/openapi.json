@@ -914,6 +914,53 @@
     }
    }
   },
+  "/api/v1/images/{image_id}/steps": {
+   "get": {
+    "tags": [
+     "Images"
+    ],
+    "summary": "List Processing Steps",
+    "description": "Processing record of a submission in order: model requests, unchanged replies, derived states and saved edits. Empty unless the submission was analysed in test mode.",
+    "operationId": "get_image_steps_api_v1_images__image_id__steps_get",
+    "parameters": [
+     {
+      "name": "image_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Image Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ProcessingStep"
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/images/{image_id}/file": {
    "get": {
     "tags": [
@@ -4921,10 +4968,41 @@
     "title": "ReceiptWithDetails",
     "description": "A receipt row enriched with its line items and taxes.\n\n``image_path`` is resolved from the joined ``images`` row so frontends\ncan keep displaying the image location without a second lookup."
    },
+   "ProcessingStep": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "request, reply, rejected, parsed, reconciled, settled, stored, saved or failed; more names may be added."
+     },
+     "data": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "Data"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "data",
+     "created_at"
+    ],
+    "title": "ProcessingStep"
+   },
    "SettingsUpdate": {
     "properties": {
      "llm": {
       "$ref": "#/components/schemas/LLMSettingsUpdate"
+     },
+     "test_mode": {
+      "type": "boolean",
+      "title": "Test Mode",
+      "description": "Store the model output and every processing step of new analyses. Unchanged when omitted."
      },
      "allow_registration": {
       "type": "boolean",
@@ -4942,6 +5020,11 @@
     "properties": {
      "llm": {
       "$ref": "#/components/schemas/LLMSettingsUpdate"
+     },
+     "test_mode": {
+      "type": "boolean",
+      "title": "Test Mode",
+      "description": "Store the model output and every processing step of new analyses."
      },
      "allow_registration": {
       "type": "boolean",
@@ -4962,6 +5045,7 @@
     "type": "object",
     "required": [
      "llm",
+     "test_mode",
      "allow_registration",
      "sources",
      "restart_required"

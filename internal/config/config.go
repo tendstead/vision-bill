@@ -24,6 +24,7 @@ var EditableKeys = map[string]string{
 	"llm.host":                "LLM__HOST",
 	"llm.model_name":          "LLM__MODEL_NAME",
 	"llm.temperature":         "LLM__TEMPERATURE",
+	"llm.test_mode":           "LLM__TEST_MODE",
 	"auth.allow_registration": "AUTH__ALLOW_REGISTRATION",
 }
 
@@ -56,6 +57,8 @@ type LLM struct {
 	ModelName              string  `yaml:"model_name"`
 	Temperature            float64 `yaml:"temperature"`
 	AnalysisTimeoutSeconds float64 `yaml:"analysis_timeout_seconds"`
+	// TestMode stores the model output and every processing step of new analyses.
+	TestMode bool `yaml:"test_mode"`
 }
 
 type PG struct {
@@ -274,6 +277,7 @@ func Load(s Sources) (*Config, error) {
 	c.LLM.ModelName = r.required("llm.model_name")
 	c.LLM.Temperature = r.floatRequired("llm.temperature")
 	c.LLM.AnalysisTimeoutSeconds = r.floatv("llm.analysis_timeout_seconds", 600, 0, 600, true)
+	c.LLM.TestMode = r.boolv("llm.test_mode", false)
 	c.PG.User = r.required("pg.user")
 	c.PG.Password = r.required("pg.password")
 	c.PG.DB = r.str("pg.db", "vision_bill")

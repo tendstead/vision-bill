@@ -433,7 +433,10 @@
 		},
 		"sourceEnvironment": "Umgebung",
 		"sourceConfig": "Konfiguration",
-		"sourceDefault": "Standard"
+		"sourceDefault": "Standard",
+		"testMode": "Testmodus",
+		"recordSteps": "Verarbeitungsschritte speichern",
+		"recordStepsHint": "Speichert die Originalausgabe des Modells und jeden Schritt bis zu deinem gespeicherten Beleg, nur für neue Uploads. Die Schritte enthalten Belegdaten und werden mit dem Beleg gelöscht."
 	},
 	"editor": {
 		"quantityDown": "Menge verringern",
@@ -556,6 +559,28 @@
 		"settings": {
 			"title": "Einstellungen",
 			"placeholder": "Hier erscheinen die Anwendungseinstellungen."
+		}
+	},
+	"steps": {
+		"title": "Verarbeitungsschritte (Testmodus)",
+		"hint": "Was das Modell geliefert und was die App geändert hat. Klappe einen Schritt auf, um seine Daten zu sehen.",
+		"noChanges": "Keine Änderungen",
+		"before": "Vorher",
+		"after": "Nachher",
+		"changes": "{count, plural, one {# Änderung} other {# Änderungen}}",
+		"comparedWithStored": "Verglichen mit dem zuerst gespeicherten Beleg",
+		"comparedWithPrevious": "Verglichen mit dem vorherigen Schritt",
+		"data": "Vollständige Daten",
+		"names": {
+			"request": "Anfrage an das Modell",
+			"reply": "Originalausgabe des Modells",
+			"rejected": "Ausgabe abgelehnt",
+			"parsed": "Ausgabe als Beleg gelesen",
+			"reconciled": "Überlappungen der Fotos entfernt",
+			"settled": "Beträge und Pfand abgeleitet",
+			"stored": "Zuerst gespeicherter Beleg",
+			"saved": "Deine gespeicherte Version",
+			"failed": "Analyse fehlgeschlagen"
 		}
 	}
 }

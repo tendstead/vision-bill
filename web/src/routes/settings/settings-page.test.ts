@@ -13,7 +13,8 @@ const original = {
 		model_name: 'original',
 		temperature: 0
 	},
-	allow_registration: false
+	allow_registration: false,
+	test_mode: false
 };
 
 afterEach(() => {
@@ -107,4 +108,18 @@ it('explains that testing credentials at a changed endpoint requires a restart',
 		screen.getByText(/Restart the server to test the configured credentials at this endpoint/)
 	).toBeDefined();
 	expect(screen.queryByText(/Credentials rejected/)).toBeNull();
+});
+
+it('turns test mode on only after saving', async () => {
+	const fetch = renderSettings([]);
+	const option = (await screen.findByRole('checkbox', {
+		name: /Store processing steps/
+	})) as HTMLInputElement;
+	expect(option.checked).toBe(false);
+	await fireEvent.click(option);
+	expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await screen.findByText('Settings saved.');
+	const save = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+	expect(JSON.parse(String(save?.[1]?.body)).test_mode).toBe(true);
 });

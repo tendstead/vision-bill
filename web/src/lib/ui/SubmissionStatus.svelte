@@ -4,6 +4,7 @@
 	import { api } from '$lib/api/client';
 	import { queryClient } from '$lib/query/client';
 	import { t } from '$lib/i18n';
+	import ProcessingSteps from '$lib/ui/ProcessingSteps.svelte';
 
 	let { id }: { id: string } = $props();
 	const job = createQuery(
@@ -42,6 +43,7 @@
 		{:else}
 			<p class="mt-2 text-sm text-error">{job.data.error}</p>
 			<p class="mt-2 text-sm">{$t('submission.tryAgain')}</p>
+			<ProcessingSteps imageId={id} />
 		{/if}
 		<p class="mt-4 break-all text-xs text-on-surface-variant">{$t('submission.reference')}: {id}</p>
 	{/if}
