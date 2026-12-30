@@ -27,3 +27,8 @@ for part, top in enumerate(range(0, strip.height, 1300)):
     strip.crop((0, top, strip.width, bottom)).save(folder / f"08-part{part}.png")
     if bottom == strip.height:
         break
+
+for number, (photo, angle) in enumerate(((image, 2), (image, -2), (strip, 2),
+                                         (image, 92), (image, -12)), 9):
+    photo.rotate(angle, Image.Resampling.BICUBIC, expand=True, fillcolor="white").save(
+        folder / f"{number:02}-tilt{angle}.png")

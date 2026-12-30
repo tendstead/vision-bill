@@ -52,3 +52,29 @@ class BenchmarkTests(unittest.TestCase):
     def test_dimension_limit(self):
         with patch("worker.MAX_PIXELS", 100), self.assertRaises(ValueError):
             correct(self.photo.read_bytes(), None, None)
+
+    def test_deskew(self):
+        from PIL import ImageDraw
+        from deskew import correction
+
+        page = Image.new("RGB", (480, 720), "white")
+        self.assertEqual(correction(page), 0)
+        draw = ImageDraw.Draw(page)
+        for y in range(20, 700, 22):
+            draw.text((25, y), "Receipt   Milk   2 x 3.40      6.80" * 2, fill="black")
+        for angle in (0, 2, -2, 6, -12):
+            with self.subTest(angle=angle):
+                tilted = page.rotate(angle, expand=True, fillcolor="white")
+                self.assertAlmostEqual(correction(tilted), -angle, delta=0.2)
+        tilted.save(self.photo)
+        rows = benchmark(Client(self.root, False, False, 5), [self.photo], self.out, deskew=True)
+        self.assertEqual(rows[1]["mode"], "deskew")
+        self.assertAlmostEqual(rows[1]["deskew_ccw"], 12, delta=0.2)
+
+    def test_skip_conflicting_angles_and_oversized_canvas(self):
+        from deskew import correction
+
+        with patch("deskew.row_angle", side_effect=[2, -2]):
+            self.assertEqual(correction(Image.new("L", (400, 800))), 0)
+        with patch("deskew.row_angle", return_value=12):
+            self.assertEqual(correction(Image.new("L", (1800, 5300))), 0)

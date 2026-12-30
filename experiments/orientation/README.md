@@ -1,4 +1,4 @@
-# Receipt orientation and unwarping experiment
+# Receipt orientation, deskew and unwarping experiment
 
 [Tendstead Roadmap #31](https://github.com/tendstead/Roadmap/issues/31) explores correction before extraction.
 This standalone Linux CPU benchmark runs a local child process over a private pipe.
@@ -20,7 +20,7 @@ uv pip sync --python "$run/env/bin/python" requirements.txt
 python worker.py "$run/models"
 python -m unittest -v
 python samples.py "$run/short" "$run/long" "$run/input"
-python bench.py --models "$run/models" --orientation --unwarping --out "$run/results" "$run/input/"*.png
+python bench.py --models "$run/models" --orientation --deskew --unwarping --out "$run/results" "$run/input/"*.png
 sha256sum "$run/results/"0[1-4]-orientation.png
 echo "$run/results/index.html"
 ```
@@ -30,9 +30,13 @@ orientation checksums should agree. Photos 1–4 show clockwise rotations of
 0/90/180/270°, then 5–7 simulate skew, perspective and curved paper. Photo 8
 is a long receipt. Photos 9–12 are overlapping views of that receipt in order.
 
-Each switch adds one comparison to the EXIF-corrected RGB baseline. Together
-they also run orientation followed by unwarping. Every variant starts from
-the same input bytes, applies EXIF once and writes a lossless PNG. Original
+Photos 13–17 add +2°, −2°, a long +2°, +92° and −12° counterclockwise.
+
+The three switches generate every subset of enabled stages (eight modes
+with all switches). Processing order is EXIF, PP-LCNet, deskew, then UVDoc.
+The original `both` mode skips deskew. Compare `orientation-deskew` with
+`all` to isolate the effect of UVDoc. Every variant starts from the same
+input bytes, applies EXIF once and writes a lossless PNG. Original
 files stay in place. The JSON report groups by 1-based input position and
 includes source SHA-256, counterclockwise correction in degrees, elapsed
 milliseconds including IPC and encoding, and worker RSS in KiB. Peak RSS is
@@ -64,7 +68,7 @@ PP-LCNet recovered identical upright pixels for all four quarter turns.
 UVDoc visibly reduced skew and curvature, but tightened margins on straight
 paper. On photo 8 it warped the VAT rows, clipped footer text and lost the
 barcode and square code. Inspect the bottom of the full-size images.
-These synthetic cases share a layout. Real camera performance and NAS memory
+These synthetic cases share a layout. Real camera performance and resource
 use require separate maintainer review before any production decision.
 
 The [#12 extraction baseline](https://github.com/tendstead/Roadmap/issues/12)
@@ -82,3 +86,24 @@ The setup command pins revisions and verifies SHA-256 before saving and loading.
 
 - [PP-LCNet document orientation](https://huggingface.co/PaddlePaddle/PP-LCNet_x1_0_doc_ori_onnx/tree/7330ab7039123e46af2dc03154b9969aa412c61d) uses a normalized RGB center crop. Sparse or unusual center regions can mislead it.
 - [UVDoc](https://huggingface.co/PaddlePaddle/UVDoc_onnx/tree/3bcf535371727d11e783101f79a504c68848aae3) receives full-resolution BGR values scaled to [0,1]. Its output dimensions can conceal lost content.
+
+## Fine deskew
+
+Use `--deskew` alone to run without model weights. The worker samples dark
+pixels relative to the local background on a thumbnail. It searches for the
+angle that concentrates those pixels into horizontal rows in each half.
+Weak evidence, disagreement above 0.6°, angles outside 0.4–15° and rotations
+that would exceed the image limits leave the photo unchanged. A correction
+expands the canvas with white margins. On long receipts this can increase
+memory use and reduce text resolution if a later step downsizes the image.
+The report separates quarter turns (`ccw`) from fine rotation (`deskew_ccw`).
+Zero fine rotation can also mean the worker abstained.
+
+Two runs in a two-core CPU container with 1.5 GiB RAM produced identical
+PNG files across all 136 comparisons. Photos 5 and 13–17 received the
+expected fine corrections in the full pipeline. Photo 16 received a 270°
+counterclockwise turn followed by −2°. The other photos received no fine
+rotation. Warm medians on photos 1–12 were 54–56 ms for baseline, 74–75 ms
+for deskew, 85 ms for orientation plus deskew and 353–354 ms for all three.
+Photo 15 took about 2 seconds with all stages. Peak worker RSS across the
+eight modes reached 732 MiB. These measurements cover image processing only.

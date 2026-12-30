@@ -6,6 +6,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from deskew import correction
 import numpy as np
 import onnxruntime as ort
 from PIL import Image, ImageOps
@@ -55,7 +56,7 @@ def predict(session, pixels):
     return result
 
 
-def correct(data, orient, unwarp):
+def correct(data, orient, unwarp, deskew=False):
     with Image.open(io.BytesIO(data), formats=["JPEG", "PNG"]) as source:
         if source.width * source.height > MAX_PIXELS or max(source.size) > 16000:
             raise ValueError("dimensions")
@@ -67,6 +68,9 @@ def correct(data, orient, unwarp):
         scores = predict(orient, (pixels - [.485, .456, .406]) / [.229, .224, .225])
         angle = int(scores.argmax()) * 90
         image = image.rotate(angle, expand=True)
+    fine = correction(image) if deskew else 0
+    if fine:
+        image = image.rotate(fine, Image.Resampling.BICUBIC, expand=True, fillcolor="white")
     if unwarp is not None:
         bgr = np.asarray(image, dtype=np.float32)[:, :, ::-1] / 255
         result = predict(unwarp, bgr).transpose(1, 2, 0)
@@ -74,7 +78,7 @@ def correct(data, orient, unwarp):
         image = Image.fromarray(rgb)
     output = io.BytesIO()
     image.save(output, "PNG")
-    return output.getvalue(), angle
+    return output.getvalue(), (angle, fine)
 
 
 def optional_model(folder, name):
@@ -90,7 +94,7 @@ def serve(pipe, folder, orientation, unwarping):
     idle = int(Path("/proc/self/statm").read_text().split()[1])
     pipe.send(("ready", idle * resource.getpagesize() // 1024))
     while (request := pipe.recv()) is not None:
-        data, rotate, rectify = request
+        data, rotate, rectify, deskew = request
         if rotate and isinstance(orient, str):
             pipe.send((orient, None, None, None))
             continue
@@ -98,7 +102,7 @@ def serve(pipe, folder, orientation, unwarping):
             pipe.send((unwarp, None, None, None))
             continue
         try:
-            output, angle = correct(data, orient if rotate else None, unwarp if rectify else None)
+            output, angle = correct(data, orient if rotate else None, unwarp if rectify else None, deskew)
             status = "ok"
         except Exception as error:
             status = type(error).__name__
