@@ -1,4 +1,18 @@
 {
+	"habits": {
+		"action": "Analyse spending habits",
+		"note": "Send a summary of your verified receipts across all collections to the configured model for a personal perspective. This is a subjective opinion. Use the statistics for exact figures.",
+		"last": "Last",
+		"weeks": "Weeks",
+		"receipts": "Receipts",
+		"busy": "Analysing…",
+		"empty": "No verified receipts in this selection.",
+		"summary": "Verified receipts included: {count}",
+		"reduced": "Only selected groups fit in the summary.",
+		"error": "Analysis unavailable. Please try again.",
+		"duplicate": "An analysis is already running.",
+		"context": "The model’s context is too small. Try a shorter history."
+	},
 	"tour": {
 		"nav": "Tour",
 		"title": "From photo to verified receipt",

@@ -10,6 +10,7 @@ func (s *Server) searchRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/search", s.authed(s.searchProducts))
 	mux.HandleFunc("GET /api/v1/statistics", s.authed(s.statistics))
 	mux.HandleFunc("GET /api/v1/statistics/items", s.authed(s.itemStatistics))
+	mux.HandleFunc("POST /api/v1/statistics/habits", s.authed(s.habits))
 }
 
 func (s *Server) searchProducts(w http.ResponseWriter, r *http.Request, u userView) {

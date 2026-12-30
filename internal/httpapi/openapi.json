@@ -1170,6 +1170,93 @@
     }
    }
   },
+  "/api/v1/statistics/habits": {
+   "post": {
+    "tags": [
+     "Statistics"
+    ],
+    "summary": "Analyse spending habits",
+    "description": "Own verified receipts across collections. Choose weeks or receipts, defaulting to four weeks. An empty selection returns count zero without inference.",
+    "parameters": [
+     {
+      "name": "weeks",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 52
+      }
+     },
+     {
+      "name": "receipts",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200
+      }
+     },
+     {
+      "name": "locale",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "en",
+        "de"
+       ],
+       "default": "en"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Subjective model opinion",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "count",
+          "reduced",
+          "verdict"
+         ],
+         "properties": {
+          "count": {
+           "type": "integer"
+          },
+          "reduced": {
+           "type": "boolean"
+          },
+          "verdict": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Already running"
+     },
+     "413": {
+      "description": "Context too small"
+     },
+     "422": {
+      "description": "Invalid scope or language"
+     },
+     "502": {
+      "description": "Inference failed"
+     },
+     "503": {
+      "description": "Unavailable"
+     },
+     "504": {
+      "description": "Timeout"
+     }
+    }
+   }
+  },
   "/api/v1/statistics/items": {
    "get": {
     "tags": [

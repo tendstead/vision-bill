@@ -155,6 +155,13 @@ export const api = {
 		return request('/system/reading-quality', { method: 'DELETE' });
 	},
 
+	analyseHabits(unit: 'weeks' | 'receipts', count: number, locale: string, signal: AbortSignal) {
+		return request<{ count: number; reduced: boolean; verdict: string }>(
+			`/statistics/habits${toQueryString({ [unit]: count, locale })}`,
+			{ method: 'POST', signal }
+		);
+	},
+
 	getStatistics(weeks = 12, collectionId?: string): Promise<ReceiptStatistics> {
 		return request<ReceiptStatistics>(
 			`/statistics${toQueryString({ weeks, collection_id: collectionId })}`

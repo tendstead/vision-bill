@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -47,6 +48,7 @@ type Server struct {
 	opts      Options
 	hashSem   chan struct{} // bounds concurrent Argon2 work (64 MiB each)
 	uploadSem chan struct{} // bounds concurrent uploads
+	habitJobs sync.Map      // active requests keyed by account
 	lastFree  atomic.Int64  // unix nanos of the last memory release
 }
 
