@@ -44,10 +44,9 @@
 		photo.url = url;
 		photo.edit = edit;
 		photo.adjusting = undefined;
-		editing = undefined;
+		if (editing === photo) editing = undefined;
 	}
 
-	const autoAdjust = getPreference('autoAdjustPhotos');
 	let adjusting = $derived(photos.some((photo) => photo.adjusting === 'waiting'));
 	let adjustQueue = Promise.resolve();
 
@@ -118,7 +117,8 @@
 			...photos,
 			...next.map((file) => ({ original: file, file, url: URL.createObjectURL(file) }))
 		];
-		if (autoAdjust) photos.slice(photos.length - next.length).forEach(adjust);
+		if (getPreference('autoAdjustPhotos'))
+			photos.slice(photos.length - next.length).forEach(adjust);
 		queued = null;
 		uploadError = '';
 	}
@@ -280,22 +280,26 @@
 						disabled={uploading || photo.adjusting === 'waiting'}
 						onclick={() => (editing = photo)}
 					>
-						<Icon icon="edit" />{$t('photoEditor.edit')}</button
-					>
+						<Icon icon="edit" />{$t('photoEditor.edit')}
+					</button>
 					<button
 						type="button"
 						class="rounded-lg p-2 disabled:opacity-30"
 						aria-label={$t('submission.moveUp')}
 						disabled={uploading || index === 0}
-						onclick={() => movePhoto(index, -1)}>↑</button
+						onclick={() => movePhoto(index, -1)}
 					>
+						↑
+					</button>
 					<button
 						type="button"
 						class="rounded-lg p-2 disabled:opacity-30"
 						aria-label={$t('submission.moveDown')}
 						disabled={uploading || index === photos.length - 1}
-						onclick={() => movePhoto(index, 1)}>↓</button
+						onclick={() => movePhoto(index, 1)}
 					>
+						↓
+					</button>
 					<button
 						type="button"
 						class="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-on-surface-variant hover:bg-error-container hover:text-on-error-container"

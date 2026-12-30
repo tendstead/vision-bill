@@ -6,7 +6,7 @@
 	import { t } from '$lib/i18n';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
-	import { getPreference, setPreference } from '$lib/preferences';
+	import DevicePreference from '$lib/ui/DevicePreference.svelte';
 	import ReceiptTour from './ReceiptTour.svelte';
 	import { RECOMMENDED_CONTEXT } from '$lib/model-context';
 	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '$lib/types';
@@ -154,22 +154,8 @@
 	>
 		<legend class="px-1 font-semibold">{$t('settings.device.title')}</legend>
 		<div class="mt-2 space-y-4">
-			{#each ['autoLineTotals', 'autoAdjustPhotos'] as const as name (name)}
-				<label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
-					<span>
-						<span class="block">{$t(`settings.device.${name}`)}</span>
-						<span class="block text-xs text-on-surface-variant"
-							>{$t(`settings.device.${name}Hint`)}</span
-						>
-					</span>
-					<input
-						type="checkbox"
-						class="size-4 shrink-0"
-						checked={getPreference(name)}
-						onchange={(event) => setPreference(name, event.currentTarget.checked)}
-					/>
-				</label>
-			{/each}
+			<DevicePreference name="autoLineTotals" />
+			<DevicePreference name="autoAdjustPhotos" />
 		</div>
 	</fieldset>
 

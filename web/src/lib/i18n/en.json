@@ -115,6 +115,12 @@
 		"restoreAndUse": "Restore and use"
 	},
 	"photoEditor": {
+		"settings": "Photo processing settings",
+		"back": "Return to editor",
+		"allSettings": "Go to settings (new tab)",
+		"applyNow": "Apply to current photo",
+		"applyHint": "Send a preview of the original to the configured model. Review the suggested rotation and crop before saving.",
+		"undoSuggestion": "Undo suggestion",
 		"autoRunning": "Finding rotation and crop…",
 		"autoFailed": "No reliable suggestion. The photo is unchanged; you can edit it yourself.",
 		"autoUncropped": "No clear paper edges found, for example with white paper on a white table. The photo is not cropped; you can crop it yourself.",

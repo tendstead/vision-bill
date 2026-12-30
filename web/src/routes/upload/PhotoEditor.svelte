@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { RotateCcw, RotateCw } from '@lucide/svelte';
+	import { RotateCcw, RotateCw, Settings, ExternalLink } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
+	import { Modal } from '@tendstead/ui';
+	import DevicePreference from '$lib/ui/DevicePreference.svelte';
+	import { api } from '$lib/api/client';
 	import { t } from '$lib/i18n';
 	import {
 		decodePhoto,
 		drawTurned,
 		FULL_PHOTO,
 		PhotoTooLargeError,
+		previewPhoto,
 		renderEdit,
 		turnedSize,
 		type PhotoEdit
@@ -23,6 +28,29 @@
 		cancel: () => void;
 		apply: (file: File, edit: PhotoEdit) => void;
 	} = $props();
+	let settingsOpen = $state(false);
+	let trigger = $state<HTMLButtonElement>();
+	let suggesting = $state(false);
+	let failed = $state(false);
+	let previousEdit = $state<PhotoEdit>();
+
+	async function suggest() {
+		suggesting = true;
+		failed = false;
+		try {
+			const suggestion = await api.suggestPhotoEdit(await previewPhoto(image));
+			if (!settingsOpen || !dialog.isConnected) return;
+			previousEdit = $state.snapshot(edit);
+			edit = suggestion;
+			error = '';
+			settingsOpen = false;
+		} catch {
+			failed = true;
+		} finally {
+			suggesting = false;
+		}
+	}
+
 	let dialog: HTMLDialogElement;
 	let preview: HTMLCanvasElement = $state()!;
 	let image!: HTMLImageElement;
@@ -157,31 +185,116 @@
 				class="p-3"
 				disabled={saving}
 				aria-label={$t('photoEditor.left')}
-				onclick={() => rotate(false)}><RotateCcw /></button
+				onclick={() => rotate(false)}
 			>
+				<RotateCcw />
+			</button>
 			<button
 				class="p-3"
 				disabled={saving}
 				aria-label={$t('photoEditor.right')}
-				onclick={() => rotate(true)}><RotateCw /></button
+				onclick={() => rotate(true)}
 			>
+				<RotateCw />
+			</button>
 			<button
 				class="p-3"
 				disabled={saving}
 				onclick={() => {
+					previousEdit = undefined;
 					edit = { ...FULL_PHOTO };
 					error = '';
-				}}>{$t('photoEditor.reset')}</button
+				}}
 			>
+				{$t('photoEditor.reset')}
+			</button>
 		</div>
 	{/if}
+	{#if previousEdit}
+		<button
+			class="block mx-auto min-h-11 text-primary"
+			onclick={() => {
+				if (previousEdit) edit = previousEdit;
+				previousEdit = undefined;
+			}}
+		>
+			{$t('photoEditor.undoSuggestion')}
+		</button>
+	{/if}
+	<button
+		type="button"
+		class="mx-auto flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline"
+		aria-haspopup="dialog"
+		disabled={saving || suggesting}
+		bind:this={trigger}
+		onclick={() => {
+			failed = false;
+			settingsOpen = true;
+		}}
+	>
+		<Settings size={18} aria-hidden="true" />{$t('photoEditor.settings')}
+	</button>
 	{#if error}<p role="alert" class="my-3 text-error">{$t(error)}</p>{/if}
 	<div class="mt-3 flex justify-end gap-3">
 		<button class="p-3" onclick={() => dialog.close()}>{$t('common.cancel')}</button>
 		<button
 			class="rounded-full bg-primary px-5 py-3 text-on-primary disabled:opacity-50"
 			disabled={!ready || saving}
-			onclick={save}>{$t('photoEditor.apply')}</button
+			onclick={save}
 		>
+			{$t('photoEditor.apply')}
+		</button>
 	</div>
 </dialog>
+
+<div class="photo-settings">
+	<Modal
+		title={$t('photoEditor.settings')}
+		closeLabel={$t('photoEditor.back')}
+		bind:open={settingsOpen}
+		returnFocus={trigger}
+	>
+		<DevicePreference name="autoAdjustPhotos" />
+		<div class="my-4 border-y border-outline-variant py-4">
+			<p class="text-sm text-on-surface-variant" id="suggest-hint">{$t('photoEditor.applyHint')}</p>
+			<button
+				class="mt-3 min-h-11 rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
+				type="button"
+				aria-describedby="suggest-hint"
+				disabled={!ready || suggesting}
+				onclick={suggest}
+			>
+				{suggesting ? $t('photoEditor.autoRunning') : $t('photoEditor.applyNow')}
+			</button>
+			{#if failed}<p class="mt-2 text-sm text-error" role="alert">
+					{$t('photoEditor.autoFailed')}
+				</p>{/if}
+		</div>
+		<a
+			class="inline-flex min-h-11 items-center gap-2 text-sm text-primary hover:underline"
+			href={resolve('/settings#autoAdjustPhotos')}
+			target="_blank"
+			rel="noopener"
+		>
+			<ExternalLink size={16} aria-hidden="true" />{$t('photoEditor.allSettings')}
+		</a>
+	</Modal>
+</div>
+
+<style>
+	.photo-settings {
+		--ts-modal-max-width: 29rem;
+	}
+	.photo-settings :global(dialog) {
+		margin: auto;
+	}
+	@media (max-width: 40rem) {
+		.photo-settings :global(dialog) {
+			margin: auto auto 0;
+			inline-size: 100%;
+			max-inline-size: 100%;
+			border-radius: 1.25rem 1.25rem 0 0;
+			padding-bottom: max(1rem, env(safe-area-inset-bottom));
+		}
+	}
+</style>

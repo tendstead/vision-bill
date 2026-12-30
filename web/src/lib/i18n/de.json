@@ -115,6 +115,12 @@
 		"restoreAndUse": "Wiederherstellen und verwenden"
 	},
 	"photoEditor": {
+		"settings": "Einstellungen zur Fotobearbeitung",
+		"back": "Zurück zum Editor",
+		"allSettings": "Zu den Einstellungen (neuer Tab)",
+		"applyNow": "Auf aktuelles Foto anwenden",
+		"applyHint": "Eine Vorschau des Originals an das konfigurierte Modell senden. Prüfe Drehung und Zuschnitt vor dem Speichern.",
+		"undoSuggestion": "Vorschlag zurücknehmen",
 		"autoRunning": "Drehung und Zuschnitt werden ermittelt…",
 		"autoFailed": "Kein zuverlässiger Vorschlag. Das Foto ist unverändert, du kannst es selbst bearbeiten.",
 		"autoUncropped": "Keine klaren Papierränder gefunden, zum Beispiel bei weißem Papier auf weißem Tisch. Das Foto ist nicht zugeschnitten; du kannst es selbst zuschneiden.",
