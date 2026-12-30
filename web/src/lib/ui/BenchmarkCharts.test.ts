@@ -49,6 +49,8 @@ const cell = (
 });
 const info = (id: string, label: string) => ({
 	id,
+	benchmark_id: 'bench',
+	model_digests: {},
 	status: 'completed',
 	model_ids: ['m1'],
 	receipt_ids: [R1, R2],

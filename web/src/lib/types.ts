@@ -31,6 +31,8 @@ export interface ImageRow {
 	created_at: string | null;
 	analyzed_at: string | null;
 	processing_at: string | null;
+	/** Only in the response for a single image. */
+	context_too_small?: boolean;
 }
 
 export interface ReceiptRow {
@@ -68,6 +70,8 @@ export interface LineItemRow {
 	quantity: number;
 	unit_price: string;
 	total_price: string;
+	/** Container deposit paid with this row, not part of total_price. */
+	deposit: string;
 	spending_category: string;
 	category_source: 'llm' | 'history' | 'user' | 'unknown';
 	tags: string[];
@@ -104,6 +108,7 @@ export interface ItemSpendingStatistics {
 }
 
 export interface TaxLineRow {
+	tax_kind?: 'registered' | 'pending' | 'exception' | 'other';
 	original_name?: string;
 	extracted_rate?: string;
 	vat_review?: 'unfamiliar' | 'ambiguous' | 'missing';
@@ -211,11 +216,13 @@ export interface EditableLlmSettings {
 	host: string;
 	model_name: string;
 	temperature: number;
+	context_size: number;
 }
 
 export interface SettingsView {
 	llm: EditableLlmSettings;
 	allow_registration: boolean;
+	test_mode: boolean;
 	sources: Record<string, SettingSource>;
 	restart_required: boolean;
 }
@@ -235,12 +242,17 @@ export interface LlmCatalogResult {
 		| 'timeout'
 		| 'server_error'
 		| 'invalid_response';
-	models: { id: string; image_input: 'supported' | 'unsupported' | 'unknown' }[];
+	models: {
+		id: string;
+		image_input: 'supported' | 'unsupported' | 'unknown';
+		context_size?: number;
+	}[];
 }
 
 export interface SettingsUpdate {
 	llm: EditableLlmSettings;
 	allow_registration: boolean;
+	test_mode: boolean;
 }
 
 export interface LineItemWrite {
@@ -249,12 +261,14 @@ export interface LineItemWrite {
 	quantity: number;
 	unit_price: string;
 	total_price: string;
+	deposit?: string;
 	spending_category: string;
 	remember_category?: boolean;
 	tags?: string[];
 }
 
 export interface TaxLineWrite {
+	tax_kind?: 'registered' | 'pending' | 'exception' | 'other';
 	id?: string;
 	name: string;
 	rate?: number | null;
@@ -385,4 +399,11 @@ export interface CollectionUpdate {
 	color?: string | null;
 	start_date?: string | null;
 	end_date?: string | null;
+}
+
+/** One recorded step of a submission that was analysed in test mode. */
+export interface ProcessingStep {
+	name: string;
+	data: Record<string, unknown>;
+	created_at: string;
 }

@@ -3,6 +3,7 @@ import type { ImageListFilters, ReceiptListFilters, User } from '$lib/types';
 export const queryKeys = {
 	images: (filters: ImageListFilters = {}) => ['images', filters] as const,
 	image: (id: string) => ['images', id] as const,
+	imageSteps: (id: string) => ['images', id, 'steps'] as const,
 	receipts: (filters: ReceiptListFilters = {}, user?: User | null) =>
 		['receipts', filters, ...(user ? [user.id, user.can_see_all] : [])] as const,
 	receipt: (id: string) => ['receipts', id] as const,
@@ -13,6 +14,8 @@ export const queryKeys = {
 	collection: (id: string) => ['collections', id] as const,
 	collectionsActive: () => ['collections', 'active'] as const,
 	uiConfig: () => ['system', 'ui-config'] as const,
+	readingQuality: () => ['system', 'reading-quality'] as const,
+	modelContext: () => ['system', 'model-context'] as const,
 	statistics: (weeks = 12, collectionId = '') => ['statistics', weeks, collectionId] as const,
 	itemStatistics: (months = 12, collectionId = '') =>
 		['statistics', 'items', months, collectionId] as const,

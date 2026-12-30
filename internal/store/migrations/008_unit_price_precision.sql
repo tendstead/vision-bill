@@ -1,0 +1,1 @@
+ALTER TABLE line_items ALTER COLUMN unit_price TYPE NUMERIC(16,4);

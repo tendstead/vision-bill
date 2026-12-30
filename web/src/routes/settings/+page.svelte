@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { session } from '$lib/auth';
@@ -7,19 +6,26 @@
 	import { t } from '$lib/i18n';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
+	import { getPreference, setPreference } from '$lib/preferences';
+	import ReceiptTour from './ReceiptTour.svelte';
+	import { RECOMMENDED_CONTEXT } from '$lib/model-context';
 	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '$lib/types';
+
+	const personalOnly = $derived($session !== 'loading' && $session !== null && !$session.is_admin);
 
 	const settings = createQuery(
 		() => ({
 			queryKey: queryKeys.settings(),
-			queryFn: () => api.getSettings()
+			queryFn: () => api.getSettings(),
+			enabled: !personalOnly
 		}),
 		() => queryClient
 	);
 
 	let form = $state<SettingsUpdate>({
-		llm: { provider: 'ollama', host: '', model_name: '', temperature: 0 },
-		allow_registration: true
+		llm: { provider: 'ollama', host: '', model_name: '', temperature: 0, context_size: 0 },
+		allow_registration: true,
+		test_mode: false
 	});
 	let initialized = $state(false);
 	let saving = $state(false);
@@ -40,6 +46,35 @@
 	const matchesTestedConnection = $derived(sameConnection(testedConnection, form.llm));
 	const currentCatalog = $derived(matchesTestedConnection ? catalog : undefined);
 	const hasEndpointEdits = $derived(!sameConnection(form.llm, settings.data?.llm));
+
+	const modelContext = createQuery(
+		() => ({
+			queryKey: queryKeys.modelContext(),
+			queryFn: () => api.getModelContext(),
+			enabled: !personalOnly,
+			retry: false
+		}),
+		() => queryClient
+	);
+
+	const contextWarning = $derived.by(() => {
+		const { provider, model_name, context_size } = form.llm;
+		const stored = settings.data?.llm;
+		const unchanged = !hasEndpointEdits && model_name === stored?.model_name;
+		const active = unchanged ? modelContext.data?.context_size : undefined;
+		if (provider === 'ollama') {
+			if (context_size === 0) return { key: 'contextServer', size: 0 };
+			if (context_size && context_size < RECOMMENDED_CONTEXT)
+				return { key: 'contextLow', size: context_size };
+			// Ollama gets the stored size; a smaller window is the model's own limit.
+			if (active && stored && active < stored.context_size && active < RECOMMENDED_CONTEXT)
+				return { key: 'contextModelLimit', size: active };
+			return undefined;
+		}
+		const size =
+			currentCatalog?.models.find((model) => model.id === model_name)?.context_size ?? active;
+		return size && size < RECOMMENDED_CONTEXT ? { key: 'contextLowServer', size } : undefined;
+	});
 
 	async function testConnection() {
 		if (testing || saving || !settings.data) return;
@@ -62,15 +97,10 @@
 		if (!initialized && settings.data) {
 			form = {
 				llm: { ...settings.data.llm },
-				allow_registration: settings.data.allow_registration
+				allow_registration: settings.data.allow_registration,
+				test_mode: settings.data.test_mode
 			};
 			initialized = true;
-		}
-	});
-
-	$effect(() => {
-		if ($session !== 'loading' && $session !== null && !$session.is_admin) {
-			void goto(resolve('/'));
 		}
 	});
 
@@ -93,9 +123,15 @@
 		error = '';
 		try {
 			const result = await api.updateSettings(form);
-			form = { llm: { ...result.llm }, allow_registration: result.allow_registration };
+			form = {
+				llm: { ...result.llm },
+				allow_registration: result.allow_registration,
+				test_mode: result.test_mode
+			};
 			queryClient.setQueryData(queryKeys.settings(), result);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.uiConfig() });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.modelContext() });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.readingQuality() });
 			saved = true;
 		} catch (cause) {
 			error = cause instanceof ApiError ? cause.detail : $t('settings.saveError');
@@ -113,11 +149,35 @@
 	<h1 class="text-2xl font-semibold">{$t('pages.settings.title')}</h1>
 	<p class="mt-2 text-on-surface-variant">{$t('settings.description')}</p>
 
-	{#if settings.isLoading}
+	<fieldset
+		class="mt-6 max-w-2xl rounded-xl border border-outline-variant bg-surface-container-low p-5"
+	>
+		<legend class="px-1 font-semibold">{$t('settings.device.title')}</legend>
+		<div class="mt-2 space-y-4">
+			{#each ['autoLineTotals', 'autoAdjustPhotos'] as const as name (name)}
+				<label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
+					<span>
+						<span class="block">{$t(`settings.device.${name}`)}</span>
+						<span class="block text-xs text-on-surface-variant"
+							>{$t(`settings.device.${name}Hint`)}</span
+						>
+					</span>
+					<input
+						type="checkbox"
+						class="size-4 shrink-0"
+						checked={getPreference(name)}
+						onchange={(event) => setPreference(name, event.currentTarget.checked)}
+					/>
+				</label>
+			{/each}
+		</div>
+	</fieldset>
+
+	{#if !personalOnly && settings.isLoading}
 		<p class="mt-6 text-sm text-on-surface-variant">{$t('common.loading')}</p>
-	{:else if settings.error}
+	{:else if !personalOnly && settings.error}
 		<p class="mt-6 text-sm text-error" role="alert">{$t('settings.loadError')}</p>
-	{:else if settings.data}
+	{:else if !personalOnly && settings.data}
 		<form
 			class="mt-6 max-w-2xl space-y-6"
 			onsubmit={(event) => {
@@ -241,8 +301,48 @@
 							disabled={isLocked('llm.temperature')}
 						/>
 					</label>
+					{#if form.llm.provider === 'ollama'}
+						<label class="block text-sm">
+							<span class="flex items-center justify-between gap-2"
+								><span>{$t('settings.contextSize')}</span><span
+									class="text-xs text-on-surface-variant">{sourceLabel('llm.context_size')}</span
+								></span
+							>
+							<input
+								class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2.5"
+								type="number"
+								min="0"
+								max="1048576"
+								step="1"
+								required
+								bind:value={form.llm.context_size}
+								disabled={isLocked('llm.context_size')}
+							/>
+							<span class="mt-1 block text-xs text-on-surface-variant"
+								>{$t('settings.contextSizeHint')}</span
+							>
+						</label>
+					{/if}
+					{#if contextWarning}
+						<p
+							class="rounded-lg bg-warning-container p-3 text-sm text-on-warning-container"
+							role="status"
+						>
+							{$t(`settings.${contextWarning.key}`, {
+								values: {
+									size: String(contextWarning.size),
+									recommended: String(RECOMMENDED_CONTEXT)
+								}
+							})}
+						</p>
+					{/if}
+					<a class="inline-block text-sm text-primary underline" href={resolve('/help')}
+						>{$t('settings.readingTips')}</a
+					>
 				</div>
 			</fieldset>
+
+			<ReceiptTour />
 
 			<fieldset class="rounded-xl border border-outline-variant bg-surface-container-low p-5">
 				<legend class="px-1 font-semibold">{$t('settings.registration')}</legend>
@@ -257,6 +357,24 @@
 						class="size-4"
 						bind:checked={form.allow_registration}
 						disabled={isLocked('auth.allow_registration')}
+					/>
+				</label>
+			</fieldset>
+
+			<fieldset class="rounded-xl border border-outline-variant bg-surface-container-low p-5">
+				<legend class="px-1 font-semibold">{$t('settings.testMode')}</legend>
+				<label class="mt-2 flex items-center justify-between gap-3 text-sm">
+					<span
+						><span class="block">{$t('settings.recordSteps')}</span><span
+							class="block text-xs text-on-surface-variant">{$t('settings.recordStepsHint')}</span
+						><span class="text-xs text-on-surface-variant">{sourceLabel('llm.test_mode')}</span
+						></span
+					>
+					<input
+						type="checkbox"
+						class="size-4 shrink-0"
+						bind:checked={form.test_mode}
+						disabled={isLocked('llm.test_mode')}
 					/>
 				</label>
 			</fieldset>

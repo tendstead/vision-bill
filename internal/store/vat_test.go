@@ -30,3 +30,19 @@ func TestClassifyExtractedVATChecksEachRow(t *testing.T) {
 		t.Fatalf("every VAT row must be checked: %+v", rows)
 	}
 }
+
+func TestRegistryEvidence(t *testing.T) {
+	known := []decimal.Decimal{decimal.RequireFromString(".19"), decimal.RequireFromString(".07")}
+	for _, tc := range []struct{ name, raw, kind string }{
+		{"VAT", "19", "registered"}, {"MwSt. 7,00%", "", "pending"}, {"USt.", "0,19", "registered"},
+		{"Mehrwertsteuer", "7%", "registered"}, {"Umsatzsteuer", "0.07", "registered"},
+		{"VAT 17%", "0.19", "pending"}, {"VAT 19.7%", "", "pending"}, {"VAT", "1", "pending"},
+		{"VAT", "20", "pending"}, {"VAT", "0.19001", "pending"}, {"Tax A", "19", "pending"}, {"B", "7", "pending"}, {"Sales Tax", "19", "other"},
+	} {
+		rate, raw, issue := domain.ExtractedTaxRate(tc.raw, tc.name)
+		rows, _ := classifyExtractedVAT([]domain.TaxLine{{Name: tc.name, Rate: rate, ExtractedRate: raw, VATReview: issue}}, known)
+		if rows[0].Kind != tc.kind {
+			t.Errorf("%s %s: %+v", tc.name, tc.raw, rows[0])
+		}
+	}
+}

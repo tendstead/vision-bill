@@ -1,5 +1,96 @@
 {
+	"tour": {
+		"nav": "Tour",
+		"title": "From photo to verified receipt",
+		"intro": "Follow a sample shopping trip in five steps. Open each question to check your answer. The tour leaves your data and settings untouched.",
+		"next": "Next",
+		"back": "Back",
+		"restart": "Start again",
+		"photos": {
+			"name": "Photos",
+			"title": "Fit a long receipt into three photos",
+			"body": "Lay the receipt flat. Start at the shop name and work down to the total. Keep a few rows in common between photos, then check their order and crop away the background before uploading.",
+			"question": "Why might 4096 tokens be too few?",
+			"answer": "The model needs room for instructions, all three photos and the item list it writes. For three photos, try {tokens} tokens. With Ollama you can adjust the context size in Settings."
+		},
+		"review": {
+			"name": "Review",
+			"title": "Check the water bottles and deposit",
+			"body": "Open a receipt and zoom in on the photo. The shop charged €1 per bottle and €0.25 deposit each. The model found one bottle, but the photo shows three.",
+			"question": "What should the three bottles cost?",
+			"answer": "Set the quantity to 3 and the unit price to €1. Enter €0.25 as the deposit per bottle. The item costs €3 plus €0.75 deposit, or €3.75 in all. Check the receipt total before verifying."
+		},
+		"history": {
+			"name": "History",
+			"title": "Find where the quantity changed",
+			"body": "To investigate a repeat issue, enable “Store processing steps” in Settings before uploading a test receipt. Open Processing steps on that receipt and compare the original model output with your saved version.",
+			"question": "What if the original output already says 3?",
+			"answer": "Check the intermediate steps for the first change from 3 to 1. Test mode stores extra receipt content, including raw model replies. Switch it off when you finish testing."
+		},
+		"compare": {
+			"name": "Benchmarks",
+			"title": "Compare two models on the same receipt",
+			"body": "Create a benchmark with the verified receipt and two models. In Results, check the quantity and deposit scores, then open the individual values for the water bottles.",
+			"question": "Can a high overall score hide a missed deposit?",
+			"answer": "Yes. Many correct fields can outweigh a single mistake. Narrow the scoring to the fields you care about and use the same receipt inputs for both models."
+		},
+		"tips": {
+			"name": "Tips",
+			"title": "Use corrections to spot a pattern",
+			"body": "The dashboard can alert admins when at least two of the last five reviewed receipts needed many corrections. Open the tips to check photo quality and model settings.",
+			"question": "How do you know which change helped?",
+			"answer": "Change one thing at a time. For example, increase the context size and repeat the benchmark with the same photos. Compare the rows that were wrong before."
+		}
+	},
+	"readingHint": {
+		"text": "{corrected} of the last {receipts} reviewed receipts needed many corrections. Some settings may improve this.",
+		"tips": "See tips",
+		"dismiss": "Dismiss",
+		"dismissHint": "Counts again with the receipts read from now on.",
+		"dismissFailed": "The hint could not be dismissed."
+	},
+	"help": {
+		"title": "Improve reading results",
+		"intro": "What to try when receipts need many corrections. The cause can be the photo, the settings or the model, so change one thing at a time.",
+		"photos": {
+			"title": "Photos",
+			"light": "Use good, even light without shadows or reflections, and lay the receipt flat.",
+			"close": "Go close enough that small print is sharp. The receipt should fill the photo.",
+			"overlap": "Photograph a long receipt in several parts from top to bottom, and let the parts overlap by a few rows.",
+			"crop": "Turn photos upright and crop the background before the upload."
+		},
+		"context": {
+			"title": "Context size",
+			"why": "The photos and the answer must fit into the context of the model. If it is too small, the analysis fails or the answer is cut off.",
+			"photos": "Photos of one receipt",
+			"size": "Suggested context size",
+			"ollama": "Ollama: change the context size on the Settings page.",
+			"llamacpp": "llama.cpp: set it when the server starts, for example"
+		},
+		"detail": {
+			"title": "Image detail",
+			"why": "Models turn a photo into a limited number of tokens. With too few, small print and similar rows get lost.",
+			"ollama": "Ollama: try a larger context size. In our test this also gave the photos more detail.",
+			"llamacpp": "llama.cpp with Gemma 4: the value limits the detail of each photo, and 256 is too low. Start the server with"
+		},
+		"model": {
+			"title": "Model",
+			"tested": "Gemma 4 12B read a receipt of 65 rows in four photos completely in our test.",
+			"small": "Smaller models are faster but miss more. Gemma 4 E4B found 49 of the 65 rows.",
+			"temperature": "Set the temperature to 0.",
+			"thinking": "Turn thinking off on the model server. It costs time and can use up the context. For Ollama, Vision Bill does this itself."
+		},
+		"check": {
+			"title": "Check the change",
+			"text": "An administrator can run a benchmark with verified receipts before and after a change and compare the scores."
+		}
+	},
 	"vat": {
+		"prefix": "VAT",
+		"other": "Other tax",
+		"kind": "Tax type",
+		"exception": "Receipt-only exception",
+		"delete": "Delete tax row",
 		"confirm": "Is {rate} correct for this receipt?",
 		"missing": "The VAT rate is missing. Check the receipt and enter the rate.",
 		"ambiguous": "The VAT rate could not be determined. Check the receipt and enter the rate.",
@@ -23,6 +114,22 @@
 		"restoreRate": "Restore {rate}",
 		"restoreAndUse": "Restore and use"
 	},
+	"photoEditor": {
+		"autoRunning": "Finding rotation and crop…",
+		"autoFailed": "No reliable suggestion. The photo is unchanged; you can edit it yourself.",
+		"autoUncropped": "No clear paper edges found, for example with white paper on a white table. The photo is not cropped; you can crop it yourself.",
+		"edit": "Edit photo",
+		"left": "Rotate left",
+		"right": "Rotate right",
+		"reset": "Reset",
+		"apply": "Apply",
+		"hint": "Drag the corners to crop. Only the edited photo will be uploaded.",
+		"tl": "Top left",
+		"tr": "Top right",
+		"bl": "Bottom left",
+		"br": "Bottom right",
+		"error": "Cannot edit this image here. You can still upload the original."
+	},
 	"submission": {
 		"captureHint": "Long receipt? Add up to 10 clear close-up photos of the same receipt. Arrange them from top to bottom, with a few overlapping rows. Include the header and total.",
 		"limits": "Use at most 10 photos, each no larger than 20 MB.",
@@ -39,6 +146,7 @@
 		"newUpload": "Upload another receipt",
 		"reference": "Submission reference",
 		"tryAgain": "Upload again to retry. For unreadable receipts, take clearer close-up photos with overlapping rows.",
+		"contextTooSmall": "The context size of the model is probably too small for this receipt. An administrator can raise it: for Ollama on the Settings page, for other servers on the model server itself. Fewer photos also need less.",
 		"loadError": "Could not load this submission. Check your connection and that you are signed in to the account that uploaded it.",
 		"refresh": "Refresh",
 		"photos": "Receipt photos",
@@ -174,6 +282,7 @@
 		"dropHint": "or drop an image here",
 		"supportedTypes": "JPG, PNG, WebP, AVIF or HEIC",
 		"bypassLabel": "Skip routine review",
+		"contextLow": "{photos} {photos, plural, one {photo} other {photos}} may not fit: the model's context size is {size} tokens, about {suggested} are recommended. This is an estimate, you can still upload. An administrator can raise the context size.",
 		"bypassHint": "The receipt is saved as verified unless a VAT rate needs review.",
 		"upload": "Upload",
 		"uploading": "Uploading {file}…",
@@ -209,8 +318,6 @@
 		"editTab": "Edit",
 		"photosTab": "Photos",
 		"photoPosition": "Photo {number} of {total}",
-		"zoomPhoto": "Zoom in",
-		"resetPhoto": "Reset photo view",
 		"verified": "Verified",
 		"unverified": "Unverified",
 		"verify": "Verify",
@@ -362,7 +469,14 @@
 		"deactivateFailed": "Could not stop capturing."
 	},
 	"settings": {
-		"description": "Change safe runtime settings. Credentials and secrets are never displayed here.",
+		"description": "Personal options and, for administrators, safe runtime settings. Credentials and secrets are never displayed here.",
+		"device": {
+			"title": "On this device",
+			"autoLineTotals": "Calculate line totals automatically",
+			"autoLineTotalsHint": "Changing the quantity, unit price or deposit of an item updates its total.",
+			"autoAdjustPhotos": "Rotate and crop photos automatically",
+			"autoAdjustPhotosHint": "The configured model suggests a rotation and crop for each new photo. Check the preview before uploading."
+		},
 		"loadError": "Could not load settings.",
 		"saveError": "Could not save settings.",
 		"saved": "Settings saved.",
@@ -371,9 +485,16 @@
 		"host": "Host",
 		"model": "Default model",
 		"temperature": "Temperature",
+		"contextSize": "Context size (tokens)",
+		"contextSizeHint": "All photos of a receipt and the answer must fit. Long receipts need about 16384; more uses more graphics memory. 0 keeps Ollama's own setting.",
+		"contextLow": "The context size is {size} tokens. Long receipts in several photos may fail; {recommended} is recommended.",
+		"contextLowServer": "The model server uses a context size of {size} tokens. Long receipts in several photos may fail; {recommended} is recommended. Change it on the model server.",
+		"contextModelLimit": "This model supports only {size} tokens of context. Long receipts in several photos may fail; a model with at least {recommended} is recommended.",
+		"contextServer": "Ollama chooses the context size itself, which can be only 4096 tokens. Long receipts in several photos may then fail; {recommended} is recommended.",
+		"readingTips": "Tips for better reading results",
 		"registration": "Registration",
 		"allowRegistration": "Allow new registrations",
-		"providerWarning": "Changing the provider or host requires a server restart. The model and temperature apply immediately.",
+		"providerWarning": "Changing the provider or host requires a server restart. The other settings apply immediately.",
 		"restartRequired": "The running provider differs from the configured provider or host. Restart the server to apply that change.",
 		"catalog": {
 			"test": "Test LLM connection",
@@ -410,9 +531,17 @@
 		},
 		"sourceEnvironment": "Environment",
 		"sourceConfig": "Config",
-		"sourceDefault": "Default"
+		"sourceDefault": "Default",
+		"testMode": "Test mode",
+		"recordSteps": "Store processing steps",
+		"recordStepsHint": "Stores the model's original output and every step until your saved receipt, for new uploads only. The steps contain receipt data and are deleted with the receipt."
 	},
 	"editor": {
+		"quantityDown": "Decrease quantity",
+		"quantityUp": "Increase quantity",
+		"depositUnit": "Deposit per unit",
+		"totalWithDeposit": "Total incl. deposit",
+		"attachDeposit": "Add deposit to “{name}”",
 		"spendingCategory": "Spending category",
 		"optionalTags": "Optional tags",
 		"originalDescription": "On receipt",
@@ -442,6 +571,12 @@
 		"tip": "Tip",
 		"total": "Total",
 		"financial": {
+			"summaryMismatch": "Check net and gross amounts. If the subtotal is net, {subtotal} + tax {tax} = {expected}. Printed gross {gross}. Difference {difference}. Check whether the subtotal already includes tax.",
+			"adjustmentBasis": "With a separate discount or tip adjustment of {offset}, gross would be {expected}. Difference {difference}.",
+			"summaryMissing": "Net and gross check incomplete. Check the subtotal, tax, adjustments and total.",
+			"summaryAmbiguous": "Several calculations balance. Check whether tax, discounts or tips are already included.",
+			"taxMismatch": "Tax discrepancy. Tax rows add up to {expected}. Declared tax {declared}. Difference {difference}.",
+			"taxMissing": "Tax check incomplete. A declared tax total and individual tax amounts are needed.",
 			"warning": "Receipt total discrepancy",
 			"reconciled": "Receipt total reconciled",
 			"items": "Items {amount}",
@@ -455,9 +590,17 @@
 			"missingItems": "The total check needs at least one line item and an amount for each line.",
 			"missingTotal": "The total check needs the printed receipt total.",
 			"line": "Expected {expected} from quantity × unit price, extracted {extracted}. Difference {difference}.",
+			"lineWithDeposit": "Expected {expected} from quantity × unit price + quantity × deposit, extracted {extracted}. Difference {difference}.",
 			"missingLine": "The line check needs a quantity, unit price, and line total."
 		},
 		"lineItems": "Line items",
+		"combine": {
+			"hint": "These items are printed more than once. You can combine them into one row; the total stays the same.",
+			"action": "Combine",
+			"one": "Combine {name}",
+			"all": "Combine all",
+			"undo": "Undo combining"
+		},
 		"noLineItems": "No line items yet.",
 		"addItem": "Add item",
 		"description": "Description",
@@ -486,6 +629,7 @@
 		"invalidAmount": "Amount must be a non-negative number.",
 		"invalidNumber": "Amount must be a valid number.",
 		"invalidQuantity": "Quantity must be greater than zero.",
+		"invalidUnitPricePrecision": "Unit prices must have at most four decimal places.",
 		"invalidRate": "Rate must be a number between 0 and 1.",
 		"invalidConfidence": "Confidence must be a whole number between 0 and 100."
 	},
@@ -515,6 +659,28 @@
 		"settings": {
 			"title": "Settings",
 			"placeholder": "Application settings will appear here."
+		}
+	},
+	"steps": {
+		"title": "Processing steps (test mode)",
+		"hint": "What the model returned and what the app changed. Expand a step to see its data.",
+		"noChanges": "No changes",
+		"before": "Before",
+		"after": "After",
+		"changes": "{count, plural, one {# change} other {# changes}}",
+		"comparedWithStored": "Compared with the receipt as first stored",
+		"comparedWithPrevious": "Compared with the previous step",
+		"data": "Full data",
+		"names": {
+			"request": "Request to the model",
+			"reply": "Original model output",
+			"rejected": "Output rejected",
+			"parsed": "Output read as a receipt",
+			"reconciled": "Photo overlaps removed",
+			"settled": "Amounts and deposits derived",
+			"stored": "First stored receipt",
+			"saved": "Your saved version",
+			"failed": "Analysis failed"
 		}
 	}
 }

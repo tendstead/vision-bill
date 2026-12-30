@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { vatLabel } from './vat';
 	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { locale, t, translate } from '$lib/i18n';
 	import { reviewReceiptAmounts } from '$lib/receipt-financial-review';
+	import { combineLines, identicalLines, sum } from '$lib/combine-lines';
+	import { lineTotal, depositPerUnit, stepQuantity } from '$lib/line-amounts';
+	import { getPreference } from '$lib/preferences';
 	import { api } from '$lib/api/client';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
@@ -51,7 +55,11 @@
 		original_description: string;
 		quantity: string;
 		unit_price: string;
+		/** Includes the deposit, unlike the stored field of the same name. */
 		total_price: string;
+		/** The deposit of the whole row, derived from `deposit_unit` after an edit. */
+		deposit: string;
+		deposit_unit: string;
 		spending_category: string;
 		category_source: LineItemRow['category_source'];
 		manualChoice: boolean;
@@ -62,6 +70,7 @@
 	}
 
 	interface EditorTax {
+		kind: NonNullable<TaxLineRow['tax_kind']>;
 		id?: string;
 		originalName?: string;
 		pendingVAT?: boolean;
@@ -88,6 +97,16 @@
 		lines: EditorLine[];
 		taxLines: EditorTax[];
 		collection_ids: string[];
+	}
+
+	/** The amount fields of a row that cost `price` plus `deposit`. */
+	function withDeposit(price: string, deposit: string, quantity: string) {
+		if (!Number(deposit)) return { total_price: price, deposit: '0', deposit_unit: '' };
+		return {
+			total_price: sum([price, deposit]),
+			deposit,
+			deposit_unit: depositPerUnit(deposit, quantity) ?? ''
+		};
 	}
 
 	function buildForm(
@@ -117,7 +136,11 @@
 				original_description: line.original_description ?? line.description,
 				quantity: String(line.quantity),
 				unit_price: String(line.unit_price),
-				total_price: String(line.total_price),
+				...withDeposit(
+					String(line.total_price),
+					String(line.deposit ?? '0'),
+					String(line.quantity)
+				),
 				spending_category: line.spending_category ?? 'unknown',
 				category_source: line.category_source ?? 'unknown',
 				manualChoice: line.category_source === 'user',
@@ -128,6 +151,7 @@
 			})),
 			taxLines: taxes.map((tax) => ({
 				id: tax.id,
+				kind: tax.tax_kind ?? (tax.vat_review ? 'pending' : 'other'),
 				originalName: tax.original_name,
 				pendingVAT: Boolean(tax.vat_review),
 				name: tax.name,
@@ -142,6 +166,7 @@
 		receipt,
 		lineItems,
 		taxes,
+		knownRates = [],
 		revision = 0,
 		savedRevision = 0,
 		collectionIds = [],
@@ -155,6 +180,7 @@
 		receipt: ReceiptRow;
 		lineItems: LineItemRow[];
 		taxes: TaxLineRow[];
+		knownRates?: { rate: string; label: string }[];
 		/** Bumped after a successful detail refetch to clear pending memory choices. */
 		revision?: number;
 		/** Bumped once PUT succeeds, even if a later refetch fails. */
@@ -183,10 +209,11 @@
 	let initializedRevision = -1;
 	let initializedSavedRevision = 0;
 	let merchantVersion = 0;
+	let beforeCombining = $state.raw<{ lines: EditorLine[]; combined: string }>();
 
 	function dirtyForm(value: EditorForm): string {
 		return JSON.stringify(value, (key, item: unknown) =>
-			['manualChoice', 'suggestion', 'lookupVersion', 'category_source'].includes(key)
+			['manualChoice', 'deposit', 'suggestion', 'lookupVersion', 'category_source'].includes(key)
 				? undefined
 				: item
 		);
@@ -221,12 +248,14 @@
 			const fresh = initialForm();
 			form = fresh;
 			snapshot = fresh;
+			beforeCombining = undefined;
 		}
 	});
 	$effect(() => {
 		if (savedRevision !== initializedSavedRevision) {
 			initializedSavedRevision = savedRevision;
 			for (const line of form.lines) line.remember_category = false;
+			beforeCombining = undefined;
 		}
 	});
 
@@ -270,11 +299,18 @@
 			if (line.quantity.trim() === '' || !Number.isFinite(quantity) || quantity <= 0) {
 				set.add('editor.invalidQuantity');
 			}
+			if (/\.\d{5,}$/.test(line.unit_price.trim())) {
+				set.add('editor.invalidUnitPricePrecision');
+			}
+			if (line.deposit_unit.trim() !== '' && !isPlainDecimal(line.deposit_unit)) {
+				set.add('editor.invalidAmount');
+			}
 			if (!isSignedDecimal(line.unit_price) || !isSignedDecimal(line.total_price)) {
 				set.add('editor.invalidNumber');
 			}
 		}
 		for (const tax of form.taxLines) {
+			if (tax.kind === 'registered' && !tax.rate) set.add('vat.select');
 			if (!isPlainDecimal(tax.amount)) {
 				set.add('editor.invalidAmount');
 			}
@@ -292,8 +328,17 @@
 	});
 	let valid = $derived(errors.length === 0);
 
+	function money(amount: string) {
+		return formatMoney(amount, form.currency, $locale ?? undefined);
+	}
+
 	let financialReview = $derived(reviewReceiptAmounts(form));
 	let totalReview = $derived(financialReview.total);
+	let identical = $derived(identicalLines(form.lines));
+	// Undo is offered only until the combined rows are edited.
+	let canUndoCombining = $derived(
+		beforeCombining !== undefined && beforeCombining.combined === JSON.stringify(form.lines)
+	);
 
 	let hasActions = $derived(Boolean(onSave) || Boolean(onSaveAndVerify));
 
@@ -312,14 +357,16 @@
 				description: line.description.trim(),
 				quantity: Number(line.quantity),
 				unit_price: line.unit_price.trim(),
-				total_price: line.total_price.trim(),
+				total_price: sum([line.total_price, `-${line.deposit}`]),
+				deposit: line.deposit,
 				spending_category: line.spending_category,
 				...(line.remember_category ? { remember_category: true } : {}),
 				tags: line.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0)
 			})),
 			taxes: form.taxLines.map((tax) => ({
 				...(tax.id ? { id: tax.id } : {}),
-				name: tax.name.trim(),
+				tax_kind: tax.kind,
+				name: tax.kind === 'other' ? tax.name.trim() : tax.name,
 				rate: tax.rate.trim() === '' ? null : Number(tax.rate),
 				amount: tax.amount.trim()
 			})),
@@ -340,6 +387,8 @@
 			quantity: '1',
 			unit_price: '',
 			total_price: '',
+			deposit: '0',
+			deposit_unit: '',
 			spending_category: 'unknown',
 			category_source: 'unknown',
 			manualChoice: false,
@@ -413,12 +462,69 @@
 		line.suggestion = null;
 	}
 
+	function combine(groups: number[][]) {
+		const lines = $state.snapshot(form.lines) as EditorLine[];
+		form.lines = combineLines(form.lines, groups).map((line) => ({
+			...line,
+			deposit_unit: Number(line.deposit) ? (depositPerUnit(line.deposit, line.quantity) ?? '') : ''
+		}));
+		beforeCombining = { lines, combined: JSON.stringify(form.lines) };
+	}
+
+	function undoCombining() {
+		if (!beforeCombining) return;
+		form.lines = beforeCombining.lines;
+		beforeCombining = undefined;
+	}
+
+	const autoLineTotals = getPreference('autoLineTotals');
+
+	function updateTotal(line: EditorLine) {
+		if (!autoLineTotals) return;
+		const price = lineTotal(line.quantity, line.unit_price);
+		if (price !== null) line.total_price = sum([price, line.deposit]);
+	}
+
+	function updateDeposit(line: EditorLine) {
+		line.deposit = lineTotal(line.quantity, line.deposit_unit.trim() || '0') ?? line.deposit;
+		updateTotal(line);
+	}
+
+	function changeQuantity(line: EditorLine, quantity: string) {
+		line.quantity = quantity;
+		updateDeposit(line);
+	}
+
+	/** A charged deposit in its own row, directly below the item it can belong to. */
+	function canAttachDeposit(index: number): boolean {
+		const line = form.lines[index];
+		const above = form.lines[index - 1];
+		return (
+			index > 0 &&
+			line.spending_category === 'deposit' &&
+			isPlainDecimal(line.total_price) &&
+			above.spending_category !== 'deposit' &&
+			isSignedDecimal(above.total_price) &&
+			isPlainDecimal(above.quantity) &&
+			Number(above.quantity) > 0
+		);
+	}
+
+	function attachDeposit(index: number) {
+		const above = form.lines[index - 1];
+		const added = form.lines[index].total_price;
+		above.deposit = sum([above.deposit, added]);
+		above.deposit_unit = depositPerUnit(above.deposit, above.quantity) ?? '';
+		above.total_price = sum([above.total_price, added]);
+		removeLine(index);
+	}
+
 	function removeLine(index: number) {
 		form.lines.splice(index, 1);
 	}
 
 	function addTax() {
-		form.taxLines.push({ name: '', rate: '', amount: '' });
+		form.taxLines.push({ kind: 'other', name: '', rate: '', amount: '' });
 	}
 
 	function removeTax(index: number) {
@@ -426,6 +532,8 @@
 	}
 
 	const labelClass = 'mb-1 block text-xs font-medium text-on-surface-variant';
+	const stepClass =
+		'size-10 shrink-0 rounded-lg text-lg text-primary hover:bg-surface-container-high disabled:opacity-30';
 	const inputClass =
 		'w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-sm';
 </script>
@@ -571,6 +679,57 @@
 			{/each}
 		</div>
 		<div aria-live="polite">
+			{#if financialReview.summary.kind === 'mismatch'}
+				{@const summary = financialReview.summary}
+				<p
+					class="mt-3 rounded-lg border border-error bg-error-container p-3 text-sm font-semibold text-on-error-container"
+				>
+					{$t('editor.financial.summaryMismatch', {
+						values: {
+							subtotal: money(summary.subtotal),
+							tax: money(summary.tax),
+							expected: money(summary.expected),
+							gross: money(summary.gross),
+							difference: money(summary.difference)
+						}
+					})}
+					{#each summary.alternatives as alternative, index (index)}
+						<span class="block"
+							>{$t('editor.financial.adjustmentBasis', {
+								values: {
+									offset: money(alternative.offset),
+									expected: money(alternative.expected),
+									difference: money(alternative.difference)
+								}
+							})}</span
+						>
+					{/each}
+				</p>
+			{:else if financialReview.summary.kind !== 'matches'}
+				<p class="mt-3 text-sm text-on-surface-variant">
+					{$t(
+						financialReview.summary.kind === 'missing'
+							? 'editor.financial.summaryMissing'
+							: 'editor.financial.summaryAmbiguous'
+					)}
+				</p>
+			{/if}
+			{#if financialReview.taxes.kind === 'mismatch'}
+				{@const taxes = financialReview.taxes}
+				<p
+					class="mt-3 rounded-lg border border-error bg-error-container p-3 text-sm font-semibold text-on-error-container"
+				>
+					{$t('editor.financial.taxMismatch', {
+						values: {
+							expected: money(taxes.expected),
+							declared: money(taxes.declared),
+							difference: money(taxes.difference)
+						}
+					})}
+				</p>
+			{:else if financialReview.taxes.kind === 'missing'}
+				<p class="mt-3 text-sm text-on-surface-variant">{$t('editor.financial.taxMissing')}</p>
+			{/if}
 			{#if 'items' in totalReview && totalReview.kind !== 'matches'}
 				<div
 					class="mt-3 rounded-lg border p-3 text-sm {totalReview.kind === 'reconciled'
@@ -638,6 +797,45 @@
 		{#if form.lines.length === 0}
 			<p class="text-sm text-on-surface-variant">{$t('editor.noLineItems')}</p>
 		{:else}
+			{#if identical.length > 0 || canUndoCombining}
+				<div class="mb-3 rounded-lg bg-surface-container p-3 text-sm">
+					{#if identical.length > 0}
+						<p class="text-on-surface-variant">{$t('editor.combine.hint')}</p>
+						<ul class="mt-2 space-y-1">
+							{#each identical as group (group[0])}
+								{@const first = form.lines[group[0]]}
+								<li class="flex items-center justify-between gap-2">
+									<span class="min-w-0 break-words"
+										>{group.length} × {first.description} · {money(first.unit_price)}</span
+									>
+									<button
+										type="button"
+										class="shrink-0 rounded-lg border border-outline-variant px-3 py-2 text-xs hover:bg-surface-container-high"
+										aria-label={$t('editor.combine.one', {
+											values: { name: first.description }
+										})}
+										onclick={() => combine([group])}>{$t('editor.combine.action')}</button
+									>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<div class="mt-2 flex flex-wrap justify-end gap-2 empty:hidden">
+						{#if canUndoCombining}
+							<button type="button" class="px-3 py-2 text-primary" onclick={undoCombining}
+								>{$t('editor.combine.undo')}</button
+							>
+						{/if}
+						{#if identical.length > 1}
+							<button
+								type="button"
+								class="rounded-lg bg-secondary-container px-3 py-2 font-medium text-on-secondary-container hover:opacity-90"
+								onclick={() => combine(identical)}>{$t('editor.combine.all')}</button
+							>
+						{/if}
+					</div>
+				</div>
+			{/if}
 			<div class="space-y-3">
 				{#each form.lines as line, index (line)}
 					{@const finding = financialReview.lines[index]}
@@ -673,13 +871,29 @@
 						<div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
 							<div>
 								<label class={labelClass} for="li-{index}-qty">{$t('editor.quantity')}</label>
-								<input
-									id="li-{index}-qty"
-									inputmode="decimal"
-									class={inputClass}
-									value={line.quantity}
-									oninput={(e) => (line.quantity = (e.currentTarget as HTMLInputElement).value)}
-								/>
+								<div class="flex w-fit items-center">
+									<button
+										type="button"
+										class={stepClass}
+										aria-label={$t('editor.quantityDown')}
+										disabled={!(Number(line.quantity) > 1)}
+										onclick={() => changeQuantity(line, stepQuantity(line.quantity, -1))}>−</button
+									>
+									<input
+										id="li-{index}-qty"
+										inputmode="decimal"
+										class="w-14 rounded-lg border border-outline-variant bg-surface-container-lowest px-1 py-2.5 text-center text-sm"
+										value={line.quantity}
+										oninput={(e) =>
+											changeQuantity(line, (e.currentTarget as HTMLInputElement).value)}
+									/>
+									<button
+										type="button"
+										class={stepClass}
+										aria-label={$t('editor.quantityUp')}
+										onclick={() => changeQuantity(line, stepQuantity(line.quantity, 1))}>+</button
+									>
+								</div>
 							</div>
 							<div>
 								<label class={labelClass} for="li-{index}-unit">{$t('editor.unitPrice')}</label>
@@ -688,11 +902,32 @@
 									inputmode="decimal"
 									class={inputClass}
 									value={line.unit_price}
-									oninput={(e) => (line.unit_price = (e.currentTarget as HTMLInputElement).value)}
+									oninput={(e) => {
+										line.unit_price = (e.currentTarget as HTMLInputElement).value;
+										updateTotal(line);
+									}}
 								/>
 							</div>
 							<div>
-								<label class={labelClass} for="li-{index}-total">{$t('editor.totalPrice')}</label>
+								<label class={labelClass} for="li-{index}-deposit">{$t('editor.depositUnit')}</label
+								>
+								<input
+									id="li-{index}-deposit"
+									inputmode="decimal"
+									class={inputClass}
+									value={line.deposit_unit}
+									oninput={(e) => {
+										line.deposit_unit = (e.currentTarget as HTMLInputElement).value;
+										updateDeposit(line);
+									}}
+								/>
+							</div>
+							<div>
+								<label class={labelClass} for="li-{index}-total"
+									>{$t(
+										Number(line.deposit) ? 'editor.totalWithDeposit' : 'editor.totalPrice'
+									)}</label
+								>
 								<input
 									id="li-{index}-total"
 									aria-describedby={finding.kind === 'matches'
@@ -704,31 +939,46 @@
 									oninput={(e) => (line.total_price = (e.currentTarget as HTMLInputElement).value)}
 								/>
 							</div>
+							{#if canAttachDeposit(index)}
+								<button
+									type="button"
+									class="col-span-2 rounded-lg border border-outline-variant px-3 py-2 text-xs hover:bg-surface-container-high sm:col-span-4"
+									onclick={() => attachDeposit(index)}
+									>{$t('editor.attachDeposit', {
+										values: { name: form.lines[index - 1].description }
+									})}</button
+								>
+							{/if}
 							<div class="col-span-2 sm:col-span-4 empty:hidden" aria-live="polite">
 								{#if finding.kind === 'mismatch'}
 									<p
 										id="li-{index}-financial"
 										class="rounded bg-error-container p-2 text-sm text-on-error-container"
 									>
-										{$t('editor.financial.line', {
-											values: {
-												expected: formatMoney(
-													finding.expected,
-													form.currency,
-													$locale ?? undefined
-												),
-												extracted: formatMoney(
-													finding.extracted,
-													form.currency,
-													$locale ?? undefined
-												),
-												difference: formatMoney(
-													finding.difference,
-													form.currency,
-													$locale ?? undefined
-												)
+										{$t(
+											Number(line.deposit)
+												? 'editor.financial.lineWithDeposit'
+												: 'editor.financial.line',
+											{
+												values: {
+													expected: formatMoney(
+														finding.expected,
+														form.currency,
+														$locale ?? undefined
+													),
+													extracted: formatMoney(
+														finding.extracted,
+														form.currency,
+														$locale ?? undefined
+													),
+													difference: formatMoney(
+														finding.difference,
+														form.currency,
+														$locale ?? undefined
+													)
+												}
 											}
-										})}
+										)}
 									</p>
 								{:else if finding.kind === 'missing'}
 									<p id="li-{index}-financial" class="text-sm text-on-surface-variant">
@@ -818,33 +1068,99 @@
 			<div class="space-y-2">
 				{#each form.taxLines as tax, index (index)}
 					<div class="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_8rem_10rem_2.5rem]">
-						<div>
-							<label class={labelClass} for="tax-{index}-name">{$t('editor.taxName')}</label>
-							<input
-								id="tax-{index}-name"
-								class={inputClass}
-								value={tax.name}
-								disabled={tax.pendingVAT}
-								oninput={(e) => (tax.name = (e.currentTarget as HTMLInputElement).value)}
-							/>
+						<div class="col-span-full">
+							{#if !tax.pendingVAT}
+								<select
+									aria-label={$t('vat.kind')}
+									class={inputClass}
+									value={tax.kind}
+									onchange={(e) => {
+										tax.kind = e.currentTarget.value as EditorTax['kind'];
+										tax.rate = '';
+										tax.name = '';
+									}}
+								>
+									<option value="registered">{$t('vat.prefix')}</option>
+									<option value="other">{$t('vat.other')}</option>
+									{#if tax.kind === 'exception'}<option value="exception"
+											>{$t('vat.exception')}</option
+										>{/if}
+								</select>
+							{/if}
 						</div>
-						<div>
-							<label class={labelClass} for="tax-{index}-rate">{$t('editor.taxRate')}</label>
-							<input
-								id="tax-{index}-rate"
-								inputmode="decimal"
-								class={inputClass}
-								value={tax.rate}
-								disabled={tax.pendingVAT}
-								oninput={(e) => (tax.rate = (e.currentTarget as HTMLInputElement).value)}
-							/>
-						</div>
+						{#if tax.kind === 'registered' || tax.kind === 'exception'}
+							<div>
+								<label class={labelClass} for="tax-{index}-name">{$t('editor.taxName')}</label>
+								<input
+									id="tax-{index}-name"
+									class={inputClass}
+									readonly
+									value={tax.rate
+										? vatLabel(tax.rate, $locale, $t('vat.prefix'))
+										: $t('vat.prefix')}
+								/>
+							</div>
+							<div>
+								<label class={labelClass} for="tax-{index}-rate">{$t('vat.rate')}</label>
+								<select
+									id="tax-{index}-rate"
+									class={inputClass}
+									value={tax.kind === 'exception' ? 'exception' : tax.rate}
+									onchange={(e) => {
+										tax.kind = 'registered';
+										tax.rate = e.currentTarget.value;
+										tax.name = knownRates.find((o) => o.rate === tax.rate)?.label ?? '';
+									}}
+								>
+									<option disabled value="">{$t('vat.select')}</option>
+									{#if tax.kind === 'exception'}
+										<option disabled value="exception">{$t('vat.exception')}</option>
+									{:else if tax.rate && !knownRates.some((o) => o.rate === tax.rate)}
+										<option disabled value={tax.rate}
+											>{vatLabel(tax.rate, $locale, $t('vat.prefix'))} ({$t(
+												'vat.archivedRates'
+											)})</option
+										>
+									{/if}
+									{#each knownRates as option (option.rate)}
+										<option value={option.rate}
+											>{vatLabel(option.rate, $locale, $t('vat.prefix'))}</option
+										>
+									{/each}
+								</select>
+							</div>
+						{:else if tax.pendingVAT}
+							<div class="col-span-2">{$t('vat.rate')}</div>
+						{:else}
+							<div>
+								<label class={labelClass} for="tax-{index}-name">{$t('editor.taxName')}</label>
+								<input
+									id="tax-{index}-name"
+									class={inputClass}
+									value={tax.name}
+									disabled={tax.pendingVAT}
+									oninput={(e) => (tax.name = (e.currentTarget as HTMLInputElement).value)}
+								/>
+							</div>
+							<div>
+								<label class={labelClass} for="tax-{index}-rate">{$t('editor.taxRate')}</label>
+								<input
+									id="tax-{index}-rate"
+									inputmode="decimal"
+									class={inputClass}
+									value={tax.rate}
+									disabled={tax.pendingVAT}
+									oninput={(e) => (tax.rate = (e.currentTarget as HTMLInputElement).value)}
+								/>
+							</div>
+						{/if}
 						<div>
 							<label class={labelClass} for="tax-{index}-amount">{$t('editor.amount')}</label>
 							<input
 								id="tax-{index}-amount"
 								inputmode="decimal"
 								class={inputClass}
+								disabled={tax.pendingVAT}
 								value={tax.amount}
 								oninput={(e) => (tax.amount = (e.currentTarget as HTMLInputElement).value)}
 							/>
@@ -853,6 +1169,7 @@
 							type="button"
 							class="rounded-lg p-2.5 text-on-surface-variant hover:bg-error-container hover:text-on-error-container"
 							aria-label={$t('common.remove')}
+							disabled={tax.pendingVAT}
 							onclick={() => removeTax(index)}
 						>
 							<Icon icon="trash" />

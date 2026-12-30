@@ -33,6 +33,18 @@ describe('receipt financial review', () => {
 		expect(reviewReceiptAmounts(edited).total.kind).toBe('matches');
 	});
 
+	it('expects the deposit of an item in its total', () => {
+		const lines = [{ ...line('20', '1', '19.75'), deposit: '0.25' }];
+		const review = reviewReceiptAmounts({ ...receipt, lines });
+		expect(review.total.kind).toBe('matches');
+		expect(review.lines[0].kind).toBe('matches');
+		lines[0].deposit = '0';
+		expect(reviewReceiptAmounts({ ...receipt, lines }).lines[0]).toMatchObject({
+			kind: 'mismatch',
+			expected: '19.75'
+		});
+	});
+
 	it('explains separately printed discounts and tips', () => {
 		expect(
 			reviewReceiptAmounts({
@@ -169,7 +181,7 @@ describe('receipt financial review', () => {
 		expect(
 			reviewReceiptAmounts({ ...receipt, lines: [line('-1.03', '1.005', '-1')] }).lines[0]
 		).toMatchObject({ kind: 'mismatch', expected: '-1.01', difference: '0.02' });
-		expect(reviewReceiptAmounts({ ...receipt, total: '19.95' }).total.kind).toBe('matches');
+		expect(reviewReceiptAmounts({ ...receipt, total: '20.00' }).total.kind).toBe('matches');
 		expect(reviewReceiptAmounts({ ...receipt, total: '19.94' }).total.kind).toBe('mismatch');
 		expect(
 			reviewReceiptAmounts({
@@ -182,5 +194,141 @@ describe('receipt financial review', () => {
 		expect(reviewReceiptAmounts({ ...receipt, currency: 'KWD', total: '19.994' }).total.kind).toBe(
 			'mismatch'
 		);
+	});
+});
+
+it.each([
+	['40', '1.779', '71.16'],
+	['250', '0.3245', '81.13'],
+	['2', '1.50', '3.00'],
+	['1.25', '1.50', '1.88']
+])('balances %s units at %s with printed total %s', (quantity, price, total) => {
+	expect(
+		reviewReceiptAmounts({ ...receipt, total, lines: [line(total, quantity, price)] })
+	).toMatchObject({ total: { kind: 'matches' }, lines: [{ kind: 'matches' }] });
+});
+
+it('checks unit price edits independently of the printed bill total', () => {
+	const fuel = line('71.16', '40', '1.779');
+	const edited = { ...receipt, total: '71.16', lines: [fuel] };
+	fuel.unit_price = '1.78';
+	expect(reviewReceiptAmounts(edited)).toMatchObject({
+		total: { kind: 'matches' },
+		lines: [{ kind: 'mismatch', expected: '71.2', extracted: '71.16', difference: '0.04' }]
+	});
+	fuel.unit_price = '1.779';
+	expect(reviewReceiptAmounts(edited)).toMatchObject({
+		total: { kind: 'matches' },
+		lines: [{ kind: 'matches' }]
+	});
+});
+
+it('reports a one-cent EUR bill difference when both printed lines balance', () => {
+	expect(
+		reviewReceiptAmounts({
+			...receipt,
+			total: '73.17',
+			subtotal: '73.16',
+			lines: [line('71.16', '40', '1.779'), line('2.00')]
+		})
+	).toMatchObject({
+		total: { kind: 'mismatch', items: '73.16', printed: '73.17', difference: '0.01' },
+		lines: [{ kind: 'matches' }, { kind: 'matches' }]
+	});
+});
+
+it('requires a separate adjustment to reconcile the EUR bill to the cent', () => {
+	const adjusted = { ...receipt, tax_total: '0.04', total: '20.04' };
+	expect(reviewReceiptAmounts(adjusted).total).toMatchObject({
+		kind: 'reconciled',
+		adjustments: [{ kind: 'tax', amount: '0.04' }]
+	});
+	expect(reviewReceiptAmounts({ ...adjusted, total: '20.05' }).total.kind).toBe('mismatch');
+});
+
+describe('independent summary checks', () => {
+	const sample = {
+		...receipt,
+		subtotal: '100',
+		tax_total: '19',
+		total: '119',
+		lines: [line('119')],
+		taxLines: [
+			{ name: 'VAT', rate: '0.07', amount: '7' },
+			{ name: 'VAT', rate: '0.19', amount: '11' },
+			{ name: 'City tax', amount: '1' },
+			{ name: 'Total tax', amount: '19' }
+		]
+	};
+	it('keeps gross items separate from the conditional net calculation', () => {
+		expect(reviewReceiptAmounts({ ...sample, subtotal: '119' })).toMatchObject({
+			total: { kind: 'matches' },
+			summary: { kind: 'mismatch', expected: '138', difference: '19' }
+		});
+		expect(reviewReceiptAmounts(sample)).toMatchObject({
+			summary: { kind: 'matches' },
+			taxes: { kind: 'matches' }
+		});
+		const edited = { ...sample, taxLines: [...sample.taxLines, { amount: '0.01' }] };
+		expect(reviewReceiptAmounts(edited)).toMatchObject({
+			summary: { kind: 'matches' },
+			taxes: { kind: 'mismatch', difference: '0.01' }
+		});
+		expect(
+			reviewReceiptAmounts({ ...edited, subtotal: '90', lines: [line('20', '2')] })
+		).toMatchObject({
+			lines: [{ kind: 'mismatch' }],
+			total: { kind: 'taxBasis' },
+			summary: { kind: 'mismatch' },
+			taxes: { kind: 'mismatch' }
+		});
+	});
+	it('distinguishes missing data from explicit zero and works without items', () => {
+		expect(reviewReceiptAmounts({ ...sample, subtotal: null }).summary.kind).toBe('missing');
+		expect(reviewReceiptAmounts({ ...sample, tax_total: '' })).toMatchObject({
+			summary: { kind: 'missing' },
+			taxes: { kind: 'missing' }
+		});
+		expect(
+			reviewReceiptAmounts({ ...sample, taxLines: [{ amount: '19' }, { amount: null }] }).taxes.kind
+		).toBe('missing');
+		expect(
+			reviewReceiptAmounts({ ...receipt, lines: [], taxLines: [{ amount: '0' }] })
+		).toMatchObject({
+			summary: { kind: 'matches' },
+			taxes: { kind: 'matches' },
+			total: { kind: 'missingItems' }
+		});
+		expect(reviewReceiptAmounts({ ...sample, lines: [] }).summary.kind).toBe('matches');
+	});
+	it('counts only separate adjustments and leaves competing bases unresolved', () => {
+		const adjusted = { ...sample, discount_total: '5', tip: '2' };
+		for (const total of ['116', '119', '114', '121'])
+			expect(reviewReceiptAmounts({ ...adjusted, total }).summary.kind).toBe('matches');
+		expect(reviewReceiptAmounts({ ...adjusted, tip: '5' }).summary.kind).toBe('ambiguous');
+	});
+	it('rounds complete signed sums and flags one minor unit', () => {
+		expect(
+			reviewReceiptAmounts({
+				...sample,
+				subtotal: '-100',
+				tax_total: '-19',
+				total: '-119',
+				taxLines: [{ amount: '-18.995' }, { amount: '-0.005' }]
+			})
+		).toMatchObject({ summary: { kind: 'matches' }, taxes: { kind: 'matches' } });
+		for (const [currency, total, difference] of [
+			['JPY', '120', '1'],
+			['KWD', '119.001', '0.001'],
+			['USD', '119.01', '0.01']
+		]) {
+			expect(reviewReceiptAmounts({ ...sample, currency, total }).summary).toMatchObject({
+				kind: 'mismatch',
+				difference
+			});
+		}
+		expect(
+			reviewReceiptAmounts({ ...sample, subtotal: '99.995', tax_total: '19.005' }).summary.kind
+		).toBe('matches');
 	});
 });

@@ -1,3 +1,5 @@
+import type { FieldResult } from './benchmark-scoring';
+
 export type ExperimentSettings = {
 	pipeline: 'upload' | 'direct_vision';
 	temperature: number | undefined;
@@ -33,6 +35,7 @@ export type IndividualResult = {
 	scores?: Record<string, number | null>;
 	rows?: { missing: number; extra: number; matched: number };
 	differences?: { path: string; expected: unknown; actual: unknown; equivalent: boolean }[];
+	fields?: FieldResult[];
 	metadata?: Record<string, unknown>;
 	expected?: unknown;
 	actual?: unknown;

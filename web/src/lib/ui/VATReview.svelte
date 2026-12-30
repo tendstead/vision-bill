@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
+	import { vatLabel } from './vat';
+	import { locale, t } from '$lib/i18n';
 	import type { TaxLineRow, VATRateOption } from '$lib/types';
 
 	let {
@@ -16,7 +17,8 @@
 		canRemember: boolean;
 		disabled: boolean;
 		onDecision: (
-			action: 'use' | 'remember' | 'restore' | 'correct' | 'resolve' | 'unknown',
+			action:
+				'use' | 'remember' | 'restore' | 'correct' | 'resolve' | 'unknown' | 'other' | 'delete',
 			rate?: string
 		) => void;
 	} = $props();
@@ -47,7 +49,7 @@
 <div class="space-y-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
 	<p class="font-medium">
 		{#if unfamiliar}
-			{$t('vat.confirm', { values: { rate: tax.name } })}
+			{$t('vat.confirm', { values: { rate: vatLabel(tax.rate ?? '', $locale, $t('vat.prefix')) } })}
 		{:else}
 			{$t(tax.vat_review === 'missing' ? 'vat.missing' : 'vat.ambiguous')}
 		{/if}
@@ -74,12 +76,12 @@
 				{#if hasSuggestion}
 					<option value={suggestedRate}>
 						{$t(suggestionArchived ? 'vat.archivedRate' : 'vat.suggestedRate', {
-							values: { rate: tax.name }
+							values: { rate: vatLabel(tax.rate ?? '', $locale, $t('vat.prefix')) }
 						})}
 					</option>
 				{/if}
 				{#each knownRates as option (option.rate)}
-					<option value={option.rate}>{option.label}</option>
+					<option value={option.rate}>{vatLabel(option.rate, $locale, $t('vat.prefix'))}</option>
 				{/each}
 				<option value="other">{$t('vat.otherRate')}</option>
 			</select>
@@ -97,7 +99,7 @@
 			<button
 				type="button"
 				class={button}
-				disabled={disabled || !validRate || Number(decimalRate) === tax.rate}
+				disabled={disabled || !validRate || (unfamiliar && Number(decimalRate) === tax.rate)}
 				onclick={() => onDecision('resolve', decimalRate)}
 			>
 				{$t('vat.resolve')}
@@ -117,7 +119,15 @@
 				</button>
 			{/if}
 		{/if}
-		{#if !unfamiliar}
+		{#if tax.original_name && !/\b(vat|mwst|ust|mehrwertsteuer|umsatzsteuer|value[ -]added tax)\b/i.test(tax.original_name)}
+			<button type="button" class={button} {disabled} onclick={() => onDecision('other')}
+				>{$t('vat.other')}</button
+			>
+		{/if}
+		<button type="button" class={button} {disabled} onclick={() => onDecision('delete')}
+			>{$t('vat.delete')}</button
+		>
+		{#if !unfamiliar && tax.rate === null}
 			<button type="button" class={button} {disabled} onclick={() => onDecision('unknown')}>
 				{$t('vat.keepUnknown')}
 			</button>

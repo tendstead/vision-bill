@@ -40,12 +40,14 @@ type LineItemRow struct {
 	Quantity            float64    `json:"quantity"`
 	UnitPrice           DecimalStr `json:"unit_price"`
 	TotalPrice          DecimalStr `json:"total_price"`
+	Deposit             DecimalStr `json:"deposit"`
 	Tags                []string   `json:"tags"`
 	Position            int        `json:"position"`
 }
 
 // TaxLineRow mirrors the taxes table.
 type TaxLineRow struct {
+	Kind          string     `json:"tax_kind"`
 	OriginalName  *string    `json:"original_name,omitempty"`
 	ExtractedRate *string    `json:"extracted_rate,omitempty"`
 	VATReview     *string    `json:"vat_review,omitempty"`

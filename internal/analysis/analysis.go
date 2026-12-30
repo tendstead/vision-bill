@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/tendstead/vision-bill/internal/config"
 	"github.com/tendstead/vision-bill/internal/domain"
@@ -20,6 +21,9 @@ import (
 // DefaultInferenceSlots bounds concurrent model calls (uploads, the worker and
 // benchmarks share the same slots) so a busy server cannot flood the model host.
 const DefaultInferenceSlots = 2
+
+// suggestEditTimeout bounds the model calls for one photo: the user is waiting.
+const suggestEditTimeout = time.Minute
 
 // TimedOutMessage is stored with a submission whose analysis timed out.
 const TimedOutMessage = "The LLM request timed out. The image stays queued and is retried automatically with increasing delays."
@@ -91,11 +95,13 @@ func (s *Service) LoadImages(ctx context.Context, parts []domain.ImagePart) ([]l
 }
 
 // Analyse extracts a receipt from the photos within the configured deadline.
-// Deadline expiry is reported as *llm.TimeoutError.
-func (s *Service) Analyse(ctx context.Context, model string, parts []domain.ImagePart) (*domain.Receipt, error) {
+// Deadline expiry is reported as *llm.TimeoutError. In test mode the processing
+// steps are stored with the submission imageID.
+func (s *Service) Analyse(ctx context.Context, imageID, model string, parts []domain.ImagePart) (*domain.Receipt, error) {
 	// The deadline covers loading and the model calls but not the wait for an
 	// inference slot: a busy server must delay an analysis, never time it out.
 	var receipt *domain.Receipt
+	record := s.recorder(ctx, imageID)
 	err := s.Inference(ctx, func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, s.Provider.Timeout())
 		defer cancel()
@@ -103,7 +109,7 @@ func (s *Service) Analyse(ctx context.Context, model string, parts []domain.Imag
 		if err != nil {
 			return err
 		}
-		a, err := llm.Analyse(ctx, s.Provider, model, images, s.Tags(ctx), llm.PromptOptions{}, llm.ChatOptions{})
+		a, err := llm.Analyse(ctx, s.Provider, model, images, s.Tags(ctx), llm.PromptOptions{}, llm.ChatOptions{Step: record})
 		if err != nil {
 			return err
 		}
@@ -111,9 +117,26 @@ func (s *Service) Analyse(ctx context.Context, model string, parts []domain.Imag
 		return nil
 	})
 	if err != nil {
-		return nil, s.mapErr(err)
+		err = s.mapErr(err)
+		if record != nil {
+			record("failed", map[string]any{"error": err.Error()})
+		}
+		return nil, err
 	}
 	return receipt, nil
+}
+
+// SuggestEdit proposes how to turn and crop a photo before it is uploaded.
+func (s *Service) SuggestEdit(ctx context.Context, model string, preview []byte) (llm.PhotoEdit, error) {
+	var edit llm.PhotoEdit
+	err := s.Inference(ctx, func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, suggestEditTimeout)
+		defer cancel()
+		var err error
+		edit, err = llm.SuggestEdit(ctx, s.Provider, model, preview)
+		return err
+	})
+	return edit, err
 }
 
 func (s *Service) mapErr(err error) error {

@@ -5,7 +5,7 @@
 	import { api } from '$lib/api/client';
 	import { queryKeys } from '$lib/query/keys';
 	import { queryClient } from '$lib/query/client';
-	import { formatMoney } from '$lib/ui/money';
+	import { formatUnitPrice } from '$lib/ui/money';
 	import Icon from '$lib/ui/Icon.svelte';
 
 	let search = $state('');
@@ -82,7 +82,7 @@
 					<div class="rounded-xl border border-outline-variant bg-surface-container-low p-4">
 						<p class="text-sm text-on-surface-variant">{$t('search.latestPrice')}</p>
 						<p class="mt-1 text-xl font-semibold">
-							{formatMoney(query.data.latest_price, currency)}
+							{formatUnitPrice(query.data.latest_price, currency)}
 						</p>
 					</div>
 				{/if}
@@ -90,7 +90,7 @@
 					<div class="rounded-xl border border-outline-variant bg-surface-container-low p-4">
 						<p class="text-sm text-on-surface-variant">{$t('search.cheapestPrice')}</p>
 						<p class="mt-1 text-xl font-semibold">
-							{formatMoney(query.data.cheapest_price, currency)}
+							{formatUnitPrice(query.data.cheapest_price, currency)}
 						</p>
 					</div>
 				{/if}
@@ -98,7 +98,7 @@
 					<div class="rounded-xl border border-outline-variant bg-surface-container-low p-4">
 						<p class="text-sm text-on-surface-variant">{$t('search.averagePrice')}</p>
 						<p class="mt-1 text-xl font-semibold">
-							{formatMoney(query.data.average_price, currency)}
+							{formatUnitPrice(query.data.average_price, currency)}
 						</p>
 					</div>
 				{/if}
@@ -133,7 +133,7 @@
 							</td>
 							<td class="p-3">{purchase.quantity}</td>
 							<td class="whitespace-nowrap p-3">
-								{formatMoney(purchase.unit_price, purchase.currency)}
+								{formatUnitPrice(purchase.unit_price, purchase.currency)}
 							</td>
 						</tr>
 					{/each}

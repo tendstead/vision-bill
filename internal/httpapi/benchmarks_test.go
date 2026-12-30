@@ -177,7 +177,7 @@ func TestBenchmarkRunLifecycle(t *testing.T) {
 	run := r.json(t)
 	runID := run["id"].(string)
 	if r.Header().Get("Location") != "/api/v1/benchmarks/"+runID || run["status"] != "queued" ||
-		run["receipt_ids"].([]any)[0] != rid || run["model_ids"].([]any)[0] != "vis:1" || run["scoring_version"] != "3" || run["prompt_version"] != "5" {
+		run["receipt_ids"].([]any)[0] != rid || run["model_ids"].([]any)[0] != "vis:1" || run["scoring_version"] != "4" || run["prompt_version"] != "6" {
 		t.Fatalf("run %v", run)
 	}
 	exp := run["experiment"].(map[string]any)
@@ -186,7 +186,7 @@ func TestBenchmarkRunLifecycle(t *testing.T) {
 		t.Fatalf("obsolete setting exposed: %v", exp)
 	}
 	if exp["inputs"] != nil || exp["tags"] != nil || options["temperature"] != 0.2 ||
-		options["allow_ocr_fallback"] != nil || exp["thinking_default"] != "server-controlled" {
+		options["allow_ocr_fallback"] != nil || exp["thinking_default"] != "off" {
 		t.Fatalf("experiment %v", exp)
 	}
 
@@ -955,7 +955,7 @@ func TestBenchmarkCellsSplitLoadFromGeneration(t *testing.T) {
 	insert("vis:1", `{"scores": {"normalized": 0.5}, "metadata": {"elapsed_ms": 900, "calls": [
 		{"load_ms": 400, "prompt_eval_ms": 100, "eval_ms": 200}, {"load_ms": 1, "prompt_eval_ms": 50, "eval_ms": 150}]}}`)
 	insert("vis:2", `{"scores": {"normalized": 1}, "metadata": {"elapsed_ms": 70, "calls": [{"elapsed_ms": 70}]}}`) // no Ollama telemetry
-	cells, err := e.st.BenchmarkCells(ctx, run.ID)
+	cells, err := e.st.BenchmarkCells(ctx, run.ID, false)
 	if err != nil || len(cells) != 2 {
 		t.Fatalf("%v %v", cells, err)
 	}

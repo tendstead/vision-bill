@@ -21,8 +21,29 @@ build: ## Build the server and tools into bin/ (CGO disabled)
 	CGO_ENABLED=0 go build -trimpath -o bin/vision-bill ./cmd/server
 	CGO_ENABLED=0 go build -trimpath -o bin/vbctl ./cmd/vbctl
 
-fmt: ## Format Go sources
+.PHONY: deps check-local check
+deps: ## Install host Go and frontend dependencies
+	go mod download
+	$(NODE) (cd $(FE) && npm ci --prefer-offline --no-audit --no-fund)
+
+fmt: ## Format Go and frontend sources
 	gofmt -w cmd internal e2e
+	$(NODE) (cd $(FE) && npm run format)
+
+check-local: export GOMAXPROCS = 2
+check-local: ## Host checks without PostgreSQL, browsers or Docker
+	$(MAKE) lint
+	VB_TEST_DATABASE_URL= go test -p 1 $(GO_PKGS)
+	$(MAKE) fe-check fe-typecheck-e2e
+	$(NODE) (cd $(FE) && npm test -- --maxWorkers=1)
+
+check: deps ## Full verification including disposable PostgreSQL and both e2e suites
+	$(MAKE) lint
+	$(MAKE) test
+	$(MAKE) fe-verify
+	$(MAKE) test-e2e
+	$(NODE) (cd $(FE) && npx playwright install chromium)
+	$(MAKE) fe-test-e2e
 
 lint: ## gofmt check + go vet
 	@test -z "$$(gofmt -l cmd internal e2e)" || { gofmt -l cmd internal e2e; echo "gofmt needed (make fmt)"; exit 1; }

@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"context"
+	"fmt"
 	"mime"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tendstead/vision-bill/internal/config"
 	"github.com/tendstead/vision-bill/internal/llm"
@@ -14,17 +17,22 @@ type llmSettingsView struct {
 	Host        string  `json:"host"`
 	ModelName   string  `json:"model_name"`
 	Temperature float64 `json:"temperature"`
+	ContextSize int     `json:"context_size"`
 }
 
 type settingsView struct {
 	LLM               llmSettingsView   `json:"llm"`
 	AllowRegistration bool              `json:"allow_registration"`
+	TestMode          bool              `json:"test_mode"`
 	Sources           map[string]string `json:"sources"`
 	RestartRequired   bool              `json:"restart_required"`
 }
 
 func (s *Server) systemRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/system/ui-config", s.uiConfig)
+	mux.HandleFunc("GET /api/v1/system/model-context", s.authed(s.modelContext))
+	mux.HandleFunc("GET /api/v1/system/reading-quality", s.admin(s.readingQuality))
+	mux.HandleFunc("DELETE /api/v1/system/reading-quality", s.admin(s.resetReadingQuality))
 	mux.HandleFunc("GET /api/v1/system/settings", s.admin(func(w http.ResponseWriter, _ *http.Request, _ userView) {
 		writeJSON(w, http.StatusOK, s.settingsView())
 	}))
@@ -78,11 +86,47 @@ func (s *Server) uiConfig(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// modelContext tells the context window of the configured model, or null when
+// the model server does not reveal it.
+func (s *Server) modelContext(w http.ResponseWriter, r *http.Request, _ userView) {
+	var out struct {
+		ContextSize *int `json:"context_size"`
+	}
+	if p, ok := s.opts.Provider.(llm.ContextSizer); ok && !s.opts.Config.RestartRequired() {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if n := p.ContextSize(ctx, s.cfg().LLM.ModelName); n > 0 {
+			out.ContextSize = &n
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readingQuality tells an admin whether recent receipts needed many
+// corrections. It reveals counts only, not whose receipts these are.
+func (s *Server) readingQuality(w http.ResponseWriter, r *http.Request, _ userView) {
+	q, err := s.db().ReadingQuality(r.Context(), s.cfg().LLM.ModelName)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, q)
+}
+
+func (s *Server) resetReadingQuality(w http.ResponseWriter, r *http.Request, _ userView) {
+	if err := s.db().ResetReadingQuality(r.Context()); err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) settingsView() settingsView {
 	c := s.cfg()
 	return settingsView{
-		LLM:               llmSettingsView{c.LLM.Provider, c.LLM.Host, c.LLM.ModelName, c.LLM.Temperature},
+		LLM:               llmSettingsView{c.LLM.Provider, c.LLM.Host, c.LLM.ModelName, c.LLM.Temperature, c.LLM.ContextSize},
 		AllowRegistration: c.Auth.AllowRegistration,
+		TestMode:          c.LLM.TestMode,
 		Sources:           config.EditableSources(s.opts.ConfigSources),
 		RestartRequired:   s.opts.Config.RestartRequired(),
 	}
@@ -94,8 +138,12 @@ type settingsUpdate struct {
 		Host        *string  `json:"host"`
 		ModelName   *string  `json:"model_name"`
 		Temperature *float64 `json:"temperature"`
+		// ContextSize stays unchanged when omitted.
+		ContextSize *int `json:"context_size"`
 	} `json:"llm"`
 	AllowRegistration *bool `json:"allow_registration"`
+	// TestMode stays unchanged when omitted.
+	TestMode *bool `json:"test_mode"`
 }
 
 func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userView) {
@@ -135,6 +183,13 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 			errs.add(fieldError{Type: "less_than_equal", Loc: []any{"body", "llm", "temperature"},
 				Msg: "Input should be less than or equal to 2", Input: *l.Temperature, Ctx: map[string]any{"le": 2}})
 		}
+		if n := l.ContextSize; n != nil && *n < 0 {
+			errs.add(fieldError{Type: "greater_than_equal", Loc: []any{"body", "llm", "context_size"},
+				Msg: "Input should be greater than or equal to 0", Input: *n, Ctx: map[string]any{"ge": 0}})
+		} else if n != nil && *n > config.MaxContextSize {
+			errs.add(fieldError{Type: "less_than_equal", Loc: []any{"body", "llm", "context_size"},
+				Msg: fmt.Sprintf("Input should be less than or equal to %d", config.MaxContextSize), Input: *n, Ctx: map[string]any{"le": config.MaxContextSize}})
+		}
 	}
 	if body.AllowRegistration == nil {
 		errs.add(fieldError{Type: "missing", Loc: bodyLoc("allow_registration"), Msg: "Field required"})
@@ -156,6 +211,8 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		{"llm.host", *body.LLM.Host != cur.LLM.Host},
 		{"llm.model_name", *body.LLM.ModelName != cur.LLM.ModelName},
 		{"llm.temperature", *body.LLM.Temperature != cur.LLM.Temperature},
+		{"llm.context_size", body.LLM.ContextSize != nil && *body.LLM.ContextSize != cur.LLM.ContextSize},
+		{"llm.test_mode", body.TestMode != nil && *body.TestMode != cur.LLM.TestMode},
 		{"auth.allow_registration", *body.AllowRegistration != cur.Auth.AllowRegistration},
 	} {
 		if c.changed && sources[c.field] == "environment" {
@@ -172,7 +229,13 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		c.LLM.Host = *body.LLM.Host
 		c.LLM.ModelName = *body.LLM.ModelName
 		c.LLM.Temperature = *body.LLM.Temperature
+		if body.LLM.ContextSize != nil {
+			c.LLM.ContextSize = *body.LLM.ContextSize
+		}
 		c.Auth.AllowRegistration = *body.AllowRegistration
+		if body.TestMode != nil {
+			c.LLM.TestMode = *body.TestMode
+		}
 		return nil
 	}
 	candidate := cur
@@ -183,6 +246,14 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		return
 	}
 	_ = s.opts.Config.Update(apply)
+	before, after := cur.LLM, candidate.LLM
+	before.TestMode = after.TestMode
+	if before != after {
+		// Receipts read with the old settings say nothing about the new ones.
+		if err := s.db().ResetReadingQuality(r.Context()); err != nil {
+			s.opts.Logger.Error("reset reading quality", "err", err)
+		}
+	}
 	if s.opts.OnSettingsChanged != nil {
 		s.opts.OnSettingsChanged(s.cfg())
 	}

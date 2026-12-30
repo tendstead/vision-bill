@@ -11,6 +11,7 @@
 	import ReceiptEditor from '$lib/ui/ReceiptEditor.svelte';
 	import VATReview from '$lib/ui/VATReview.svelte';
 	import VATRateManager from '$lib/ui/VATRateManager.svelte';
+	import ProcessingSteps from '$lib/ui/ProcessingSteps.svelte';
 	import ReceiptPhotos from '$lib/ui/ReceiptPhotos.svelte';
 	import ReceiptWorkspace from '$lib/ui/ReceiptWorkspace.svelte';
 	import type { ReceiptWrite } from '$lib/types';
@@ -75,6 +76,8 @@
 		editorRevision++;
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: queryKeys.receipts() }),
+			fresh.receipt.image_id &&
+				queryClient.invalidateQueries({ queryKey: queryKeys.imageSteps(fresh.receipt.image_id) }),
 			queryClient.invalidateQueries({ queryKey: ['statistics'] })
 		]);
 	}
@@ -196,6 +199,7 @@
 				{savedRevision}
 				lineItems={data.line_items}
 				taxes={data.taxes}
+				knownRates={data.known_vat_rates}
 				collectionIds={data.collection_ids}
 				busy={saving || verifying}
 				onSave={saveOnly}
@@ -242,6 +246,9 @@
 			{/if}
 		{/snippet}
 		<ReceiptWorkspace {edit} photos={data.receipt.image_id === null ? undefined : photos} />
+		{#if data.receipt.image_id !== null}
+			<ProcessingSteps imageId={data.receipt.image_id} />
+		{/if}
 	</section>
 
 	<ConfirmDialog

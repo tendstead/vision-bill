@@ -20,6 +20,7 @@ import (
 type shortProvider struct{ llm.Provider }
 
 func (shortProvider) Timeout() time.Duration { return 50 * time.Millisecond }
+func (shortProvider) Kind() string           { return "OllamaProvider" }
 func (shortProvider) Chat(context.Context, string, []llm.Message, llm.ChatOptions) (string, error) {
 	return `{"error": {"code": "unreadable", "message": "blurry"}}`, nil
 }
@@ -45,7 +46,7 @@ func TestAnalyseDeadlineStartsAfterSlotWait(t *testing.T) {
 		<-started
 	}
 	time.AfterFunc(200*time.Millisecond, func() { close(hold) }) // 4x the provider deadline
-	_, err = s.Analyse(context.Background(), "m", []domain.ImagePart{{ImagePath: img}})
+	_, err = s.Analyse(context.Background(), "", "m", []domain.ImagePart{{ImagePath: img}})
 	var unreadable *llm.UnreadableError
 	if !errors.As(err, &unreadable) {
 		t.Fatalf("waiting for a slot must not count as a timeout, got %v", err)

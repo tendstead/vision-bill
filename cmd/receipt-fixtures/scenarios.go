@@ -63,6 +63,19 @@ func chooseScenario(seed uint64, name string) (string, receipt, storeProfile, er
 			{"Jogh Natur", 0, 89}, {"Küchenrolle", 1, 259}, {"Spülmittel Lim", 1, 199}} {
 			value.addItem(item, decimal.NewFromInt(1), decimal.New(item.cents+int64(r.IntN(21)), -2), "", "", false)
 		}
+	case "repeated-items":
+		store = groceryStores[r.IntN(len(groceryStores))]
+		one := decimal.NewFromInt(1)
+		for _, item := range []product{{"Roggenbrot", 0, 249}, {"Jogh Natur", 0, 79}, {"Jogh Natur", 0, 79}} {
+			value.addItem(item, one, decimal.New(item.cents, -2), "", "", false)
+		}
+		for range 20 {
+			value.addItem(product{"Energy Drink", 1, 89}, one, decimal.New(89, -2), "", "", false)
+			value.addItem(product{"Pfand", 1, 25}, one, decimal.New(25, -2), "", "", false)
+		}
+		for _, item := range []product{{"Küchenrolle", 1, 259}, {"Butter mild", 0, 219}} {
+			value.addItem(item, one, decimal.New(item.cents, -2), "", "", false)
+		}
 	case "dense-grocery", "long-grocery":
 		store = groceryStores[r.IntN(len(groceryStores))]
 		count := 22 + r.IntN(10)

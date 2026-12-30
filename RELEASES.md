@@ -25,6 +25,13 @@ version and commit. The Dockerfile copies application sources and build outputs;
 This reduces exposure; it cannot protect secrets deliberately committed into
 application sources. Review workflow, Dockerfile and dependency changes as code.
 
+## Unit price precision migration
+
+Migration `008_unit_price_precision.sql` widens `line_items.unit_price` to
+`NUMERIC(16,4)`. Existing prices and the integer range are preserved. Back up
+the database before upgrading. An older image rounds unit prices to cents when
+saving receipts, so restoring the backup is the supported rollback path.
+
 ## Repository setup
 
 - Allow GitHub Actions and organization package creation for this repository.

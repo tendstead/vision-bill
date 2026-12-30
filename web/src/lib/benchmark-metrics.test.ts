@@ -24,6 +24,8 @@ it('compares numeric and merchant scores independently while keeping old metrics
 		runs: ['before', 'after', 'legacy'].map((id) => ({
 			run: {
 				id,
+				benchmark_id: 'bench',
+				model_digests: {},
 				status: 'completed',
 				model_ids: ['model'],
 				receipt_ids: ['receipt'],

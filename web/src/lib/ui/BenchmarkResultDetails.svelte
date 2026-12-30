@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import BenchmarkFieldResults from '$lib/ui/BenchmarkFieldResults.svelte';
 	import type { IndividualResult } from '$lib/benchmark-experiments';
 	let { results }: { results: IndividualResult[] } = $props();
 	const percent = (value: number | null | undefined) =>
@@ -35,26 +36,7 @@
 						result.scores?.classification
 					)} · Missing rows: {result.rows?.missing ?? 0} · Extra rows: {result.rows?.extra ?? 0}
 				</p>
-				<div class="mt-3 overflow-x-auto">
-					<table class="w-full text-left text-sm">
-						<thead
-							><tr
-								><th class="p-2">Field</th><th class="p-2">Verified</th><th class="p-2"
-									>Extracted</th
-								><th class="p-2">Equivalent value</th></tr
-							></thead
-						><tbody>
-							{#each result.differences ?? [] as difference, i (`${difference.path}:${i}`)}<tr
-									class="border-t border-outline-variant"
-									><td class="p-2">{difference.path}</td><td class="p-2"
-										><pre class="whitespace-pre-wrap">{json(difference.expected)}</pre></td
-									><td class="p-2"
-										><pre class="whitespace-pre-wrap">{json(difference.actual)}</pre></td
-									><td class="p-2">{difference.equivalent ? 'Yes' : 'No'}</td></tr
-								>{/each}
-						</tbody>
-					</table>
-				</div>
+				{#if result.fields}<BenchmarkFieldResults fields={result.fields} />{/if}
 			{/if}
 			<details class="mt-3">
 				<summary class="cursor-pointer text-sm">Processing details</summary>

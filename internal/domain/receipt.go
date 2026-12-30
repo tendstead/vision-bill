@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -14,9 +15,10 @@ import (
 
 // Column scales; amounts are rounded half away from zero to these on write.
 const (
-	MoneyScale    = 2
-	QuantityScale = 4
-	RateScale     = 4
+	MoneyScale     = 2
+	UnitPriceScale = 4
+	QuantityScale  = 4
+	RateScale      = 4
 )
 
 // Date is a calendar date serialised as YYYY-MM-DD.
@@ -43,6 +45,8 @@ type LineItem struct {
 	Quantity         decimal.Decimal
 	UnitPrice        decimal.Decimal
 	TotalPrice       decimal.Decimal
+	// Deposit is the container deposit paid with this row, not part of TotalPrice.
+	Deposit          decimal.Decimal
 	Tags             []string
 	RememberCategory bool
 	// SourceImage is only set for multi-photo extraction replies.
@@ -51,6 +55,7 @@ type LineItem struct {
 
 // TaxLine is one tax row.
 type TaxLine struct {
+	Kind          string
 	ID            *string
 	OriginalName  *string
 	ExtractedRate string
@@ -338,7 +343,11 @@ func (p *parser) lineItem(v any, loc []any) (LineItem, bool) {
 		}
 	}
 	item.UnitPrice, _ = p.reqDecimal(m, "unit_price", loc)
+	if p.opts.Update && item.UnitPrice.Exponent() < -UnitPriceScale {
+		p.add(l("unit_price"), "decimal_max_places", "Unit price must have at most four decimal places", m["unit_price"], map[string]any{"decimal_places": UnitPriceScale})
+	}
 	item.TotalPrice, _ = p.reqDecimal(m, "total_price", loc)
+	item.Deposit = p.nonNegDecimal(m, "deposit", loc)
 	if tv, present := m["tags"]; present {
 		if arr, ok := tv.([]any); !ok {
 			p.add(l("tags"), "list_type", "Input should be a valid list", tv, nil)
@@ -386,6 +395,12 @@ func (p *parser) taxLine(v any, loc []any) (TaxLine, bool) {
 	}
 	t.Name, _ = p.reqString(m, "name", loc)
 	if p.opts.Update {
+		t.Kind, _ = m["tax_kind"].(string)
+		for _, key := range []string{"vat_id", "vat_rate_id", "vat_owner", "vat_profile", "vat_rate"} {
+			if m[key] != nil {
+				p.add(with(loc, key), "extra_forbidden", "VAT references use the receipt owner's rate", nil, nil)
+			}
+		}
 		if v := m["id"]; v != nil {
 			if id, ok := p.uuidVal(v, with(loc, "id")); ok {
 				t.ID = &id
@@ -395,7 +410,7 @@ func (p *parser) taxLine(v any, loc []any) (TaxLine, bool) {
 	if p.opts.Extraction {
 		rate, raw, issue := ExtractedTaxRate(m["rate"], t.Name)
 		t.Rate = rate
-		if IsVAT(t.Name) {
+		if IsVAT(t.Name) || GenericTax(t.Name) {
 			original := t.Name
 			t.OriginalName, t.ExtractedRate, t.VATReview = &original, raw, issue
 		}
@@ -420,6 +435,10 @@ func (p *parser) taxLine(v any, loc []any) (TaxLine, bool) {
 func (p *parser) missing(loc []any) { p.add(loc, "missing", "Field required", nil, nil) }
 
 func (p *parser) stringVal(v any, loc []any) (string, bool) {
+	// Models return digit-only text such as a receipt number as a JSON number.
+	if n, ok := v.(json.Number); ok && p.opts.Extraction {
+		return n.String(), true
+	}
 	s, ok := v.(string)
 	if !ok {
 		p.add(loc, "string_type", "Input should be a valid string", v, nil)
@@ -584,6 +603,19 @@ func parseDecimalString(s string) (decimal.Decimal, bool) {
 	return d, err == nil
 }
 
+var decimalComma = regexp.MustCompile(`^\s*([+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)),(\d{1,4})\s*$`)
+
+// normalizeDecimalComma turns an amount copied as printed on a receipt with a
+// decimal comma ("1.234,56") into its decimal point form. Other text,
+// including the ambiguous "1,234.56", is returned unchanged.
+func normalizeDecimalComma(s string) string {
+	m := decimalComma.FindStringSubmatch(s)
+	if m == nil {
+		return s
+	}
+	return strings.ReplaceAll(m[1], ".", "") + "." + m[2]
+}
+
 func (p *parser) decimalVal(v any, loc []any) (decimal.Decimal, bool) {
 	switch t := v.(type) {
 	case json.Number:
@@ -591,6 +623,9 @@ func (p *parser) decimalVal(v any, loc []any) (decimal.Decimal, bool) {
 			return d, true
 		}
 	case string:
+		if p.opts.Extraction {
+			t = normalizeDecimalComma(t)
+		}
 		if d, ok := parseDecimalString(t); ok {
 			return d, true
 		}

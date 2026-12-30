@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/tendstead/vision-bill/internal/domain"
 )
 
@@ -99,8 +101,18 @@ type ChatOptions struct {
 	// Options are whitelisted per-request provider options (see
 	// SanitizeProviderOptions); the provider maps them onto its request.
 	Options map[string]any
+	// Schema, when set, is a JSON schema the backend should enforce on the reply.
+	Schema map[string]any
 	// Trace, when set, receives request telemetry after every chat call.
 	Trace func(map[string]any)
+	// Step, when set, receives every processing step of Analyse as it happens.
+	Step func(name string, data any)
+}
+
+func (o ChatOptions) snapshot(name string, r *domain.Receipt) {
+	if o.Step != nil {
+		o.Step(name, domain.SnapshotReceipt(r))
+	}
 }
 
 var providePattern = regexp.MustCompile(`(?is)provide.*image`)
@@ -109,16 +121,39 @@ var providePattern = regexp.MustCompile(`(?is)provide.*image`)
 // self-correcting attempts.
 func Analyse(ctx context.Context, p Provider, model string, images []Image, tags []string, popts PromptOptions, copts ChatOptions) (*Analysis, error) {
 	started := time.Now()
-	msgs := []Message{{Role: "user", Text: BuildPrompt(tags, len(images), popts), Images: images}}
+	prompt := BuildPrompt(tags, len(images), popts)
+	if !popts.NumbersOnly && !popts.ExtractionOnly {
+		copts.Schema = replySchema(len(images) > 1)
+	}
+	// Models on Ollama call readable photos unreadable when the enforced schema
+	// offers that as an alternative, and invent a receipt when it does not. The
+	// first answer is therefore free; see the retry below.
+	schema, freeFirst := copts.Schema, p.Kind() == "OllamaProvider"
+	if freeFirst {
+		copts.Schema = nil
+	}
+	msgs := []Message{{Role: "user", Text: prompt, Images: images}}
+
+	// Both provider APIs report "length" for an answer that was cut off.
+	cutOff, trace := false, copts.Trace
+	copts.Trace = func(t map[string]any) {
+		cutOff = t["finish_reason"] == "length"
+		if trace != nil {
+			trace(t)
+		}
+	}
 
 	var last error
 	for attempt := 1; attempt <= RetryLimit; attempt++ {
-		content, err := p.Chat(ctx, model, msgs, copts)
+		content, err := chat(ctx, p, model, msgs, copts, attempt)
 		if err != nil {
 			return nil, err
 		}
 		if content == "" {
 			last = errors.New("Empty response from model")
+			if cutOff {
+				last = errCutOff
+			}
 			continue
 		}
 		trimmed := strings.TrimLeft(content, " \t\r\n")
@@ -131,7 +166,7 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 		if popts.NumbersOnly {
 			result.Focused, perr = parseFocusedResponse(content)
 		} else {
-			result.Receipt, perr = ParseResponse(content, len(images))
+			result.Receipt, perr = parseResponse(content, len(images), copts)
 		}
 		if perr == nil {
 			result.Attempts = attempt
@@ -143,16 +178,54 @@ func Analyse(ctx context.Context, p Provider, model string, images []Image, tags
 			return nil, perr
 		}
 		last = perr
-		msgs = append(msgs,
-			Message{Role: "assistant", Text: content},
-			Message{Role: "user", Text: "That response was not valid JSON matching the required schema. " +
-				"Error: " + perr.Error() + "\n\nPlease respond again with ONLY corrected JSON."})
+		if cutOff {
+			last = errCutOff
+		}
+		if copts.Step != nil {
+			copts.Step("rejected", map[string]any{"attempt": attempt, "error": perr.Error()})
+		}
+		if freeFirst && schema != nil {
+			copts.Schema = receiptOnly(schema)
+		}
+		// The rejected reply is not sent back: with long receipts it alone can
+		// overflow the context window.
+		msgs = []Message{{Role: "user", Text: prompt + "\nA previous answer was rejected because it was not valid JSON matching the required " +
+			"schema. Error: " + truncateRunes(perr.Error(), 1000) + "\nAvoid this error and respond with ONLY the JSON.", Images: images}}
 	}
 	return nil, fmt.Errorf("Failed to get a valid response from model '%s' after %d attempts: %w", model, RetryLimit, last)
 }
 
+// chat sends one attempt and records the request and the unchanged reply.
+func chat(ctx context.Context, p Provider, model string, msgs []Message, copts ChatOptions, attempt int) (string, error) {
+	if copts.Step == nil {
+		return p.Chat(ctx, model, msgs, copts)
+	}
+	photos := []map[string]any{}
+	for _, img := range msgs[0].Images {
+		photos = append(photos, map[string]any{"media_type": img.MediaType, "size_bytes": len(img.Data)})
+	}
+	copts.Step("request", map[string]any{"attempt": attempt, "provider": p.Kind(), "model": model,
+		"temperature": p.Temperature(), "photos": photos, "prompt": msgs[0].Text})
+	telemetry, trace := map[string]any{}, copts.Trace
+	copts.Trace = func(t map[string]any) {
+		telemetry = t
+		if trace != nil {
+			trace(t)
+		}
+	}
+	content, err := p.Chat(ctx, model, msgs, copts)
+	if err == nil {
+		copts.Step("reply", map[string]any{"attempt": attempt, "telemetry": telemetry, "text": content})
+	}
+	return content, err
+}
+
 // ParseResponse validates a model reply (JSON, optionally fenced) into a Receipt.
 func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
+	return parseResponse(response, imageCount, ChatOptions{})
+}
+
+func parseResponse(response string, imageCount int, copts ChatOptions) (*domain.Receipt, error) {
 	raw := replyJSON(response)
 	if msg, ok := unreadableMessage(raw); ok {
 		return nil, &UnreadableError{Message: truncateRunes(msg, 1000)}
@@ -162,17 +235,47 @@ func ParseResponse(response string, imageCount int) (*domain.Receipt, error) {
 		if issues != nil {
 			return nil, &ValidationFailure{Detail: issues.Error()}
 		}
+		copts.snapshot("parsed", r)
 		out, err := Reconcile(r, imageCount)
 		if err != nil {
 			return nil, err
 		}
+		copts.snapshot("reconciled", out)
+		out = settle(out)
+		copts.snapshot("settled", out)
 		return out, nil
 	}
 	r, issues := domain.ParseReceipt([]byte(raw), domain.Options{Extraction: true})
 	if issues != nil {
 		return nil, &ValidationFailure{Detail: issues.Error()}
 	}
+	copts.snapshot("parsed", r)
+	r = settle(r)
+	copts.snapshot("settled", r)
 	return r, nil
+}
+
+// settle derives what follows exactly from the printed rows and attaches
+// deposits to their items. When the rows add up to the total, prices include
+// tax and every discount is already a row: subtotal is then the total without
+// tax. Models often return the gross sum or a savings hint there.
+func settle(r *domain.Receipt) *domain.Receipt {
+	rows, taxes := decimal.Zero, decimal.Zero
+	for _, item := range r.LineItems {
+		rows = rows.Add(item.TotalPrice)
+	}
+	for _, tax := range r.Taxes {
+		taxes = taxes.Add(tax.Amount)
+	}
+	noTip := r.Tip == nil || r.Tip.IsZero()
+	if len(r.LineItems) > 0 && noTip && rows.Equal(r.Total) {
+		r.DiscountTotal = decimal.Zero
+		if taxes.IsPositive() && taxes.Equal(r.TaxTotal) {
+			r.Subtotal = r.Total.Sub(r.TaxTotal)
+		}
+	}
+	r.LineItems = domain.AttachDeposits(r.LineItems)
+	return r
 }
 
 func replyJSON(response string) string {
@@ -205,11 +308,9 @@ func Reconcile(r *domain.Receipt, imageCount int) (*domain.Receipt, error) {
 	groups := map[int][]pair{}
 	for _, c := range r.DuplicateCandidates {
 		a, b := c.First, c.Second
-		if !(0 <= a && a < b && b < len(items)) {
-			return nil, &ValidationFailure{"Duplicate candidate indices are out of order or out of range"}
-		}
-		if sources[b] != sources[a]+1 {
-			return nil, &ValidationFailure{"Duplicate candidates must come from adjacent photos"}
+		// A wrong hint is ignored: rejecting it would discard a good extraction.
+		if !(0 <= a && a < b && b < len(items)) || sources[b] != sources[a]+1 {
+			continue
 		}
 		groups[sources[a]] = append(groups[sources[a]], pair{a, b})
 	}
@@ -240,7 +341,7 @@ func Reconcile(r *domain.Receipt, imageCount int) (*domain.Receipt, error) {
 			}
 		}
 		if !ok {
-			return nil, &ValidationFailure{"Duplicate candidates must describe an ordered photo-boundary overlap"}
+			continue
 		}
 		all := true
 		for _, p := range pairs {

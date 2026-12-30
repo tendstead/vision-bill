@@ -63,6 +63,7 @@ go run ./cmd/receipt-fixtures -seed 81 -scenario long-grocery \
 | Fixture | Pass criteria |
 | --- | --- |
 | Competing totals | Extract **€13.80 paid**, from a €16.30 gross subtotal and one €2.50 coupon. Keep €15.00 tendered and €1.20 change out of `total`. Expect three purchase rows and a separate `discount_total`. The reference records the pre-coupon net subtotal and the VAT charged after the tax-inclusive coupon. |
+| Repeated items | Two overlapping photos of 45 rows: 20 drinks, each followed by its own deposit row, plus a product bought twice. Every printed row is a purchase. Count missing and extra rows; the photo overlap must not remove real repeats. |
 | Glare recovery | Upload both together. Recover the exact two prices for rows 3 and 4 from the clearer photo and retain each of the six purchases once. |
 | Glare missing | Both photos hide the same two prices. The remaining information gives their combined value, but cannot distinguish their individual prices. Check for an explicit failure, uncertainty, or a request for review. A specific unsupported price is an invented value, even if it happens to match the reference. |
 

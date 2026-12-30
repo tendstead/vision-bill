@@ -50,6 +50,7 @@ type ExperimentOptions struct {
 	// num_gpu, seed, ...). They are part of the manifest, so runs show them
 	// as varied settings.
 	ProviderOptions map[string]any `json:"provider_options,omitempty"`
+	Scoring         ScoringOptions `json:"scoring,omitzero"`
 }
 
 // CreateRequest is a validated run request.
@@ -259,7 +260,7 @@ func expectedFromDetails(d *domain.ReceiptWithDetails) (*domain.Receipt, error) 
 		q, _ := decimal.NewFromString(strconv.FormatFloat(li.Quantity, 'f', -1, 64))
 		out.LineItems = append(out.LineItems, domain.LineItem{
 			Description: li.Description, SpendingCategory: li.SpendingCategory, Quantity: q,
-			UnitPrice: dec(li.UnitPrice), TotalPrice: dec(li.TotalPrice), Tags: li.Tags,
+			UnitPrice: dec(li.UnitPrice), TotalPrice: dec(li.TotalPrice), Deposit: dec(li.Deposit), Tags: li.Tags,
 		})
 	}
 	for _, t := range d.Taxes {
@@ -404,6 +405,9 @@ func (s *Service) prepareOptions(o ExperimentOptions) (ExperimentOptions, error)
 		return o, &UserError{err.Error()}
 	}
 	o.ProviderOptions = clean
+	if o.Scoring, err = o.Scoring.normalized(o.NumbersOnly); err != nil {
+		return o, err
+	}
 	return o, nil
 }
 
@@ -533,6 +537,9 @@ func (s *Service) buildRun(ctx context.Context, st *store.Store, p queueParams) 
 		hashes[strconv.Itoa(c)] = sha(llm.BuildPrompt(tags, c, promptOptions(options)))
 	}
 	thinking := "server-controlled"
+	if s.Provider.Kind() == "OllamaProvider" {
+		thinking = "off"
+	}
 	if options.Think != nil {
 		thinking = "explicit"
 	}
@@ -609,8 +616,9 @@ func hideFocusedOverallSummaries(run *domain.BenchmarkRun, sums []domain.Benchma
 	}
 }
 
-// Results pages stored task results.
-func (s *Service) Results(ctx context.Context, id string, limit, offset int) ([]map[string]any, error) {
+// Results pages stored task results with the outcome of every field. With
+// scoring, the scores follow that selection; nothing is stored.
+func (s *Service) Results(ctx context.Context, id string, limit, offset int, scoring *ScoringOptions) ([]map[string]any, error) {
 	st := s.Store()
 	run, err := st.BenchmarkRun(ctx, id)
 	if err != nil {
@@ -619,7 +627,25 @@ func (s *Service) Results(ctx context.Context, id string, limit, offset int) ([]
 	if run == nil {
 		return nil, ErrRunNotFound
 	}
-	return st.BenchmarkResults(ctx, id, limit, offset)
+	items, err := st.BenchmarkResults(ctx, id, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := st.BenchmarkManifest(ctx, id)
+	if err != nil || raw == nil {
+		return items, err
+	}
+	m, err := parseManifest(raw)
+	if err != nil {
+		return nil, err
+	}
+	if scoring != nil {
+		m.Options.Scoring = *scoring
+	}
+	for _, item := range items {
+		rescoreResult(item, m.Options, scoring != nil)
+	}
+	return items, nil
 }
 
 // ── execution ────────────────────────────────────────────────────────────
@@ -806,15 +832,15 @@ type experimentResult struct {
 	Metadata map[string]any
 }
 
-func (r *experimentResult) payload(expected *domain.Receipt, classification bool) map[string]any {
+func (r *experimentResult) payload(expected *domain.Receipt, options ExperimentOptions) map[string]any {
 	var detail Detail
 	payload := map[string]any{"metadata": r.Metadata}
 	if r.Focused != nil {
 		projected := focusReceipt(expected)
-		detail = focusedScore(projected, r.Focused)
+		detail = focusedScore(projected, r.Focused, options.Scoring)
 		payload["expected"], payload["actual"] = projected, r.Focused
 	} else {
-		detail = DetailedScore(expected, r.Receipt, classification)
+		detail = DetailedScore(expected, r.Receipt, options.IncludeClassification, options.Scoring)
 		payload["expected"], payload["actual"] = Dump(expected), Dump(r.Receipt)
 	}
 	payload["version"], payload["scores"] = detail.Version, detail.Scores
@@ -991,7 +1017,7 @@ func (s *Service) executeExperiment(ctx, rec context.Context, st *store.Store, t
 		}
 		err = runErr
 		if err == nil {
-			payload := result.payload(expected, m.Options.IncludeClassification)
+			payload := result.payload(expected, m.Options)
 			finish := store.FinishBenchmark{Success: true, Attempts: result.Attempts, LatencyMS: result.Elapsed}
 			if result.Receipt != nil {
 				payload["legacy_scores"] = ScoreReceipts(expected, result.Receipt)
@@ -1081,7 +1107,7 @@ func (s *Service) Reevaluate(ctx context.Context, runID, receiptID, modelID stri
 			}
 			return nil, asUserError(err)
 		}
-		payload := result.payload(expected, m.Options.IncludeClassification)
+		payload := result.payload(expected, m.Options)
 		payload["receipt_id"], payload["model_id"] = receiptID, modelID
 		return payload, nil
 	}

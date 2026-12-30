@@ -169,7 +169,7 @@ func (s *Scheduler) analyzeOne(ctx context.Context, img *domain.ImageRow, model 
 		return Result{ImageID: img.ID, Status: "failed", Error: &msg}
 	}
 
-	receipt, err := s.svc.Analyse(ctx, model, img.Parts())
+	receipt, err := s.svc.Analyse(ctx, img.ID, model, img.Parts())
 	if err != nil {
 		var unreadable *llm.UnreadableError
 		var timeout *llm.TimeoutError
@@ -199,6 +199,7 @@ func (s *Scheduler) analyzeOne(ctx context.Context, img *domain.ImageRow, model 
 		_ = st.MarkImageFailed(rec, img.ID, msg)
 		return Result{ImageID: img.ID, Status: "failed", Error: &msg}
 	}
+	s.svc.RecordReceipt(rec, "stored", row.ID)
 	if row.Verified {
 		if err := s.svc.MovePermanent(rec, st, img, row.ID); err != nil {
 			log.Error("failed to move bypass-reviewed image to permanent storage", "image", img.ID, "err", err)

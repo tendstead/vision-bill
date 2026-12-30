@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -120,10 +121,10 @@ func TestOllamaModelsAndAnalyse(t *testing.T) {
 	if a.Attempts != 2 || a.Receipt.MerchantName != "Shop" {
 		t.Fatalf("%+v", a)
 	}
-	// The retry carries the failed output and a repair instruction.
+	// The retry names the error but leaves out the failed output.
 	msgs := stub.chats[1]["messages"].([]any)
-	if len(msgs) != 3 || msgs[1].(map[string]any)["role"] != "assistant" || msgs[1].(map[string]any)["content"] != "not json at all" ||
-		!strings.Contains(msgs[2].(map[string]any)["content"].(string), "Please respond again with ONLY corrected JSON.") {
+	if retry := msgs[0].(map[string]any)["content"].(string); len(msgs) != 1 || strings.Contains(retry, "not json at all") ||
+		!strings.Contains(retry, "A previous answer was rejected") {
 		t.Fatalf("repair messages: %v", msgs)
 	}
 	first := stub.chats[0]
@@ -200,6 +201,9 @@ func TestOpenAIProvider(t *testing.T) {
 	if err != nil || a.Receipt.MerchantName != "Shop" {
 		t.Fatalf("%v %+v", err, a)
 	}
+	if format, _ := chat["response_format"].(map[string]any); format["type"] != "json_schema" {
+		t.Errorf("reply schema not requested: %v", chat["response_format"])
+	}
 	if chat["reasoning_effort"] != "low" || chat["temperature"] != 0.5 || chat["model"] != "gemma" {
 		t.Fatalf("request %v", chat)
 	}
@@ -254,13 +258,106 @@ func TestMultiImageReconcile(t *testing.T) {
   {"description": "B"`, `"source_image": 1},
   {"description": "B"`, 1),
 		"source range":      strings.Replace(multiReceipt, `"source_image": 1}],`, `"source_image": 5}],`, 1),
-		"out of range":      strings.Replace(multiReceipt, `"second_index": 2`, `"second_index": 9`, 1),
-		"not adjacent":      strings.Replace(multiReceipt, `{"first_index": 1, "second_index": 2}`, `{"first_index": 0, "second_index": 1}`, 1),
-		"not boundary":      strings.Replace(multiReceipt, `{"first_index": 1, "second_index": 2}`, `{"first_index": 0, "second_index": 3}`, 1),
 		"missing candidate": strings.Replace(multiReceipt, `"duplicate_candidates": [{"first_index": 1, "second_index": 2}]`, `"x": 1`, 1),
 	} {
 		if _, err := ParseResponse(mod, 2); err == nil {
 			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestInvalidDuplicateHintsAreIgnored(t *testing.T) {
+	const hint = `{"first_index": 1, "second_index": 2}`
+	for name, pair := range map[string]string{
+		"out of range": `{"first_index": 1, "second_index": 9}`,
+		"same photo":   `{"first_index": 0, "second_index": 1}`,
+		"not boundary": `{"first_index": 0, "second_index": 3}`,
+	} {
+		r, err := ParseResponse(strings.Replace(multiReceipt, hint, pair, 1), 2)
+		if err != nil || len(r.LineItems) != 4 {
+			t.Errorf("%s: want all 4 rows kept, got %v %v", name, r, err)
+		}
+	}
+}
+
+func TestExtractionAcceptsPrintedNumberFormats(t *testing.T) {
+	reply := `{"confidence": 90, "merchant_name": "Shop", "date": "2025-03-04", "receipt_number": 4711,
+ "subtotal": "1.234,56", "total": "1.234,56", "line_items": [{"description": "A", "quantity": 1, "unit_price": "-0,2599", "total_price": "1234,56"}]}`
+	r, err := ParseResponse(reply, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Total.String() != "1234.56" || r.LineItems[0].UnitPrice.String() != "-0.2599" || *r.ReceiptNumber != "4711" {
+		t.Fatalf("unexpected values: %+v", r)
+	}
+	if _, err := ParseResponse(strings.Replace(reply, `"total": "1.234,56"`, `"total": "1,234.56"`, 1), 1); err == nil {
+		t.Error("ambiguous amount accepted")
+	}
+}
+
+func TestReplySchema(t *testing.T) {
+	for _, multi := range []bool{false, true} {
+		b, err := json.Marshal(replySchema(multi))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		for _, want := range []string{`"maxItems":2,`, `"maxItems":200`, `"unreadable"`, `"required":["name","rate","amount"]`,
+			`"required":["row","description","spending_category","quantity"`} {
+			if !strings.Contains(s, want) {
+				t.Errorf("multi=%v: reply schema misses %s", multi, want)
+			}
+		}
+		var schema struct {
+			AnyOf []struct {
+				Required   []string       `json:"required"`
+				Properties map[string]any `json:"properties"`
+			} `json:"anyOf"`
+		}
+		if err := json.Unmarshal(b, &schema); err != nil {
+			t.Fatal(err)
+		}
+		// Models skip optional fields, such as the address or the tax total.
+		for field := range schema.AnyOf[0].Properties {
+			if !slices.Contains(schema.AnyOf[0].Required, field) {
+				t.Errorf("multi=%v: %s is optional", multi, field)
+			}
+		}
+		if strings.Contains(s, `"pattern"`) {
+			t.Errorf("multi=%v: amounts can still be text", multi)
+		}
+		// The model writes the fields in this order.
+		at := -1
+		for _, field := range []string{`"merchant_name":{`, `"line_items":{`, `"taxes":{`, `"total":{`} {
+			next := strings.Index(s, field)
+			if next <= at {
+				t.Errorf("multi=%v: %s is out of order", multi, field)
+			}
+			at = next
+		}
+		if strings.Index(s, `"unit_price":{`) > strings.Index(s, `"total_price":{`) {
+			t.Errorf("multi=%v: unit_price must come before total_price", multi)
+		}
+	}
+}
+
+func TestTotalsFollowFromMatchingRows(t *testing.T) {
+	reply := func(total string) string {
+		return `{"confidence":90,"merchant_name":"Shop","date":"2026-01-02","subtotal":1.24,"discount_total":0.60,"tax_total":0.20,"total":` + total + `,
+		 "taxes":[{"name":"A","rate":0.19,"amount":0.20}],"line_items":[
+		 {"description":"Cola","spending_category":"soft_drinks","quantity":1,"unit_price":0.99,"total_price":0.99},
+		 {"description":"Pfand","spending_category":"deposit","quantity":1,"unit_price":0.25,"total_price":0.25}]}`
+	}
+	for total, want := range map[string][2]string{"1.24": {"1.04", "0"}, "1.50": {"1.24", "0.6"}} {
+		r, err := ParseResponse(reply(total), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Subtotal.String() != want[0] || r.DiscountTotal.String() != want[1] {
+			t.Errorf("total %s: subtotal %s, discount %s, want %v", total, r.Subtotal, r.DiscountTotal, want)
+		}
+		if len(r.LineItems) != 1 || r.LineItems[0].Deposit.String() != "0.25" {
+			t.Errorf("total %s: deposit is not attached: %+v", total, r.LineItems)
 		}
 	}
 }
@@ -307,6 +404,10 @@ func TestFocusedAnalysisUsesReducedSchema(t *testing.T) {
 func TestExtractedTaxRates(t *testing.T) {
 	for _, tc := range []struct{ name, label, rate, want string }{
 		{"fraction", "VAT", "0.19", "0.19"},
+		{"generic code", "Tax A", "19", "0.19"},
+		{"long alias", "Mehrwertsteuer", "\"7,00%\"", "0.07"},
+		{"conflicting print", "USt. 17%", "0.19", "0.19"},
+		{"decimal percent", "Umsatzsteuer", "19.7", "0.197"},
 		{"decimal comma", "MwSt", `"0,19"`, "0.19"},
 		{"percentage scale", "VAT", "19", "0.19"},
 		{"reduced rate", "MwSt", "7", "0.07"},
@@ -327,6 +428,10 @@ func TestExtractedTaxRates(t *testing.T) {
 			if d := got.Receipt.Taxes[0].Rate; d != nil {
 				rate = d.String()
 			}
+			tax := got.Receipt.Taxes[0]
+			if tc.label != "Sales tax" && (tax.OriginalName == nil || *tax.OriginalName != tc.label || tax.Kind != "") {
+				t.Fatalf("expected printed evidence only: %+v", tax)
+			}
 			if rate != tc.want || got.Attempts != 1 {
 				t.Fatalf("rate %q, want %q, attempts %d", rate, tc.want, got.Attempts)
 			}
@@ -338,6 +443,8 @@ type receiptReplyProvider struct {
 	Provider
 	reply string
 }
+
+func (receiptReplyProvider) Kind() string { return "OpenAIProvider" }
 
 func (p receiptReplyProvider) Chat(context.Context, string, []Message, ChatOptions) (string, error) {
 	return p.reply, nil
@@ -355,5 +462,37 @@ func TestFocusedTaxRatesNormalizeLocally(t *testing.T) {
 	if got.Attempts != 1 || len(taxes) != 4 || taxes[0].Rate == nil || taxes[0].Rate.String() != "0.19" ||
 		taxes[1].Rate == nil || taxes[1].Rate.String() != "0.07" || taxes[2].Rate != nil || taxes[3].Rate != nil {
 		t.Fatalf("unexpected focused rates after %d attempts: %+v", got.Attempts, taxes)
+	}
+}
+
+func TestExtractionPreservesPrintedUnitPricePrecision(t *testing.T) {
+	provider := receiptReplyProvider{reply: `{"confidence":90,"merchant_name":"Shop","date":"2025-01-01",
+		"currency":"EUR","subtotal":"152.29","total":"152.29","line_items":[
+			{"description":"Fuel","quantity":40,"unit_price":1.779,"total_price":"71.16"},
+			{"description":"Electricity","quantity":250,"unit_price":"0.3245","total_price":"81.13"}
+		]}`}
+	got, err := Analyse(context.Background(), provider, "vis:1", testImages("receipt.png"), nil, PromptOptions{}, ChatOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []struct{ unit, total string }{{"1.779", "71.16"}, {"0.3245", "81.13"}} {
+		line := got.Receipt.LineItems[i]
+		if line.UnitPrice.String() != want.unit || line.TotalPrice.String() != want.total {
+			t.Errorf("line %d: unit price %s and total %s, want %s and %s", i, line.UnitPrice, line.TotalPrice, want.unit, want.total)
+		}
+	}
+}
+
+func TestStepsOfMultiPhotoReply(t *testing.T) {
+	var names []string
+	opts := ChatOptions{Step: func(name string, _ any) { names = append(names, name) }}
+	reply := `{"confidence":90,"merchant_name":"Shop","date":"2026-01-02","currency":"EUR","category":"grocery",
+		"line_items":[{"description":"Milk","quantity":1,"unit_price":1,"total_price":1,"source_image":0}],
+		"taxes":[],"subtotal":1,"discount_total":0,"tax_total":0,"total":1,"payment_method":"cash","duplicate_candidates":[]}`
+	if _, err := parseResponse(reply, 2, opts); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(names, " "); got != "parsed reconciled settled" {
+		t.Fatal(got)
 	}
 }

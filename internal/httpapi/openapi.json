@@ -522,6 +522,8 @@
            "restore",
            "correct",
            "resolve",
+           "other",
+           "delete",
            "unknown"
           ]
          },
@@ -748,6 +750,84 @@
     }
    }
   },
+  "/api/v1/images/suggest-edit": {
+   "post": {
+    "tags": [
+     "Images"
+    ],
+    "summary": "Suggest Edit",
+    "description": "Propose how to rotate and crop a receipt photo before uploading it. The body is a reduced preview, which is not stored. `turns` are clockwise quarter turns; `l`, `t`, `r` and `b` are the crop edges as fractions of the rotated photo.",
+    "operationId": "suggest_edit_api_v1_images_suggest_edit_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "image/jpeg": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      },
+      "image/png": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "turns",
+          "l",
+          "t",
+          "r",
+          "b"
+         ],
+         "properties": {
+          "turns": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 3
+          },
+          "l": {
+           "type": "number"
+          },
+          "t": {
+           "type": "number"
+          },
+          "r": {
+           "type": "number"
+          },
+          "b": {
+           "type": "number"
+          }
+         },
+         "title": "PhotoEdit"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The preview is too large"
+     },
+     "415": {
+      "description": "The preview is not a JPEG or PNG image"
+     },
+     "422": {
+      "description": "No reliable suggestion for this photo"
+     },
+     "503": {
+      "description": "The model server is not reachable"
+     }
+    }
+   }
+  },
   "/api/v1/images/{image_id}": {
    "get": {
     "tags": [
@@ -819,6 +899,53 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Delete Image Api V1 Images  Image Id  Delete"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/images/{image_id}/steps": {
+   "get": {
+    "tags": [
+     "Images"
+    ],
+    "summary": "List Processing Steps",
+    "description": "Processing record of a submission in order: model requests, unchanged replies, derived states and saved edits. Empty unless the submission was analysed in test mode.",
+    "operationId": "get_image_steps_api_v1_images__image_id__steps_get",
+    "parameters": [
+     {
+      "name": "image_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Image Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ProcessingStep"
+         }
         }
        }
       }
@@ -1284,17 +1411,30 @@
      "Benchmarks"
     ],
     "summary": "Compare Benchmark Runs",
-    "description": "Compare 1-10 runs (one run gives its cells and charts without a baseline). Cells of failed or skipped tasks carry `error` and `error_kind` (timeout, unreadable, context_too_small, invalid_response, inputs_changed, missing, error). The first run is the baseline unless a run's parent is part of the comparison. Runs are directly comparable only when dataset fingerprint, model digest, prompt/schema version, scoring version and council policy match; otherwise the reasons say which part differs.",
+    "description": "Compare 1-20 runs (one run gives its cells and charts without a baseline). Cells of failed or skipped tasks carry `error` and `error_kind` (timeout, unreadable, context_too_small, invalid_response, inputs_changed, missing, error). The first run is the baseline unless a run's parent is part of the comparison. Runs are directly comparable only when dataset fingerprint, model digest, prompt/schema version, scoring version and council policy match; otherwise the reasons say which part differs.",
     "operationId": "compare_benchmark_runs_api_v1_benchmarks_compare_get",
     "parameters": [
      {
       "name": "runs",
       "in": "query",
       "required": true,
-      "description": "Comma-separated run ids (1-10).",
+      "description": "Comma-separated run ids (1-20).",
       "schema": {
        "type": "string",
        "title": "Runs"
+      }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
       }
      }
     ],
@@ -1331,6 +1471,7 @@
      "Benchmarks"
     ],
     "summary": "Individual Results",
+    "description": "Successful results list every compared value under `fields`: its path, the field name used in the scoring selection, the expected and actual value, whether it counted, and its status (correct, equivalent, wrong, missing, extra).",
     "operationId": "individual_results_api_v1_benchmarks__run_id__results_get",
     "parameters": [
      {
@@ -1364,6 +1505,19 @@
        "minimum": 0,
        "default": 0,
        "title": "Offset"
+      }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
       }
      }
     ],
@@ -1607,6 +1761,19 @@
        "format": "uuid",
        "title": "Run Id"
       }
+     },
+     {
+      "name": "scoring",
+      "in": "query",
+      "required": false,
+      "description": "Score the finished runs by this selection instead of their own, from the stored values and without running a model. Nothing is saved. {} checks every field.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BenchmarkScoringOptions"
+        }
+       }
+      }
      }
     ],
     "responses": {
@@ -1645,7 +1812,7 @@
      "Benchmarks"
     ],
     "summary": "Rerun Benchmark",
-    "description": "Queue a new run that reuses the frozen receipts and expected values of the parent (for example after a model update or with another temperature) and records parent_run_id. Receipts deleted since are left out; deleted or changed receipts and photos are listed in `changes`.",
+    "description": "Queue a new run that reuses the frozen receipts and expected values of the parent (for example after a model update or with another temperature) and records parent_run_id. It adds an entry to the benchmark of that run, sharing its benchmark_id. Receipts deleted since are left out; deleted or changed receipts and photos are listed in `changes`.",
     "operationId": "rerun_benchmark_api_v1_benchmarks__run_id__rerun_post",
     "parameters": [
      {
@@ -2282,6 +2449,114 @@
     }
    }
   },
+  "/api/v1/system/model-context": {
+   "get": {
+    "tags": [
+     "System",
+     "System"
+    ],
+    "summary": "Get Model Context",
+    "description": "Context window in tokens of the configured model; null when the model server does not reveal it.",
+    "operationId": "get_model_context",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "context_size"
+         ],
+         "properties": {
+          "context_size": {
+           "anyOf": [
+            {
+             "type": "integer"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not authenticated"
+     }
+    }
+   }
+  },
+  "/api/v1/system/reading-quality": {
+   "get": {
+    "tags": [
+     "System",
+     "System"
+    ],
+    "summary": "Get Reading Quality",
+    "description": "Whether recent receipts needed many corrections (admin). Counts only.",
+    "operationId": "get_reading_quality",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "hint",
+          "receipts",
+          "corrected"
+         ],
+         "properties": {
+          "hint": {
+           "type": "boolean"
+          },
+          "receipts": {
+           "type": "integer",
+           "description": "Latest reviewed receipts that were looked at, at most 5."
+          },
+          "corrected": {
+           "type": "integer",
+           "description": "How many of them needed many corrections."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not authenticated"
+     },
+     "403": {
+      "description": "Admin access required"
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "System",
+     "System"
+    ],
+    "summary": "Reset Reading Quality",
+    "description": "Dismiss the hint and count only receipts read from now on (admin).",
+    "operationId": "reset_reading_quality",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "description": "Not authenticated"
+     },
+     "403": {
+      "description": "Admin access required"
+     }
+    }
+   }
+  },
   "/api/v1/system/settings": {
    "get": {
     "tags": [
@@ -2429,6 +2704,10 @@
                "unsupported",
                "unknown"
               ]
+             },
+             "context_size": {
+              "type": "integer",
+              "description": "Context window in tokens; omitted when the server does not list it."
              }
             }
            }
@@ -2788,6 +3067,25 @@
        }
       ],
       "title": "Variant Index"
+     },
+     "benchmark_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Benchmark Id"
+     },
+     "model_digests": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "object",
+      "title": "Model Digests"
      }
     },
     "type": "object",
@@ -2801,7 +3099,9 @@
      "scoring_version",
      "council_policy",
      "apply_council_flags",
-     "created_at"
+     "created_at",
+     "benchmark_id",
+     "model_digests"
     ],
     "title": "BenchmarkRun"
    },
@@ -3503,10 +3803,72 @@
       ],
       "title": "Provider Options",
       "description": "Whitelisted per-request inference options; see GET /benchmarks/provider-options. null or {} clears them on a rerun."
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BenchmarkScoringOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the run counts. Reruns keep the parent's selection unless this is sent; null or {} checks every field."
      }
     },
     "type": "object",
     "title": "ExperimentOptions"
+   },
+   "BenchmarkScoringOptions": {
+    "properties": {
+     "ignore": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "merchant_name",
+        "merchant_address",
+        "receipt_number",
+        "date",
+        "time",
+        "currency",
+        "payment_method",
+        "subtotal",
+        "discount_total",
+        "tax_total",
+        "tip",
+        "total",
+        "line_items.description",
+        "line_items.quantity",
+        "line_items.unit_price",
+        "line_items.total_price",
+        "line_items.deposit",
+        "taxes.name",
+        "taxes.rate",
+        "taxes.amount",
+        "category",
+        "line_items.spending_category",
+        "line_items.tags"
+       ]
+      },
+      "title": "Ignore",
+      "description": "Fields left out of every score. The model still extracts them."
+     },
+     "merge_card_payments": {
+      "type": "boolean",
+      "title": "Merge Card Payments",
+      "default": false,
+      "description": "Count credit_card and debit_card as the same payment method."
+     },
+     "merge_identical_rows": {
+      "type": "boolean",
+      "title": "Merge Identical Rows",
+      "default": false,
+      "description": "Compare the sums of line items with the same name and unit price, so combined and separate rows count as the same. Numbers-only rows have no names and are combined by unit price."
+     }
+    },
+    "type": "object",
+    "title": "BenchmarkScoringOptions"
    },
    "ExtractionPipeline": {
     "type": "string",
@@ -3746,6 +4108,11 @@
        }
       ],
       "title": "Model Id"
+     },
+     "context_too_small": {
+      "type": "boolean",
+      "title": "Context Too Small",
+      "description": "The analysis failed because the context window of the model is probably too small. Only in the response for a single image."
      }
     },
     "type": "object",
@@ -3907,6 +4274,13 @@
       "maximum": 2.0,
       "minimum": 0.0,
       "title": "Temperature"
+     },
+     "context_size": {
+      "type": "integer",
+      "maximum": 1048576,
+      "minimum": 0,
+      "title": "Context Size",
+      "description": "Context window in tokens requested from Ollama; 0 keeps Ollama's own setting. Other providers ignore it. Unchanged when omitted."
      }
     },
     "type": "object",
@@ -3962,12 +4336,19 @@
      "unit_price": {
       "type": "string",
       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-      "title": "Unit Price"
+      "title": "Unit Price",
+      "description": "Unit price with two to four decimal places"
      },
      "total_price": {
       "type": "string",
       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
       "title": "Total Price"
+     },
+     "deposit": {
+      "type": "string",
+      "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+      "title": "Deposit",
+      "description": "Container deposit paid with this row, not part of total_price"
      },
      "tags": {
       "items": {
@@ -4051,15 +4432,16 @@
      "unit_price": {
       "anyOf": [
        {
-        "type": "number"
+        "type": "number",
+        "multipleOf": 0.0001
        },
        {
         "type": "string",
-        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,4}$"
        }
       ],
       "title": "Unit Price",
-      "description": "Price per unit"
+      "description": "Unit price with at most four decimal places"
      },
      "total_price": {
       "anyOf": [
@@ -4072,7 +4454,22 @@
        }
       ],
       "title": "Total Price",
-      "description": "quantity * unit_price, line total"
+      "description": "Printed line total"
+     },
+     "deposit": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string",
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+       }
+      ],
+      "title": "Deposit",
+      "description": "Container deposit paid with this row, not part of total_price",
+      "default": "0"
      },
      "tags": {
       "items": {
@@ -4225,7 +4622,8 @@
      "unit_price": {
       "type": "string",
       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-      "title": "Unit Price"
+      "title": "Unit Price",
+      "description": "Unit price with two to four decimal places"
      },
      "currency": {
       "type": "string",
@@ -4819,10 +5217,41 @@
     "title": "ReceiptWithDetails",
     "description": "A receipt row enriched with its line items and taxes.\n\n``image_path`` is resolved from the joined ``images`` row so frontends\ncan keep displaying the image location without a second lookup."
    },
+   "ProcessingStep": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "request, reply, rejected, parsed, reconciled, settled, stored, saved or failed; more names may be added."
+     },
+     "data": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "Data"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "data",
+     "created_at"
+    ],
+    "title": "ProcessingStep"
+   },
    "SettingsUpdate": {
     "properties": {
      "llm": {
       "$ref": "#/components/schemas/LLMSettingsUpdate"
+     },
+     "test_mode": {
+      "type": "boolean",
+      "title": "Test Mode",
+      "description": "Store the model output and every processing step of new analyses. Unchanged when omitted."
      },
      "allow_registration": {
       "type": "boolean",
@@ -4840,6 +5269,11 @@
     "properties": {
      "llm": {
       "$ref": "#/components/schemas/LLMSettingsUpdate"
+     },
+     "test_mode": {
+      "type": "boolean",
+      "title": "Test Mode",
+      "description": "Store the model output and every processing step of new analyses."
      },
      "allow_registration": {
       "type": "boolean",
@@ -4860,6 +5294,7 @@
     "type": "object",
     "required": [
      "llm",
+     "test_mode",
      "allow_registration",
      "sources",
      "restart_required"
@@ -4884,6 +5319,7 @@
    },
    "TaxLine": {
     "properties": {
+     "tax_kind": { "type": "string", "enum": ["registered", "other", "pending", "exception"], "description": "Registered VAT uses the receipt owner’s DE profile and exact rate. Pending and exception states are assigned by the server." },
      "id": {
       "type": "string",
       "format": "uuid",
@@ -4930,6 +5366,7 @@
    },
    "TaxLineRow": {
     "properties": {
+     "tax_kind": { "type": "string", "enum": ["registered", "other", "pending", "exception"], "description": "Registered VAT uses the receipt owner’s DE profile and exact rate. Pending and exception states are assigned by the server." },
      "vat_review": {
       "type": "string",
       "enum": [
@@ -5232,6 +5669,17 @@
       ],
       "title": "Provider Options",
       "description": "Whitelisted per-request inference options; see GET /benchmarks/provider-options. null or {} clears them on a rerun."
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BenchmarkScoringOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the run counts. Reruns keep the parent's selection unless this is sent; null or {} checks every field."
      }
     },
     "type": "object",
@@ -5399,6 +5847,25 @@
       ],
       "title": "Variant Index"
      },
+     "benchmark_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Benchmark Id"
+     },
+     "model_digests": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "object",
+      "title": "Model Digests"
+     },
      "changes": {
       "items": {
        "$ref": "#/components/schemas/BenchmarkRerunChange"
@@ -5419,6 +5886,8 @@
      "council_policy",
      "apply_council_flags",
      "created_at",
+     "benchmark_id",
+     "model_digests",
      "changes"
     ],
     "title": "BenchmarkRerunResult"

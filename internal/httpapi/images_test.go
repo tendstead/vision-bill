@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -511,5 +513,81 @@ func TestTimeoutIsRetriedWithBackoff(t *testing.T) {
 	res, _ = e.scheduler.ProcessPending(context.Background())
 	if len(res) != 1 || res[0].Status != "analyzed" {
 		t.Fatalf("final retry: %v", res)
+	}
+}
+
+func TestUnitPriceSurvivesExtractionAndReceiptEdits(t *testing.T) {
+	e := newEnv(t, true)
+	owner := e.user(t, "fuel", false)
+	const fuel = `{"confidence":90,"merchant_name":"Fuel Stop","date":"2025-03-04",
+		"currency":"EUR","category":"fuel","subtotal":"71.16","total":"71.16",
+		"line_items":[{"description":"Fuel","quantity":40,"unit_price":1.779,"total_price":"71.16"}]}`
+	e.provider.set(false, fuel)
+	upload := e.upload(t, owner, "", pngData)
+	if upload.Code != 201 {
+		t.Fatalf("upload: %d %s", upload.Code, upload.Body)
+	}
+	path := "/api/v1/receipts/" + upload.json(t)["receipt_id"].(string)
+
+	assertPrice := func(want string) {
+		t.Helper()
+		r := e.do("GET", path, nil, owner.cookie)
+		if r.Code != 200 {
+			t.Fatalf("reload: %d %s", r.Code, r.Body)
+		}
+		body := r.json(t)
+		l := body["line_items"].([]any)[0].(map[string]any)
+		if l["unit_price"] != want || l["total_price"] != "71.16" ||
+			body["receipt"].(map[string]any)["total"] != "71.16" {
+			t.Fatalf("want unit price %s and unchanged printed totals, got %s", want, r.Body)
+		}
+	}
+	assertPrice("1.779")
+	for _, price := range []string{"1.78", "1.779", "0.3245"} {
+		edit := strings.Replace(fuel, "1.779", `"`+price+`"`, 1)
+		if r := e.do("PUT", path, edit, owner.cookie); r.Code != 200 {
+			t.Fatalf("edit: %d %s", r.Code, r.Body)
+		}
+		assertPrice(price)
+	}
+	for _, price := range []string{"0.32454", `"-0.32454"`, "1e-5"} {
+		edit := strings.Replace(fuel, "1.779", price, 1)
+		r := e.do("PUT", path, edit, owner.cookie)
+		if r.Code != 422 || !strings.Contains(r.Body.String(), `"unit_price"`) {
+			t.Fatalf("expected unit price error for %s, got %d %s", price, r.Code, r.Body)
+		}
+		assertPrice("0.3245")
+	}
+}
+
+func TestSuggestEdit(t *testing.T) {
+	e := newEnv(t, true)
+	a := e.user(t, "suggest", false)
+	var preview bytes.Buffer
+	if err := png.Encode(&preview, image.NewGray(image.Rect(0, 0, 40, 20))); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/v1/images/suggest-edit"
+	if r := e.do("POST", path, preview.String()); r.Code != 401 {
+		t.Fatalf("anonymous = %d", r.Code)
+	}
+	if r := e.do("POST", path, "text", a.cookie); r.Code != 415 {
+		t.Fatalf("text = %d", r.Code)
+	}
+	if r := e.do("POST", path, preview.String()+strings.Repeat("x", maxPreviewBytes), a.cookie); r.Code != 413 {
+		t.Fatalf("too large = %d", r.Code)
+	}
+	e.provider.set(true)
+	if r := e.do("POST", path, preview.String(), a.cookie); r.Code != 503 {
+		t.Fatalf("model down = %d", r.Code)
+	}
+	e.provider.set(false, "no idea")
+	if r := e.do("POST", path, preview.String(), a.cookie); r.Code != 422 {
+		t.Fatalf("unclear = %d", r.Code)
+	}
+	e.provider.set(false, `{"upright": 2}`, `{"upright": 4}`, `{"box_2d": [0, 0, 1000, 1000]}`)
+	r := e.do("POST", path, preview.String(), a.cookie)
+	if got := r.json(t); r.Code != 200 || got["turns"] != 1.0 || got["l"] != 0.0 || got["b"] != 1.0 {
+		t.Fatalf("suggestion = %d %v", r.Code, got)
 	}
 }

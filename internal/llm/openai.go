@@ -275,6 +275,10 @@ func (o *OpenAI) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 		wire[i] = map[string]any{"role": m.Role, "content": parts}
 	}
 	body := map[string]any{"model": model, "messages": wire, "temperature": o.temperature(), "reasoning_effort": "low"}
+	if opts.Schema != nil {
+		body["response_format"] = map[string]any{"type": "json_schema",
+			"json_schema": map[string]any{"name": "receipt", "schema": opts.Schema}}
+	}
 	for _, k := range []string{"seed", "top_p"} {
 		if v, ok := opts.Options[k]; ok {
 			body[k] = v
@@ -290,6 +294,7 @@ func (o *OpenAI) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 			Message struct {
 				Content *string `json:"content"`
 			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Usage *struct {
 			PromptTokens     *int `json:"prompt_tokens"`
@@ -301,6 +306,9 @@ func (o *OpenAI) Chat(ctx context.Context, model string, msgs []Message, opts Ch
 	}
 	if opts.Trace != nil {
 		tele := telemetry(msgs, time.Since(started))
+		if len(resp.Choices) > 0 && resp.Choices[0].FinishReason != "" {
+			tele["finish_reason"] = resp.Choices[0].FinishReason
+		}
 		if resp.Usage != nil {
 			if resp.Usage.PromptTokens != nil {
 				tele["prompt_tokens"] = *resp.Usage.PromptTokens

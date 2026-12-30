@@ -65,6 +65,9 @@ func TestProviderOptionsReachTheRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := ollama["options"].(map[string]any)
+	if ollama["think"] != false || ollama["format"] != nil {
+		t.Fatalf("ollama body %v", ollama)
+	}
 	// The configured temperature always wins over a stray option.
 	if o["num_ctx"] != float64(4096) || o["temperature"] != 0.3 || o["seed"] != float64(3) {
 		t.Fatalf("ollama options %v", o)

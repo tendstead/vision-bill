@@ -1,5 +1,96 @@
 {
+	"tour": {
+		"nav": "Tour",
+		"title": "Vom Foto zum geprüften Beleg",
+		"intro": "Begleite einen Beispieleinkauf in fünf Schritten. Klappe jede Frage auf, um deine Antwort zu prüfen. Deine Daten und Einstellungen bleiben während der Tour unverändert.",
+		"next": "Weiter",
+		"back": "Zurück",
+		"restart": "Von vorn",
+		"photos": {
+			"name": "Fotos",
+			"title": "Einen langen Beleg auf drei Fotos verteilen",
+			"body": "Lege den Beleg flach hin. Fotografiere ihn vom Geschäftsnamen bis zur Summe. Lass die Fotos um einige Zeilen überlappen. Prüfe vor dem Hochladen die Reihenfolge und schneide den Hintergrund weg.",
+			"question": "Warum reichen 4096 Token vielleicht nicht aus?",
+			"answer": "Die Anweisungen, alle drei Fotos und die erzeugte Artikelliste brauchen Platz. Probiere für drei Fotos {tokens} Token aus. Bei Ollama kannst du die Kontextgröße in den Einstellungen ändern."
+		},
+		"review": {
+			"name": "Prüfung",
+			"title": "Wasserflaschen und Pfand prüfen",
+			"body": "Öffne einen Beleg und vergrößere das Foto. Jede Flasche kostet 1 € zuzüglich 0,25 € Pfand. Das Modell hat eine Flasche erkannt, auf dem Foto stehen aber drei.",
+			"question": "Wie viel kosten die drei Flaschen zusammen?",
+			"answer": "Trage als Menge 3, als Einzelpreis 1 € und als Pfand pro Flasche 0,25 € ein. Zu den 3 € kommen 0,75 € Pfand hinzu, insgesamt also 3,75 €. Prüfe vor dem Bestätigen die Gesamtsumme."
+		},
+		"history": {
+			"name": "Verlauf",
+			"title": "Die Änderung der Menge nachvollziehen",
+			"body": "Aktiviere bei wiederkehrenden Fehlern das Speichern der Verarbeitungsschritte in den Einstellungen, bevor du einen Testbeleg hochlädst. Vergleiche in den Verarbeitungsschritten des Belegs die ursprüngliche Modellantwort mit deiner gespeicherten Version.",
+			"question": "Was, wenn die Modellantwort bereits 3 enthält?",
+			"answer": "Suche den ersten Zwischenschritt, in dem aus der 3 eine 1 wurde. Der Testmodus speichert zusätzliche Belegdaten einschließlich der Modellantworten. Schalte ihn nach dem Test wieder aus."
+		},
+		"compare": {
+			"name": "Benchmarks",
+			"title": "Zwei Modelle mit demselben Beleg vergleichen",
+			"body": "Erstelle einen Benchmark mit dem geprüften Beleg und zwei Modellen. Prüfe in den Ergebnissen die Werte für Menge und Pfand. Sieh dir dann die einzelnen Werte der Wasserflaschen an.",
+			"question": "Kann trotz hoher Gesamtwertung Pfand fehlen?",
+			"answer": "Ja. Viele richtige Felder können einen einzelnen Fehler verdecken. Beschränke die Wertung auf die wichtigen Felder und verwende für beide Modelle dieselben Belege."
+		},
+		"tips": {
+			"name": "Tipps",
+			"title": "Muster in den Korrekturen erkennen",
+			"body": "Wenn mindestens zwei der letzten fünf geprüften Belege viele Korrekturen brauchten, können Admins einen Hinweis auf der Übersicht sehen. Öffne die Tipps zur Fotoqualität und zu den Modelleinstellungen.",
+			"question": "Woran erkennst du, welche Änderung geholfen hat?",
+			"answer": "Ändere immer nur eine Sache. Erhöhe zum Beispiel die Kontextgröße und wiederhole den Benchmark mit denselben Fotos. Vergleiche die zuvor fehlerhaften Zeilen."
+		}
+	},
+	"readingHint": {
+		"text": "{corrected} der letzten {receipts} geprüften Belege brauchten viele Korrekturen. Einige Einstellungen können das verbessern.",
+		"tips": "Tipps ansehen",
+		"dismiss": "Ausblenden",
+		"dismissHint": "Zählt neu mit den Belegen, die ab jetzt gelesen werden.",
+		"dismissFailed": "Der Hinweis konnte nicht ausgeblendet werden."
+	},
+	"help": {
+		"title": "Leseergebnisse verbessern",
+		"intro": "Was du versuchen kannst, wenn Belege viele Korrekturen brauchen. Es kann am Foto, an den Einstellungen oder am Modell liegen, ändere deshalb immer nur eine Sache.",
+		"photos": {
+			"title": "Fotos",
+			"light": "Sorge für gutes, gleichmäßiges Licht ohne Schatten und Spiegelungen und lege den Beleg flach hin.",
+			"close": "Geh so nah heran, dass kleine Schrift scharf ist. Der Beleg sollte das Foto ausfüllen.",
+			"overlap": "Fotografiere einen langen Beleg in mehreren Teilen von oben nach unten und lass die Teile um einige Zeilen überlappen.",
+			"crop": "Drehe Fotos richtig herum und schneide den Hintergrund vor dem Hochladen ab."
+		},
+		"context": {
+			"title": "Kontextgröße",
+			"why": "Die Fotos und die Antwort müssen in den Kontext des Modells passen. Ist er zu klein, schlägt die Analyse fehl oder die Antwort wird abgeschnitten.",
+			"photos": "Fotos eines Belegs",
+			"size": "Empfohlene Kontextgröße",
+			"ollama": "Ollama: Ändere die Kontextgröße auf der Einstellungsseite.",
+			"llamacpp": "llama.cpp: Lege sie beim Start des Servers fest, zum Beispiel"
+		},
+		"detail": {
+			"title": "Bilddetails",
+			"why": "Modelle wandeln ein Foto in eine begrenzte Zahl von Tokens um. Sind es zu wenige, gehen kleine Schrift und ähnliche Zeilen verloren.",
+			"ollama": "Ollama: Versuche eine größere Kontextgröße. In unserem Test bekamen die Fotos dadurch auch mehr Details.",
+			"llamacpp": "llama.cpp mit Gemma 4: Der Wert begrenzt die Details jedes Fotos, und 256 ist zu wenig. Starte den Server mit"
+		},
+		"model": {
+			"title": "Modell",
+			"tested": "Gemma 4 12B hat in unserem Test einen Beleg mit 65 Zeilen auf vier Fotos vollständig gelesen.",
+			"small": "Kleinere Modelle sind schneller, übersehen aber mehr. Gemma 4 E4B fand 49 der 65 Zeilen.",
+			"temperature": "Setze die Temperatur auf 0.",
+			"thinking": "Schalte das Nachdenken (Thinking) auf dem Modellserver aus. Es kostet Zeit und kann den Kontext aufbrauchen. Bei Ollama macht Vision Bill das selbst."
+		},
+		"check": {
+			"title": "Änderung prüfen",
+			"text": "Ein Administrator kann vor und nach einer Änderung einen Benchmark mit geprüften Belegen ausführen und die Ergebnisse vergleichen."
+		}
+	},
 	"vat": {
+		"prefix": "MwSt.",
+		"other": "Andere Steuer",
+		"kind": "Steuerart",
+		"exception": "Ausnahme für diesen Beleg",
+		"delete": "Steuerzeile löschen",
 		"confirm": "Ist {rate} für diesen Beleg korrekt?",
 		"missing": "Der Mehrwertsteuersatz fehlt. Prüfe den Beleg und gib den Satz ein.",
 		"ambiguous": "Der Mehrwertsteuersatz ist nicht eindeutig. Prüfe den Beleg und gib den Satz ein.",
@@ -23,6 +114,22 @@
 		"restoreRate": "{rate} wiederherstellen",
 		"restoreAndUse": "Wiederherstellen und verwenden"
 	},
+	"photoEditor": {
+		"autoRunning": "Drehung und Zuschnitt werden ermittelt…",
+		"autoFailed": "Kein zuverlässiger Vorschlag. Das Foto ist unverändert, du kannst es selbst bearbeiten.",
+		"autoUncropped": "Keine klaren Papierränder gefunden, zum Beispiel bei weißem Papier auf weißem Tisch. Das Foto ist nicht zugeschnitten; du kannst es selbst zuschneiden.",
+		"edit": "Foto bearbeiten",
+		"left": "Nach links drehen",
+		"right": "Nach rechts drehen",
+		"reset": "Zurücksetzen",
+		"apply": "Übernehmen",
+		"hint": "Ziehe die Ecken zum Zuschneiden. Nur das bearbeitete Foto wird hochgeladen.",
+		"tl": "Oben links",
+		"tr": "Oben rechts",
+		"bl": "Unten links",
+		"br": "Unten rechts",
+		"error": "Dieses Bild lässt sich hier nicht bearbeiten. Du kannst das Original hochladen."
+	},
 	"submission": {
 		"captureHint": "Langer Beleg? Füge bis zu 10 scharfe Nahaufnahmen desselben Belegs hinzu. Ordne sie von oben nach unten mit einigen überlappenden Zeilen an. Kopf und Gesamtbetrag müssen enthalten sein.",
 		"limits": "Maximal 10 Fotos mit jeweils höchstens 20 MB.",
@@ -39,6 +146,7 @@
 		"newUpload": "Weiteren Beleg hochladen",
 		"reference": "Auftragsreferenz",
 		"tryAgain": "Lade die Bilder für einen neuen Versuch erneut hoch. Nimm bei unlesbaren Belegen schärfere Nahaufnahmen mit überlappenden Zeilen auf.",
+		"contextTooSmall": "Die Kontextgröße des Modells ist für diesen Beleg wahrscheinlich zu klein. Ein Administrator kann sie erhöhen: bei Ollama auf der Einstellungsseite, bei anderen Servern direkt auf dem Modellserver. Weniger Fotos brauchen auch weniger.",
 		"loadError": "Der Auftrag konnte nicht geladen werden. Prüfe deine Verbindung und ob du mit dem Konto angemeldet bist, das ihn hochgeladen hat.",
 		"refresh": "Aktualisieren",
 		"photos": "Belegfotos",
@@ -174,6 +282,7 @@
 		"dropHint": "oder ein Bild hierher ziehen",
 		"supportedTypes": "JPG, PNG, WebP, AVIF oder HEIC",
 		"bypassLabel": "Routineprüfung überspringen",
+		"contextLow": "{photos} {photos, plural, one {Foto passt} other {Fotos passen}} möglicherweise nicht: Die Kontextgröße des Modells beträgt {size} Tokens, empfohlen sind etwa {suggested}. Das ist eine Schätzung, Hochladen ist trotzdem möglich. Ein Administrator kann die Kontextgröße erhöhen.",
 		"bypassHint": "Der Beleg wird als geprüft gespeichert, sofern kein Mehrwertsteuersatz geprüft werden muss.",
 		"upload": "Hochladen",
 		"uploading": "{file} wird hochgeladen…",
@@ -209,8 +318,6 @@
 		"editTab": "Bearbeiten",
 		"photosTab": "Fotos",
 		"photoPosition": "Foto {number} von {total}",
-		"zoomPhoto": "Vergrößern",
-		"resetPhoto": "Fotoansicht zurücksetzen",
 		"verified": "Geprüft",
 		"unverified": "Nicht geprüft",
 		"verify": "Prüfen",
@@ -362,7 +469,14 @@
 		"deactivateFailed": "Aufnahme konnte nicht gestoppt werden."
 	},
 	"settings": {
-		"description": "Ändern Sie sichere Laufzeiteinstellungen. Zugangsdaten und Geheimnisse werden hier nie angezeigt.",
+		"description": "Persönliche Optionen und für Administratoren sichere Laufzeiteinstellungen. Zugangsdaten und Geheimnisse werden hier nie angezeigt.",
+		"device": {
+			"title": "Auf diesem Gerät",
+			"autoLineTotals": "Zeilensummen automatisch berechnen",
+			"autoLineTotalsHint": "Eine Änderung von Menge, Einzelpreis oder Pfand aktualisiert die Summe der Position.",
+			"autoAdjustPhotos": "Fotos automatisch drehen und zuschneiden",
+			"autoAdjustPhotosHint": "Das eingestellte Modell schlägt für jedes neue Foto Drehung und Zuschnitt vor. Prüfe die Vorschau vor dem Hochladen."
+		},
 		"loadError": "Einstellungen konnten nicht geladen werden.",
 		"saveError": "Einstellungen konnten nicht gespeichert werden.",
 		"saved": "Einstellungen gespeichert.",
@@ -371,9 +485,16 @@
 		"host": "Host",
 		"model": "Standardmodell",
 		"temperature": "Temperatur",
+		"contextSize": "Kontextgröße (Tokens)",
+		"contextSizeHint": "Alle Fotos eines Belegs und die Antwort müssen hineinpassen. Lange Belege brauchen etwa 16384; mehr belegt mehr Grafikspeicher. 0 übernimmt die Einstellung von Ollama.",
+		"contextLow": "Die Kontextgröße beträgt {size} Tokens. Lange Belege mit mehreren Fotos können fehlschlagen; empfohlen sind {recommended}.",
+		"contextLowServer": "Der Modellserver nutzt eine Kontextgröße von {size} Tokens. Lange Belege mit mehreren Fotos können fehlschlagen; empfohlen sind {recommended}. Die Größe wird auf dem Modellserver geändert.",
+		"contextModelLimit": "Dieses Modell unterstützt nur {size} Tokens Kontext. Lange Belege mit mehreren Fotos können fehlschlagen; empfohlen ist ein Modell mit mindestens {recommended}.",
+		"contextServer": "Ollama wählt die Kontextgröße selbst, das können nur 4096 Tokens sein. Lange Belege mit mehreren Fotos können dann fehlschlagen; empfohlen sind {recommended}.",
+		"readingTips": "Tipps für bessere Leseergebnisse",
 		"registration": "Registrierung",
 		"allowRegistration": "Neue Registrierungen erlauben",
-		"providerWarning": "Eine Änderung des Anbieters oder Hosts erfordert einen Neustart des Servers. Modell und Temperatur gelten sofort.",
+		"providerWarning": "Eine Änderung des Anbieters oder Hosts erfordert einen Neustart des Servers. Die übrigen Einstellungen gelten sofort.",
 		"restartRequired": "Der laufende Anbieter unterscheidet sich vom konfigurierten Anbieter oder Host. Starten Sie den Server neu, um die Änderung anzuwenden.",
 		"catalog": {
 			"test": "LLM-Verbindung testen",
@@ -410,9 +531,17 @@
 		},
 		"sourceEnvironment": "Umgebung",
 		"sourceConfig": "Konfiguration",
-		"sourceDefault": "Standard"
+		"sourceDefault": "Standard",
+		"testMode": "Testmodus",
+		"recordSteps": "Verarbeitungsschritte speichern",
+		"recordStepsHint": "Speichert die Originalausgabe des Modells und jeden Schritt bis zu deinem gespeicherten Beleg, nur für neue Uploads. Die Schritte enthalten Belegdaten und werden mit dem Beleg gelöscht."
 	},
 	"editor": {
+		"quantityDown": "Menge verringern",
+		"quantityUp": "Menge erhöhen",
+		"depositUnit": "Pfand pro Stück",
+		"totalWithDeposit": "Gesamt inkl. Pfand",
+		"attachDeposit": "Pfand zu „{name}“ hinzufügen",
 		"spendingCategory": "Ausgabenkategorie",
 		"optionalTags": "Optionale Schlagwörter",
 		"originalDescription": "Auf dem Beleg",
@@ -442,6 +571,12 @@
 		"tip": "Trinkgeld",
 		"total": "Gesamt",
 		"financial": {
+			"summaryMismatch": "Netto und Brutto prüfen. Falls die Zwischensumme netto ist, gilt {subtotal} + Steuern {tax} = {expected}. Brutto laut Beleg {gross}. Differenz {difference}. Ist die MwSt. bereits enthalten?",
+			"adjustmentBasis": "Bei separater Anpassung um {offset} für Rabatt oder Trinkgeld ergäbe sich brutto {expected}. Differenz {difference}.",
+			"summaryMissing": "Netto-Brutto-Prüfung unvollständig. Zwischensumme, Steuern, Anpassungen und Gesamtbetrag prüfen.",
+			"summaryAmbiguous": "Mehrere Rechnungen gehen auf. Prüfen, ob Steuern, Rabatt oder Trinkgeld bereits enthalten sind.",
+			"taxMismatch": "Steuerabweichung. Summe der Steuerbeträge {expected}. Angegebene Steuer {declared}. Differenz {difference}.",
+			"taxMissing": "Steuerprüfung unvollständig. Benötigt werden die Gesamtsteuer und die einzelnen Steuerbeträge.",
 			"warning": "Abweichung bei der Belegsumme",
 			"reconciled": "Belegsumme abgeglichen",
 			"items": "Posten {amount}",
@@ -455,9 +590,17 @@
 			"missingItems": "Für die Summenprüfung ist mindestens ein Posten mit einem Betrag je Zeile erforderlich.",
 			"missingTotal": "Für die Summenprüfung ist die gedruckte Belegsumme erforderlich.",
 			"line": "Erwartet aus Menge × Einzelpreis: {expected}. Erkannt: {extracted}. Differenz {difference}.",
+			"lineWithDeposit": "Erwartet aus Menge × Einzelpreis + Menge × Pfand: {expected}. Erkannt: {extracted}. Differenz {difference}.",
 			"missingLine": "Für die Postenprüfung sind Menge, Einzelpreis und Zeilensumme erforderlich."
 		},
 		"lineItems": "Positionen",
+		"combine": {
+			"hint": "Diese Positionen sind mehrfach gedruckt. Du kannst sie zu einer Zeile zusammenfassen, die Summe bleibt gleich.",
+			"action": "Zusammenfassen",
+			"one": "{name} zusammenfassen",
+			"all": "Alle zusammenfassen",
+			"undo": "Zusammenfassen rückgängig machen"
+		},
 		"noLineItems": "Noch keine Positionen.",
 		"addItem": "Position hinzufügen",
 		"description": "Bezeichnung",
@@ -486,6 +629,7 @@
 		"invalidAmount": "Betrag muss eine nicht negative Zahl sein.",
 		"invalidNumber": "Betrag muss eine gültige Zahl sein.",
 		"invalidQuantity": "Menge muss größer als null sein.",
+		"invalidUnitPricePrecision": "Einzelpreise dürfen höchstens vier Nachkommastellen haben.",
 		"invalidRate": "Satz muss eine Zahl zwischen 0 und 1 sein.",
 		"invalidConfidence": "Konfidenz muss eine ganze Zahl zwischen 0 und 100 sein."
 	},
@@ -515,6 +659,28 @@
 		"settings": {
 			"title": "Einstellungen",
 			"placeholder": "Hier erscheinen die Anwendungseinstellungen."
+		}
+	},
+	"steps": {
+		"title": "Verarbeitungsschritte (Testmodus)",
+		"hint": "Was das Modell geliefert und was die App geändert hat. Klappe einen Schritt auf, um seine Daten zu sehen.",
+		"noChanges": "Keine Änderungen",
+		"before": "Vorher",
+		"after": "Nachher",
+		"changes": "{count, plural, one {# Änderung} other {# Änderungen}}",
+		"comparedWithStored": "Verglichen mit dem zuerst gespeicherten Beleg",
+		"comparedWithPrevious": "Verglichen mit dem vorherigen Schritt",
+		"data": "Vollständige Daten",
+		"names": {
+			"request": "Anfrage an das Modell",
+			"reply": "Originalausgabe des Modells",
+			"rejected": "Ausgabe abgelehnt",
+			"parsed": "Ausgabe als Beleg gelesen",
+			"reconciled": "Überlappungen der Fotos entfernt",
+			"settled": "Beträge und Pfand abgeleitet",
+			"stored": "Zuerst gespeicherter Beleg",
+			"saved": "Deine gespeicherte Version",
+			"failed": "Analyse fehlgeschlagen"
 		}
 	}
 }

@@ -1,3 +1,4 @@
+import type { PhotoEdit } from '$lib/photo-edit';
 import type {
 	AnalyzeResponse,
 	CategorySuggestion,
@@ -12,6 +13,7 @@ import type {
 	ImageRow,
 	ItemSpendingStatistics,
 	LlmCatalogResult,
+	ProcessingStep,
 	ProductSearchResponse,
 	ReceiptListFilters,
 	ReceiptRow,
@@ -128,8 +130,29 @@ export const api = {
 		);
 	},
 
+	/** Proposes how to turn and crop a photo. The reduced preview is not stored. */
+	suggestPhotoEdit(preview: Blob): Promise<PhotoEdit> {
+		return request<PhotoEdit>('/images/suggest-edit', {
+			method: 'POST',
+			headers: { 'Content-Type': preview.type },
+			body: preview
+		});
+	},
+
 	getUiConfig(): Promise<UiConfig> {
 		return request<UiConfig>('/system/ui-config');
+	},
+
+	getModelContext(): Promise<{ context_size: number | null }> {
+		return request('/system/model-context');
+	},
+
+	getReadingQuality(): Promise<{ hint: boolean; receipts: number; corrected: number }> {
+		return request('/system/reading-quality');
+	},
+
+	resetReadingQuality(): Promise<void> {
+		return request('/system/reading-quality', { method: 'DELETE' });
 	},
 
 	getStatistics(weeks = 12, collectionId?: string): Promise<ReceiptStatistics> {
@@ -168,7 +191,8 @@ export const api = {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				llm: body.llm,
-				allow_registration: body.allow_registration
+				allow_registration: body.allow_registration,
+				test_mode: body.test_mode
 			})
 		});
 	},
@@ -250,7 +274,7 @@ export const api = {
 	reviewVAT(
 		receiptId: string,
 		taxId: string,
-		action: 'use' | 'remember' | 'restore' | 'correct' | 'resolve' | 'unknown',
+		action: 'use' | 'remember' | 'restore' | 'correct' | 'resolve' | 'unknown' | 'other' | 'delete',
 		rate?: string
 	): Promise<void> {
 		return request<void>(`/receipts/${receiptId}/taxes/${taxId}/review`, {
@@ -258,6 +282,10 @@ export const api = {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ action, rate })
 		});
+	},
+
+	getImageSteps(id: string): Promise<ProcessingStep[]> {
+		return request<ProcessingStep[]>(`/images/${encodeURIComponent(id)}/steps`);
 	},
 
 	getReceipt(id: string): Promise<ReceiptWithDetails> {

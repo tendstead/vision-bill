@@ -11,9 +11,11 @@ const original = {
 		provider: 'openai',
 		host: 'http://saved.example/v1',
 		model_name: 'original',
-		temperature: 0
+		temperature: 0,
+		context_size: 16384
 	},
-	allow_registration: false
+	allow_registration: false,
+	test_mode: false
 };
 
 afterEach(() => {
@@ -107,4 +109,47 @@ it('explains that testing credentials at a changed endpoint requires a restart',
 		screen.getByText(/Restart the server to test the configured credentials at this endpoint/)
 	).toBeDefined();
 	expect(screen.queryByText(/Credentials rejected/)).toBeNull();
+});
+
+it('turns test mode on only after saving', async () => {
+	const fetch = renderSettings([]);
+	const option = (await screen.findByRole('checkbox', {
+		name: /Store processing steps/
+	})) as HTMLInputElement;
+	expect(option.checked).toBe(false);
+	await fireEvent.click(option);
+	expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await screen.findByText('Settings saved.');
+	const save = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+	expect(JSON.parse(String(save?.[1]?.body)).test_mode).toBe(true);
+});
+
+it('offers the context size only for Ollama', async () => {
+	const fetch = renderSettings([]);
+	const provider = await screen.findByRole('combobox', { name: /Provider/ });
+	expect(screen.queryByRole('spinbutton', { name: /Context size/ })).toBeNull();
+	await fireEvent.change(provider, { target: { value: 'ollama' } });
+	const size = screen.getByRole<HTMLInputElement>('spinbutton', { name: /Context size/ });
+	expect(size.value).toBe('16384');
+	await fireEvent.input(size, { target: { value: '32768' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+	expect(JSON.parse(String(put?.[1]?.body)).llm.context_size).toBe(32768);
+});
+
+it('warns when the context size may be too small', async () => {
+	renderSettings([{ id: 'original', image_input: 'supported', context_size: 8192 }]);
+	const provider = await screen.findByRole('combobox', { name: /Provider/ });
+	expect(screen.queryByText(/16384 is recommended/)).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Test LLM connection' }));
+	await screen.findByText(/The model server uses a context size of 8192 tokens/);
+
+	await fireEvent.change(provider, { target: { value: 'ollama' } });
+	expect(screen.queryByText(/16384 is recommended/)).toBeNull();
+	const size = screen.getByRole('spinbutton', { name: /Context size/ });
+	await fireEvent.input(size, { target: { value: '4096' } });
+	expect(screen.getByText(/The context size is 4096 tokens/)).toBeDefined();
+	await fireEvent.input(size, { target: { value: '0' } });
+	expect(screen.getByText(/Ollama chooses the context size itself/)).toBeDefined();
 });

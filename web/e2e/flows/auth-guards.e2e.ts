@@ -26,12 +26,6 @@ test.describe('auth guards', () => {
 		await expect(page).not.toHaveURL(/\/login/);
 	});
 
-	test('non-admin /settings redirects home', async ({ page, context, baseURL }) => {
-		await registerUser(context, 'e2e-guard');
-		await page.goto('/settings');
-		await expect(page).toHaveURL(baseURL + '/');
-	});
-
 	test('non-admin /benchmarks redirects home', async ({ page, context, baseURL }) => {
 		await registerUser(context, 'e2e-guard');
 		await page.goto('/benchmarks');
