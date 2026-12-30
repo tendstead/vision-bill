@@ -6,6 +6,7 @@ services:
     env_file:
       - .env
     environment:
+      VB_PHOTO_WORKER: "1"
       PG__HOST: db
       PG__PORT: "5432"
     ports:
@@ -14,6 +15,7 @@ services:
       - "host.docker.internal:host-gateway"
     networks:
       - postgres_net
+      - photos
     depends_on:
       db:
         condition: service_healthy
@@ -22,6 +24,20 @@ services:
       - ./server_data/uploads:/app/uploads
       - ./server_data/uploads_tmp:/app/uploads_tmp
       - ./server_data/config:/app/config
+
+  photo-worker:
+    build: ./experiments/orientation
+    restart: unless-stopped
+    networks: [photos]
+    read_only: true
+    cap_drop: [ALL]
+    cpus: 2
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
 
   db:
     image: postgres:18
@@ -71,6 +87,8 @@ volumes:
   db_data:
 
 networks:
+  photos:
+    internal: true
   postgres_net:
     name: postgres_net
     driver: bridge

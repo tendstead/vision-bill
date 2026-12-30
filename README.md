@@ -26,6 +26,24 @@ docker compose up -d
 
 Sign in at `http://localhost:8080`. By default, self-service registration is open; alternatively set `AUTH__BOOTSTRAP_USERNAME` / `AUTH__BOOTSTRAP_PASSWORD` in `.env` to have the first admin created on an empty database.
 
+### Photo processing
+
+Compose builds a private CPU worker from [the orientation tools](experiments/orientation/README.md).
+The build downloads and verifies the pinned PP-LCNet and UVDoc weights. At runtime the
+worker has no published port, internet access or receipt storage. The Go app forwards
+authenticated previews on the internal network. Allow up to two CPU cores and 1.5 GiB RAM.
+
+When you select a JPEG or PNG, the browser sends it for automatic rotation and
+straightening before upload. Open **Edit photo → Photo processing settings** to
+change the defaults on this device. Unwarping is off by default because it can
+clip the edges of long receipts. Review the result or restore the original before
+uploading. Only the chosen version is saved. Other formats, oversized images
+and worker failures leave the original available for upload.
+
+For standalone installations, enable `VB_PHOTO_WORKER=1` only with the private
+`photo-worker:8090` service on the same isolated network. Without this flag,
+the existing optional model-based rotation and crop suggestions remain available.
+
 ### ⚙️ Configuration
 The application persists its resolved settings in `/app/config/config.yaml`,
 which Docker stores on the host at `./server_data/config`. The file is created

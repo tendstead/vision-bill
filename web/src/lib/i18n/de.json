@@ -121,7 +121,7 @@
 		"applyNow": "Auf aktuelles Foto anwenden",
 		"applyHint": "Eine Vorschau des Originals an das konfigurierte Modell senden. Prüfe Drehung und Zuschnitt vor dem Speichern.",
 		"undoSuggestion": "Vorschlag zurücknehmen",
-		"autoRunning": "Drehung und Zuschnitt werden ermittelt…",
+		"autoRunning": "Foto wird angepasst…",
 		"autoFailed": "Kein zuverlässiger Vorschlag. Das Foto ist unverändert, du kannst es selbst bearbeiten.",
 		"autoUncropped": "Keine klaren Papierränder gefunden, zum Beispiel bei weißem Papier auf weißem Tisch. Das Foto ist nicht zugeschnitten; du kannst es selbst zuschneiden.",
 		"edit": "Foto bearbeiten",
@@ -134,7 +134,9 @@
 		"tr": "Oben rechts",
 		"bl": "Unten links",
 		"br": "Unten rechts",
-		"error": "Dieses Bild lässt sich hier nicht bearbeiten. Du kannst das Original hochladen."
+		"error": "Dieses Bild lässt sich hier nicht bearbeiten. Du kannst das Original hochladen.",
+		"original": "Original",
+		"cpuHint": "Bearbeitet das Original neu. Prüfe das Ergebnis vor dem Speichern."
 	},
 	"submission": {
 		"captureHint": "Langer Beleg? Füge bis zu 10 scharfe Nahaufnahmen desselben Belegs hinzu. Ordne sie von oben nach unten mit einigen überlappenden Zeilen an. Kopf und Gesamtbetrag müssen enthalten sein.",
@@ -481,7 +483,13 @@
 			"autoLineTotals": "Zeilensummen automatisch berechnen",
 			"autoLineTotalsHint": "Eine Änderung von Menge, Einzelpreis oder Pfand aktualisiert die Summe der Position.",
 			"autoAdjustPhotos": "Fotos automatisch drehen und zuschneiden",
-			"autoAdjustPhotosHint": "Das eingestellte Modell schlägt für jedes neue Foto Drehung und Zuschnitt vor. Prüfe die Vorschau vor dem Hochladen."
+			"autoAdjustPhotosHint": "Das eingestellte Modell schlägt für jedes neue Foto Drehung und Zuschnitt vor. Prüfe die Vorschau vor dem Hochladen.",
+			"autoRotate": "Automatisch drehen",
+			"autoRotateHint": "Um 90°, 180° oder 270° drehen.",
+			"deskew": "Gerade richten",
+			"deskewHint": "Textzeilen bis 15° ausrichten.",
+			"unwarp": "Entzerren",
+			"unwarpHint": "Perspektive und Wölbung korrigieren. Ränder prüfen."
 		},
 		"loadError": "Einstellungen konnten nicht geladen werden.",
 		"saveError": "Einstellungen konnten nicht gespeichert werden.",

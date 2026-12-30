@@ -10,7 +10,14 @@
 	import { queryKeys } from '$lib/query/keys';
 	import { snackbar } from '$lib/ui/snackbar.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
-	import { decodePhoto, previewPhoto, renderEdit, type PhotoEdit } from '$lib/photo-edit';
+	import { correct, stages } from '$lib/cpu';
+	import {
+		FULL_PHOTO,
+		decodePhoto,
+		previewPhoto,
+		renderEdit,
+		type PhotoEdit
+	} from '$lib/photo-edit';
 	import { contextNeed, suggestedContext } from '$lib/model-context';
 	import { getPreference } from '$lib/preferences';
 	import PhotoEditor from './PhotoEditor.svelte';
@@ -29,6 +36,8 @@
 
 	type Photo = {
 		original: File;
+		base?: File;
+		summary?: string;
 		file: File;
 		url: string;
 		edit?: PhotoEdit;
@@ -37,7 +46,15 @@
 	let photos = $state<Photo[]>([]);
 	let editing = $state<Photo>();
 
-	function applyEdit(photo: Photo, file: File, edit: PhotoEdit) {
+	function applyEdit(
+		photo: Photo,
+		file: File,
+		edit: PhotoEdit,
+		base = photo.original,
+		summary = ''
+	) {
+		photo.base = base;
+		photo.summary = summary;
 		const url = URL.createObjectURL(file);
 		URL.revokeObjectURL(photo.url);
 		photo.file = file;
@@ -50,12 +67,17 @@
 	let adjusting = $derived(photos.some((photo) => photo.adjusting === 'waiting'));
 	let adjustQueue = Promise.resolve();
 
-	function adjust(photo: Photo) {
+	function adjust(photo: Photo, flags: string) {
 		photo.adjusting = 'waiting';
 		// One photo at a time: the model server also has to serve analyses.
 		adjustQueue = adjustQueue.then(async () => {
 			if (!photos.includes(photo)) return;
 			try {
+				if (flags) {
+					const { file, summary } = await correct(photo.original, flags);
+					if (photos.includes(photo)) applyEdit(photo, file, FULL_PHOTO, file, summary);
+					return;
+				}
 				const image = await decodePhoto(photo.original);
 				const edit = await api.suggestPhotoEdit(await previewPhoto(image));
 				const file = await renderEdit(photo.original, image, edit);
@@ -117,8 +139,12 @@
 			...photos,
 			...next.map((file) => ({ original: file, file, url: URL.createObjectURL(file) }))
 		];
-		if (getPreference('autoAdjustPhotos'))
-			photos.slice(photos.length - next.length).forEach(adjust);
+		const flags = uiConfig.data?.photo_worker ? stages() : '';
+		if (
+			flags ||
+			(uiConfig.data && !uiConfig.data.photo_worker && getPreference('autoAdjustPhotos'))
+		)
+			photos.slice(photos.length - next.length).forEach((photo) => adjust(photo, flags));
 		queued = null;
 		uploadError = '';
 	}
@@ -245,8 +271,11 @@
 			<PhotoEditor
 				original={photo.original}
 				initial={photo.edit}
+				start={photo.base ?? photo.original}
+				initialSummary={photo.summary ?? ''}
+				cpu={!!uiConfig.data?.photo_worker}
 				cancel={() => (editing = undefined)}
-				apply={(file, edit) => applyEdit(photo, file, edit)}
+				apply={(file, edit, base, summary) => applyEdit(photo, file, edit, base, summary)}
 			/>
 		{/if}
 		<!-- Dropzone / preview -->
@@ -263,6 +292,9 @@
 					<div class="min-w-0 w-full sm:w-auto sm:flex-1">
 						<p class="truncate text-sm font-medium">{index + 1}. {photo.file.name}</p>
 						<p class="text-xs text-on-surface-variant">{formatSize(photo.file.size)}</p>
+						{#if photo.summary}<p class="text-sm font-semibold text-primary">
+								{photo.summary}
+							</p>{/if}
 						{#if photo.adjusting}
 							<p
 								class="text-xs {photo.adjusting === 'failed'

@@ -6,6 +6,7 @@
 	import { t } from '$lib/i18n';
 	import { queryClient } from '$lib/query/client';
 	import { queryKeys } from '$lib/query/keys';
+	import PhotoPreferences from '$lib/ui/PhotoPreferences.svelte';
 	import DevicePreference from '$lib/ui/DevicePreference.svelte';
 	import ReceiptTour from './ReceiptTour.svelte';
 	import { RECOMMENDED_CONTEXT } from '$lib/model-context';
@@ -13,6 +14,14 @@
 
 	const personalOnly = $derived($session !== 'loading' && $session !== null && !$session.is_admin);
 
+	const uiConfig = createQuery(
+		() => ({
+			queryKey: queryKeys.uiConfig(),
+			queryFn: () => api.getUiConfig(),
+			staleTime: Infinity
+		}),
+		() => queryClient
+	);
 	const settings = createQuery(
 		() => ({
 			queryKey: queryKeys.settings(),
@@ -155,7 +164,7 @@
 		<legend class="px-1 font-semibold">{$t('settings.device.title')}</legend>
 		<div class="mt-2 space-y-4">
 			<DevicePreference name="autoLineTotals" />
-			<DevicePreference name="autoAdjustPhotos" />
+			{#if uiConfig.data}<PhotoPreferences cpu={!!uiConfig.data.photo_worker} />{/if}
 		</div>
 	</fieldset>
 

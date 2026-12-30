@@ -42,6 +42,7 @@ func (s *Server) imageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+base, s.authed(s.listImages))
 	mux.HandleFunc("POST "+base+"/analyze", s.authed(s.analyzePending))
 	mux.HandleFunc("POST "+base+"/suggest-edit", s.authed(s.suggestEdit))
+	mux.HandleFunc("POST "+base+"/correct", s.authed(s.cpuCorrect))
 	mux.HandleFunc("GET "+base+"/{image_id}", s.authed(s.getImage))
 	mux.HandleFunc("GET "+base+"/{image_id}/steps", s.authed(s.getImageSteps))
 	mux.HandleFunc("GET "+base+"/{image_id}/file", s.authed(s.getImageFile))

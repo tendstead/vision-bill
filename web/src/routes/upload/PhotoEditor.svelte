@@ -3,8 +3,10 @@
 	import { RotateCcw, RotateCw, Settings, ExternalLink } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { Modal } from '@tendstead/ui';
-	import DevicePreference from '$lib/ui/DevicePreference.svelte';
+	import PhotoPreferences from '$lib/ui/PhotoPreferences.svelte';
 	import { api } from '$lib/api/client';
+
+	import { correct } from '$lib/cpu';
 	import { t } from '$lib/i18n';
 	import {
 		decodePhoto,
@@ -19,29 +21,49 @@
 
 	let {
 		original,
+		start,
+		initialSummary,
+		cpu,
 		initial,
 		cancel,
 		apply
 	}: {
+		cpu: boolean;
 		original: File;
+		start: File;
+		initialSummary: string;
 		initial?: PhotoEdit;
 		cancel: () => void;
-		apply: (file: File, edit: PhotoEdit) => void;
+		apply: (file: File, edit: PhotoEdit, base: File, summary: string) => void;
 	} = $props();
 	let settingsOpen = $state(false);
 	let trigger = $state<HTMLButtonElement>();
 	let suggesting = $state(false);
 	let failed = $state(false);
-	let previousEdit = $state<PhotoEdit>();
+	let base = $state<File>()!;
+	let summary = $state('');
+	let previousEdit = $state<{
+		edit: PhotoEdit;
+		base: File;
+		summary: string;
+		image: HTMLImageElement;
+	}>();
 
 	async function suggest() {
 		suggesting = true;
 		failed = false;
 		try {
-			const suggestion = await api.suggestPhotoEdit(await previewPhoto(image));
+			const result = cpu ? await correct(original) : { file: original, summary: '' };
+			const decoded = await decodePhoto(result.file);
+			const nextEdit = cpu
+				? { ...FULL_PHOTO }
+				: await api.suggestPhotoEdit(await previewPhoto(decoded));
 			if (!settingsOpen || !dialog.isConnected) return;
-			previousEdit = $state.snapshot(edit);
-			edit = suggestion;
+			previousEdit = { edit: $state.snapshot(edit), base, image, summary };
+			base = result.file;
+			summary = result.summary;
+			image = decoded;
+			edit = nextEdit;
 			error = '';
 			settingsOpen = false;
 		} catch {
@@ -53,7 +75,7 @@
 
 	let dialog: HTMLDialogElement;
 	let preview: HTMLCanvasElement = $state()!;
-	let image!: HTMLImageElement;
+	let image = $state<HTMLImageElement>()!;
 	let edit = $state({ ...FULL_PHOTO });
 	let ready = $state(false);
 	let saving = $state(false);
@@ -63,7 +85,9 @@
 	onMount(() => {
 		dialog.showModal();
 		edit = { ...(initial ?? FULL_PHOTO) };
-		decodePhoto(original)
+		base = start;
+		summary = initialSummary;
+		decodePhoto(start)
 			.then((decoded) => {
 				image = decoded;
 				ready = true;
@@ -113,8 +137,8 @@
 		const settings = $state.snapshot(edit);
 		saving = true;
 		try {
-			const file = await renderEdit(original, image, settings);
-			if (dialog.isConnected) apply(file, settings);
+			const file = await renderEdit(base, image, settings);
+			if (dialog.isConnected) apply(file, settings, base, summary);
 		} catch (cause) {
 			error = cause instanceof PhotoTooLargeError ? 'submission.limits' : 'photoEditor.error';
 		} finally {
@@ -210,11 +234,24 @@
 			</button>
 		</div>
 	{/if}
+	{#if summary}<p class="text-center text-sm text-primary">{summary}</p>{/if}
+	{#if base && base !== original}<button
+			class="block mx-auto min-h-11 text-primary"
+			disabled={saving}
+			onclick={async () => {
+				const decoded = await decodePhoto(original);
+				previousEdit = { edit: $state.snapshot(edit), base, image, summary };
+				base = original;
+				image = decoded;
+				edit = { ...FULL_PHOTO };
+				summary = '';
+			}}>{$t('photoEditor.original')}</button
+		>{/if}
 	{#if previousEdit}
 		<button
 			class="block mx-auto min-h-11 text-primary"
 			onclick={() => {
-				if (previousEdit) edit = previousEdit;
+				if (previousEdit) ({ edit, base, image, summary } = previousEdit);
 				previousEdit = undefined;
 			}}
 		>
@@ -254,9 +291,11 @@
 		bind:open={settingsOpen}
 		returnFocus={trigger}
 	>
-		<DevicePreference name="autoAdjustPhotos" />
+		<PhotoPreferences {cpu} />
 		<div class="my-4 border-y border-outline-variant py-4">
-			<p class="text-sm text-on-surface-variant" id="suggest-hint">{$t('photoEditor.applyHint')}</p>
+			<p class="text-sm text-on-surface-variant" id="suggest-hint">
+				{$t(cpu ? 'photoEditor.cpuHint' : 'photoEditor.applyHint')}
+			</p>
 			<button
 				class="mt-3 min-h-11 rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
 				type="button"
@@ -272,7 +311,7 @@
 		</div>
 		<a
 			class="inline-flex min-h-11 items-center gap-2 text-sm text-primary hover:underline"
-			href={resolve('/settings#autoAdjustPhotos')}
+			href={cpu ? resolve('/settings#photo-processing') : resolve('/settings#autoAdjustPhotos')}
 			target="_blank"
 			rel="noopener"
 		>

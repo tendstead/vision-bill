@@ -206,3 +206,44 @@ test.describe('upload page', () => {
 		await expect(page.getByText('Unsupported image type')).toBeVisible({ timeout: 15_000 });
 	});
 });
+
+test('CPU photo edits use the selected stages and preserve the original on failure', async ({
+	page,
+	context
+}) => {
+	await registerUser(context, 'e2e-cpu');
+	await page.route('**/api/v1/system/ui-config', (route) =>
+		route.fulfill({
+			json: { photo_worker: true, registration_open: true, bypass_review_default: false }
+		})
+	);
+	const calls: string[] = [];
+	await page.route('**/images/correct?*', async (route) => {
+		const stages = new URL(route.request().url()).searchParams.get('stages')!;
+		calls.push(stages);
+		if (stages === 'rdu') return route.fulfill({ status: 503 });
+		await route.fulfill({
+			status: 200,
+			body: route.request().postDataBuffer()!,
+			contentType: 'image/png',
+			headers: { 'X-Deskew': '2' }
+		});
+	});
+	await page.goto('/upload');
+	const fixture = await loadFixture('a');
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles({ name: 'sample.png', mimeType: fixture.mimeType, buffer: fixture.bytes });
+	await expect(page.getByText('2° ↺')).toBeVisible();
+	await page.getByRole('button', { name: 'Edit photo' }).click();
+	await page.getByRole('button', { name: 'Photo processing settings' }).click();
+	await page.getByLabel('Unwarp').check();
+	await page.getByRole('button', { name: 'Apply to current photo' }).click();
+	await expect(page.getByRole('alert')).toBeVisible();
+	await page.getByRole('button', { name: 'Return to editor' }).click();
+	await page.getByRole('button', { name: 'Original', exact: true }).click();
+	await page.getByRole('button', { name: 'Apply', exact: true }).click();
+	await expect(page.getByAltText('sample.png')).toBeVisible();
+	expect(calls).toEqual(['rd', 'rdu']);
+});

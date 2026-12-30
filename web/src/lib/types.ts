@@ -157,6 +157,7 @@ export interface User {
 
 /** Safe server-side defaults that affect browser workflow. */
 export interface UiConfig {
+	photo_worker?: boolean;
 	bypass_review_default: boolean;
 	registration_open: boolean;
 }

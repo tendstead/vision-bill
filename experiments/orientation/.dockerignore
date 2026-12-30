@@ -1,0 +1,5 @@
+*
+!requirements.txt
+!worker.py
+!deskew.py
+!serve.py

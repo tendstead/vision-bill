@@ -121,7 +121,7 @@
 		"applyNow": "Apply to current photo",
 		"applyHint": "Send a preview of the original to the configured model. Review the suggested rotation and crop before saving.",
 		"undoSuggestion": "Undo suggestion",
-		"autoRunning": "Finding rotation and crop…",
+		"autoRunning": "Adjusting photo…",
 		"autoFailed": "No reliable suggestion. The photo is unchanged; you can edit it yourself.",
 		"autoUncropped": "No clear paper edges found, for example with white paper on a white table. The photo is not cropped; you can crop it yourself.",
 		"edit": "Edit photo",
@@ -134,7 +134,9 @@
 		"tr": "Top right",
 		"bl": "Bottom left",
 		"br": "Bottom right",
-		"error": "Cannot edit this image here. You can still upload the original."
+		"error": "Cannot edit this image here. You can still upload the original.",
+		"original": "Original",
+		"cpuHint": "Starts from the original. Review the result before saving."
 	},
 	"submission": {
 		"captureHint": "Long receipt? Add up to 10 clear close-up photos of the same receipt. Arrange them from top to bottom, with a few overlapping rows. Include the header and total.",
@@ -481,7 +483,13 @@
 			"autoLineTotals": "Calculate line totals automatically",
 			"autoLineTotalsHint": "Changing the quantity, unit price or deposit of an item updates its total.",
 			"autoAdjustPhotos": "Rotate and crop photos automatically",
-			"autoAdjustPhotosHint": "The configured model suggests a rotation and crop for each new photo. Check the preview before uploading."
+			"autoAdjustPhotosHint": "The configured model suggests a rotation and crop for each new photo. Check the preview before uploading.",
+			"autoRotate": "Auto-rotate",
+			"autoRotateHint": "Correct 90°, 180° and 270° turns.",
+			"deskew": "Straighten",
+			"deskewHint": "Align printed text up to 15°.",
+			"unwarp": "Unwarp",
+			"unwarpHint": "Correct perspective and curves. Check for missing edges."
 		},
 		"loadError": "Could not load settings.",
 		"saveError": "Could not save settings.",

@@ -79,6 +79,7 @@ func (s *Server) uiConfig(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]bool{
 		"bypass_review_default": c.Images.BypassReviewDefault,
 		"registration_open":     c.Auth.AllowRegistration,
+		"photo_worker":          photoWorkerEnabled(),
 	}
 	if s.opts.Files != nil {
 		out["heic_supported"] = s.opts.Files.HEICSupported()
