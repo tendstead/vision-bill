@@ -106,3 +106,16 @@ completion time and private submission reference for counting and deletion.
 These records are deleted with the submission. Each write removes up to 100
 expired samples. Idle installations can retain older records until writes resume.
 The API returns only aggregates. Historical requests are never replayed.
+
+### Optional private monitoring
+
+Set `TENDSTEAD_METRICS_ADDR` to an explicit loopback or private IP and port
+to serve Prometheus metrics at `/metrics` on a separate listener. Leave it
+unset to disable instrumentation. Use an address reachable only by the
+collector. This endpoint has no authentication. Do not expose it through
+the public proxy. Wildcard binds and hostnames are rejected.
+
+The shared Tendstead backend reports Go runtime metrics, active requests,
+HTTP status classes and request durations. Routes use registered patterns
+when available. Query strings and raw request paths are excluded. Listener
+failure logs a warning and leaves the application running.
