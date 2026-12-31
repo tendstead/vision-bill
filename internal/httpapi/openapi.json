@@ -2490,6 +2490,86 @@
     }
    }
   },
+  "/api/v1/system/analysis-stats": {
+   "get": {
+    "tags": [
+     "System"
+    ],
+    "summary": "Admin analysis performance over the last 30 days",
+    "description": "Counts observed analysis attempts separately from distinct submissions. Durations measure the analysis call, excluding queue and persistence. Percentiles are null without samples.",
+    "operationId": "get_analysis_stats",
+    "responses": {
+     "200": {
+      "description": "Aggregate performance",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "submissions",
+          "attempts",
+          "analyzed",
+          "timed_out",
+          "failed",
+          "unreadable",
+          "cancelled",
+          "median_ms",
+          "p95_ms"
+         ],
+         "properties": {
+          "submissions": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "attempts": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "analyzed": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "timed_out": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "failed": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "unreadable": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "cancelled": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "median_ms": {
+           "type": [
+            "number",
+            "null"
+           ],
+           "minimum": 0
+          },
+          "p95_ms": {
+           "type": [
+            "number",
+            "null"
+           ],
+           "minimum": 0
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Admin required"
+     }
+    }
+   }
+  },
   "/api/v1/system/reading-quality": {
    "get": {
     "tags": [

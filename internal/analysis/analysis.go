@@ -102,7 +102,9 @@ func (s *Service) Analyse(ctx context.Context, imageID, model string, parts []do
 	// inference slot: a busy server must delay an analysis, never time it out.
 	var receipt *domain.Receipt
 	record := s.recorder(ctx, imageID)
+	var started time.Time
 	err := s.Inference(ctx, func(ctx context.Context) error {
+		started = time.Now()
 		ctx, cancel := context.WithTimeout(ctx, s.Provider.Timeout())
 		defer cancel()
 		images, err := s.LoadImages(ctx, parts)
@@ -116,8 +118,14 @@ func (s *Service) Analyse(ctx context.Context, imageID, model string, parts []do
 		receipt = a.Receipt
 		return nil
 	})
+	elapsed := time.Since(started)
 	if err != nil {
 		err = s.mapErr(err)
+	}
+	if !started.IsZero() && imageID != "" {
+		s.recordTiming(ctx, imageID, elapsed, err)
+	}
+	if err != nil {
 		if record != nil {
 			record("failed", map[string]any{"error": err.Error()})
 		}
@@ -215,5 +223,31 @@ func (s *Service) DeleteFiles(img *domain.ImageRow) {
 		if p.ImagePath != "" {
 			s.Files.Delete(p.ImagePath)
 		}
+	}
+}
+
+// recordTiming is best effort. A statistics outage must never cause a retry.
+func (s *Service) recordTiming(ctx context.Context, id string, elapsed time.Duration, err error) {
+	st := s.Store()
+	if st == nil {
+		return
+	}
+	outcome := "analyzed"
+	var timeout *llm.TimeoutError
+	var unreadable *llm.UnreadableError
+	switch {
+	case errors.As(err, &timeout):
+		outcome = "timed_out"
+	case errors.As(err, &unreadable):
+		outcome = "unreadable"
+	case errors.Is(err, context.Canceled):
+		outcome = "cancelled"
+	case err != nil:
+		outcome = "failed"
+	}
+	measure, cancel := context.WithTimeout(context.WithoutCancel(ctx), 250*time.Millisecond)
+	defer cancel()
+	if st.RecordAnalysis(measure, id, outcome, elapsed) != nil {
+		s.log().Warn("Could not save analysis timing")
 	}
 }
