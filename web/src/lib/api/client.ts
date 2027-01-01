@@ -152,6 +152,13 @@ interface HabitMetric {
 	label?: string;
 	receipts: number;
 	distinct_days?: number;
+	history?: {
+		up: number;
+		down: number;
+		flat: number;
+		percent: string;
+		points: { date: string; price: string; store: string }[];
+	};
 	amount: string;
 }
 

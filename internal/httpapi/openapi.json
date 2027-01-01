@@ -1267,6 +1267,55 @@
              "amount": {
               "type": "string"
              },
+             "history": {
+              "type": "object",
+              "description": "Quantity-weighted daily unit prices. Counts cover every consecutive pair. Beyond twelve dates only the first and last six are listed.",
+              "required": [
+               "up",
+               "down",
+               "flat",
+               "percent",
+               "points"
+              ],
+              "properties": {
+               "up": {
+                "type": "integer"
+               },
+               "down": {
+                "type": "integer"
+               },
+               "flat": {
+                "type": "integer"
+               },
+               "percent": {
+                "type": "string"
+               },
+               "points": {
+                "type": "array",
+                "maxItems": 12,
+                "items": {
+                 "type": "object",
+                 "required": [
+                  "date",
+                  "price",
+                  "store"
+                 ],
+                 "properties": {
+                  "date": {
+                   "type": "string",
+                   "format": "date"
+                  },
+                  "price": {
+                   "type": "string"
+                  },
+                  "store": {
+                   "type": "string"
+                  }
+                 }
+                }
+               }
+              }
+             },
              "distinct_days": {
               "type": "integer"
              }

@@ -39,22 +39,22 @@ func TestHabitComparisons(t *testing.T) {
 		}
 	}
 	check(HabitFilter{Mode: "frequency", Weeks: 2},
-		HabitRow{"EUR", "mean_receipt", "", 5, "4.00", 4}, HabitRow{"EUR", "mean_gap_days", "", 5, "2.67", 4},
-		HabitRow{"USD", "mean_receipt", "", 1, "100.00", 1})
+		HabitRow{"EUR", "mean_receipt", "", 5, "4.00", 4, nil}, HabitRow{"EUR", "mean_gap_days", "", 5, "2.67", 4, nil},
+		HabitRow{"USD", "mean_receipt", "", 1, "100.00", 1, nil})
 	check(HabitFilter{Mode: "stores", Weeks: 2, Merchants: []string{"B"}},
-		HabitRow{"EUR", "store_total", "B", 2, "14.00", 2}, HabitRow{"EUR", "store_mean_receipt", "B", 2, "7.00", 2})
+		HabitRow{"EUR", "store_total", "B", 2, "14.00", 2, nil}, HabitRow{"EUR", "store_mean_receipt", "B", 2, "7.00", 2, nil})
 	check(HabitFilter{Mode: "unusual", Weeks: 2},
-		HabitRow{"EUR", "median_positive_receipt", "", 5, "3.00", 4}, HabitRow{"EUR", "high_receipt", "B", 1, "10.00", 1})
+		HabitRow{"EUR", "median_positive_receipt", "", 5, "3.00", 4, nil}, HabitRow{"EUR", "high_receipt", "B", 1, "10.00", 1, nil})
 	check(HabitFilter{Mode: "unusual", Weeks: 2, MinTotal: "2.00"})
 	check(HabitFilter{Mode: "period", DateFrom: "2026-03-01", DateTo: "2026-03-10"},
-		HabitRow{"EUR", "period_first_total", "2026-03-01 to 2026-03-05", 4, "10.00", 3},
-		HabitRow{"EUR", "period_second_total", "2026-03-06 to 2026-03-10", 1, "10.00", 1},
-		HabitRow{"EUR", "period_second_minus_first", "", 5, "0.00", 4},
-		HabitRow{"USD", "period_first_total", "2026-03-01 to 2026-03-05", 0, "0.00", 0},
-		HabitRow{"USD", "period_second_total", "2026-03-06 to 2026-03-10", 1, "100.00", 1})
+		HabitRow{"EUR", "period_first_total", "2026-03-01 to 2026-03-05", 4, "10.00", 3, nil},
+		HabitRow{"EUR", "period_second_total", "2026-03-06 to 2026-03-10", 1, "10.00", 1, nil},
+		HabitRow{"EUR", "period_second_minus_first", "", 5, "0.00", 4, nil},
+		HabitRow{"USD", "period_first_total", "2026-03-01 to 2026-03-05", 0, "0.00", 0, nil},
+		HabitRow{"USD", "period_second_total", "2026-03-06 to 2026-03-10", 1, "100.00", 1, nil})
 	check(HabitFilter{Mode: "period", Receipts: 1})
 	check(HabitFilter{Mode: "period", Receipts: 2, Merchants: []string{"B"}},
-		HabitRow{"EUR", "period_first_total", "2026-03-03 to 2026-03-05", 1, "4.00", 1},
-		HabitRow{"EUR", "period_second_total", "2026-03-06 to 2026-03-09", 1, "10.00", 1},
-		HabitRow{"EUR", "period_second_minus_first", "", 2, "6.00", 2})
+		HabitRow{"EUR", "period_first_total", "2026-03-03 to 2026-03-05", 1, "4.00", 1, nil},
+		HabitRow{"EUR", "period_second_total", "2026-03-06 to 2026-03-09", 1, "10.00", 1, nil},
+		HabitRow{"EUR", "period_second_minus_first", "", 2, "6.00", 2, nil})
 }

@@ -432,6 +432,45 @@
 					</details>
 				{/if}
 				<p class="mt-2 whitespace-pre-wrap break-words">{result.verdict}</p>
+				{#each result.metrics?.filter((m) => m.history) ?? [] as metric, i (i)}
+					{#if metric.history}
+						{@const h = metric.history}
+						{@const omitted = (metric.distinct_days ?? 0) - h.points.length}
+						<details
+							open={i === 0}
+							class="mt-3 rounded-xl border border-outline-variant p-3 text-sm"
+						>
+							<summary class="cursor-pointer font-medium wrap-anywhere"
+								>{metric.label} · {metric.currency} · {h.percent.startsWith('-') ||
+								h.percent === '0.00'
+									? ''
+									: '+'}{h.percent}%</summary
+							>
+							<p class="mt-2 text-on-surface-variant">
+								{$t('habits.path', { values: { up: h.up, down: h.down, flat: h.flat } })}
+							</p>
+							{#if metric.distinct_days === 2 && (h.up || h.down)}<p class="mt-2">
+									{$t('habits.sparse')}
+								</p>{/if}
+							<p class="mt-3 font-medium">{$t('habits.history')}</p>
+							<ol class="mt-1 divide-y divide-outline-variant tabular-nums">
+								{#each h.points as point, j (point.date)}
+									{#if j === 6 && omitted > 0}<li class="py-2 text-center text-on-surface-variant">
+											{$t('habits.gap', { values: { count: omitted } })}
+										</li>{/if}
+									<li class="flex flex-wrap gap-2 py-2">
+										<time datetime={point.date}>{point.date}</time><span
+											class="min-w-0 flex-1 wrap-anywhere text-on-surface-variant"
+											>{point.store || $t('habits.mixed')}</span
+										><span class="font-medium"
+											>{point.price.replace(/(\.\d{2}\d*?)0+$/, '$1')} {metric.currency}</span
+										>
+									</li>
+								{/each}
+							</ol>
+						</details>
+					{/if}
+				{/each}
 			{:else}<p class="mt-3">{$t('habits.empty')}</p>{/if}
 		{/if}
 	</div>

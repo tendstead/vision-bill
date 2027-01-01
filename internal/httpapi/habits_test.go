@@ -142,3 +142,16 @@ func TestHabitRequestLifecycle(t *testing.T) {
 		t.Fatal(w.Body)
 	}
 }
+
+func TestHabitPricePrompt(t *testing.T) {
+	h := &store.PriceHistory{Points: []store.PricePoint{{Date: "2026-03-01", Price: "1.7500", Store: "Mart 123456"}, {Date: "2026-03-02", Price: "2.0000", Store: "Shop"}}}
+	rows := []store.HabitRow{{Kind: "total", Currency: "EUR", Count: 2}, {Kind: "unit_price_change", Label: "Tea", Currency: "EUR", History: h}}
+	msgs, reduced, n := habitMessages(rows, store.HabitFilter{Mode: "prices", Weeks: 4}, 4096)
+	if reduced || n != 2 || len(msgs) != 2 {
+		t.Fatal(msgs)
+	}
+	data := msgs[1].Text
+	if !strings.Contains(data, "2026-03-01") || !strings.Contains(data, "1.7500") || strings.Contains(data, "123456") || h.Points[0].Store != "Mart 123456" || !strings.Contains(msgs[0].Text, "gradual") {
+		t.Fatal(msgs)
+	}
+}

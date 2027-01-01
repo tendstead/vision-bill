@@ -11,7 +11,7 @@ var comparisonQueries = map[string]string{
 }
 
 const comparisonTotals = `
- SELECT currency,'total' AS kind,'' AS label,count(*) AS n,sum(total)::text AS amount,count(DISTINCT date) AS days,0 AS priority
+ SELECT currency,'total' AS kind,'' AS label,count(*) AS n,sum(total)::text AS amount,count(DISTINCT date) AS days,NULL::jsonb AS history,0 AS priority
  FROM recent GROUP BY currency
  UNION ALL
  SELECT metrics.*, row_number() OVER () FROM (`

@@ -155,18 +155,22 @@ func (s *Store) HabitPreview(ctx context.Context, owner string, today time.Time,
 
 // HabitRow counts distinct receipts and shopping days even for repeated lines.
 type HabitRow struct {
-	Currency string `json:"currency"`
-	Kind     string `json:"group"`
-	Label    string `json:"label,omitempty"`
-	Count    int    `json:"receipts"`
-	Amount   string `json:"amount"`
-	Days     int    `json:"distinct_days,omitempty"`
+	Currency string        `json:"currency"`
+	Kind     string        `json:"group"`
+	Label    string        `json:"label,omitempty"`
+	Count    int           `json:"receipts"`
+	Amount   string        `json:"amount"`
+	Days     int           `json:"distinct_days,omitempty"`
+	History  *PriceHistory `json:"history,omitempty"`
 }
 
 // HabitRows retains a ninth row to signal omitted lower-ranked groups.
 func (s *Store) HabitRows(ctx context.Context, owner string, today time.Time, f HabitFilter) ([]HabitRow, error) {
 	if metrics, ok := comparisonQueries[f.Mode]; ok {
-		query := habitSelection + ", combined AS (" + comparisonTotals + metrics + ") metrics) SELECT currency,kind,label,n,amount,days FROM combined ORDER BY priority,currency"
+		if f.Mode != "prices" {
+			metrics = "SELECT m.*,NULL::jsonb FROM (" + metrics + ") m"
+		}
+		query := habitSelection + ", combined AS (" + comparisonTotals + metrics + ") metrics) SELECT currency,kind,label,n,amount,days,history FROM combined ORDER BY priority,currency"
 		rows, err := s.Pool.Query(ctx, query, f.args(owner, today))
 		if err != nil {
 			return nil, err
@@ -190,7 +194,7 @@ func (s *Store) HabitRows(ctx context.Context, owner string, today time.Time, f 
  CASE WHEN kind='item' THEN n END DESC,amount DESC,label) AS rank
  FROM groups
  )
- SELECT currency,kind,left(label,48),n,amount::text,CASE WHEN @recurring THEN days ELSE 0 END
+ SELECT currency,kind,left(label,48),n,amount::text,CASE WHEN @recurring THEN days ELSE 0 END,NULL::jsonb
  FROM ranked WHERE rank<=9
  ORDER BY (kind='total') DESC,(@recurring AND kind='item' AND days>1) DESC,rank,kind,currency`, f.args(owner, today))
 	if err != nil {

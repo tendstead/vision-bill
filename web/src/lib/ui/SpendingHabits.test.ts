@@ -236,3 +236,40 @@ it('selects exact products at different stores, without sending search terms for
 		group_products: true
 	});
 });
+
+it('shows dated prices even when the answer omits them', async () => {
+	const fetchMock = await setup();
+	await change('Analysis', 'prices');
+	await settle();
+	fetchMock.mockResolvedValueOnce(
+		Response.json({
+			count: 2,
+			reduced: false,
+			verdict: 'Price changed.',
+			metrics: [
+				{
+					group: 'unit_price_change',
+					label: 'Tea',
+					amount: '1.0000',
+					currency: 'EUR',
+					receipts: 2,
+					distinct_days: 2,
+					history: {
+						up: 1,
+						down: 0,
+						flat: 0,
+						percent: '50.00',
+						points: [
+							{ date: '2026-03-01', price: '2.0000', store: 'Mart' },
+							{ date: '2026-03-15', price: '3.0000', store: 'Shop' }
+						]
+					}
+				}
+			]
+		})
+	);
+	await fireEvent.click(screen.getByRole('button', { name: 'Analyse selection' }));
+	await settle();
+	expect(screen.getByText('2026-03-15')).toBeTruthy();
+	expect(screen.getByText(/Only two purchase dates/)).toBeTruthy();
+});
