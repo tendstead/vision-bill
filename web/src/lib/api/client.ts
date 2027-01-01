@@ -126,7 +126,17 @@ export interface HabitsFilter {
 	min_total?: string;
 	max_total?: string;
 	receipt_ids?: string[];
-	mode: 'habits' | 'savings' | 'recurring' | 'period' | 'stores' | 'frequency' | 'unusual';
+	mode:
+		| 'habits'
+		| 'savings'
+		| 'recurring'
+		| 'period'
+		| 'stores'
+		| 'frequency'
+		| 'unusual'
+		| 'prices'
+		| 'question';
+	question?: string;
 	locale: 'en' | 'de';
 }
 

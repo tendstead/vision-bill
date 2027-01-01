@@ -14,6 +14,8 @@
 	let from = $state('');
 	let to = $state('');
 	let mode = $state<HabitsFilter['mode']>('habits');
+	let question = $state('');
+	const missingQuestion = $derived(mode === 'question' && !question.trim());
 	let product = $state('');
 	let collection = $state('');
 	let category = $state('');
@@ -74,6 +76,7 @@
 		preview = undefined;
 		failed = false;
 		if (!$session) {
+			question = '';
 			options = undefined;
 			clearSelection();
 			return;
@@ -99,12 +102,15 @@
 	});
 
 	async function analyse() {
-		if (active || !preview?.count) return;
+		if (active || !preview?.count || missingQuestion) return;
 		reset();
 		const controller = new AbortController();
 		active = controller;
 		try {
-			const response = await api.analyseHabits(filter, controller.signal);
+			const response = await api.analyseHabits(
+				mode === 'question' ? { ...filter, question: question.trim() } : filter,
+				controller.signal
+			);
 			if (!controller.signal.aborted) result = response;
 		} catch (e) {
 			if (controller.signal.aborted) return;
@@ -123,13 +129,26 @@
 		<label class="block"
 			>{$t('habits.mode')}
 			<select class={field} bind:value={mode}>
-				{#each ['habits', 'savings', 'recurring', 'period', 'stores', 'frequency', 'unusual'] as value (value)}
+				{#each ['habits', 'savings', 'recurring', 'period', 'stores', 'frequency', 'unusual', 'prices', 'question'] as value (value)}
 					<option {value}>{$t('habits.' + (value === 'period' ? 'comparePeriod' : value))}</option>
 				{/each}
 			</select>
 		</label>
-		{#if ['period', 'stores', 'frequency', 'unusual'].includes(mode)}
+		{#if ['period', 'stores', 'frequency', 'unusual', 'prices', 'question'].includes(mode)}
 			<p class="text-on-surface-variant">{$t('habits.' + mode + 'Hint')}</p>
+		{/if}
+		{#if mode === 'question'}
+			<label class="block"
+				>{$t('habits.ask')}
+				<textarea
+					class={field}
+					rows="3"
+					maxlength="500"
+					required
+					bind:value={question}
+					oninput={reset}
+					placeholder={$t('habits.example')}></textarea>
+			</label>
 		{/if}
 		<div oninput={clearSelection} onchange={clearSelection} class="space-y-3">
 			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -270,7 +289,7 @@
 		{:else}
 			<button
 				type="button"
-				disabled={!preview?.count}
+				disabled={!preview?.count || missingQuestion}
 				onclick={analyse}
 				class="rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
 				>{$t('habits.action')}</button
@@ -298,9 +317,9 @@
 												>{metric.label}</span
 											>{/if}
 										<span class="block text-xs text-on-surface-variant"
-											>{metric.receipts}
-											{$t('habits.receipts')} · {metric.distinct_days ?? 0}
-											{$t('habits.days')}</span
+											>{$t('habits.observations', {
+												values: { receipts: metric.receipts, days: metric.distinct_days ?? 0 }
+											})}</span
 										>
 									</dt>
 									<dd class="font-medium tabular-nums">

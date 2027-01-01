@@ -7,6 +7,7 @@ var comparisonQueries = map[string]string{
 	"stores":    storeComparison,
 	"frequency": frequencyComparison,
 	"unusual":   unusualComparison,
+	"prices":    priceComparison,
 }
 
 const comparisonTotals = `

@@ -4116,9 +4116,17 @@
        "period",
        "stores",
        "frequency",
-       "unusual"
+       "unusual",
+       "prices",
+       "question"
       ],
       "default": "habits"
+     },
+     "question": {
+      "type": "string",
+      "description": "Required only for analysis in question mode. Omit from previews and all other modes.",
+      "minLength": 1,
+      "maxLength": 500
      },
      "locale": {
       "type": "string",

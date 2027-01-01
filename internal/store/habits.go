@@ -20,6 +20,7 @@ type HabitFilter struct {
 	MaxTotal     string   `json:"max_total"`
 	Product      string   `json:"product"`
 	Mode         string   `json:"mode"`
+	Question     string   `json:"question"`
 	Locale       string   `json:"locale"`
 	Merchants    []string `json:"merchants"`
 	ReceiptIDs   []string `json:"receipt_ids"`

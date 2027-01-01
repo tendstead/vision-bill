@@ -157,3 +157,50 @@ it('compares periods and exposes the calculated delta independently of the verdi
 	expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body)).mode).toBe('period');
 	expect(screen.getByText('0.00 EUR')).toBeTruthy();
 });
+
+it('keeps question drafts local until submission and clears stale answers', async () => {
+	const fetchMock = await setup();
+	await change('Analysis', 'question');
+	await settle();
+	const button = screen.getByRole('button') as HTMLButtonElement;
+	expect(button.disabled).toBe(true);
+	const question = 'Which store did I visit most?';
+	await input('Your question', question);
+	await settle();
+	expect(fetchMock).toHaveBeenCalledTimes(1);
+	expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).not.toHaveProperty('question');
+	fetchMock.mockResolvedValueOnce(Response.json({ count: 1, verdict: 'Market answer' }));
+	await fireEvent.click(button);
+	await settle();
+	expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toMatchObject({
+		mode: 'question',
+		question
+	});
+	expect(screen.getByText('Market answer')).toBeTruthy();
+	await input('Your question', 'Something else?');
+	expect(screen.queryByText('Market answer')).toBeNull();
+});
+
+it('labels a price observed on one receipt and one shopping day', async () => {
+	const fetchMock = await setup();
+	await change('Analysis', 'prices');
+	await settle();
+	fetchMock.mockResolvedValueOnce(
+		Response.json({
+			count: 2,
+			verdict: 'Stable',
+			metrics: [
+				{
+					group: 'first_day_unit_price',
+					currency: 'EUR',
+					amount: '2.5000',
+					receipts: 1,
+					distinct_days: 1
+				}
+			]
+		})
+	);
+	await fireEvent.click(screen.getByRole('button'));
+	await settle();
+	expect(screen.getByText('1 receipt · 1 day')).toBeTruthy();
+});
