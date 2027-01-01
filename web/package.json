@@ -44,11 +44,11 @@
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
-		"@lucide/svelte": "1.70.0",
+		"@lucide/svelte": "1.96.0",
 		"@melt-ui/svelte": "^0.86.6",
-		"@tanstack/svelte-query": "^6.1.48",
-		"@tendstead/ui": "0.1.1",
-		"chart.js": "^4.5.1",
+		"@tanstack/svelte-query": "^6.4.15",
+		"@tendstead/ui": "0.4.0",
+		"chart.js": "^4.6.4",
 		"svelte-chartjs": "^4.0.1",
 		"svelte-i18n": "^4.0.1"
 	},
