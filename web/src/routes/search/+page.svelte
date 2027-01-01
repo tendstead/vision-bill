@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { resolve } from '$app/paths';
-	import { t } from '$lib/i18n';
-	import { api } from '$lib/api/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { queryClient } from '$lib/query/client';
-	import { formatUnitPrice } from '$lib/ui/money';
-	import Icon from '$lib/ui/Icon.svelte';
+	import { t } from '#lib/i18n/index.ts';
+	import { api } from '#lib/api/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { formatUnitPrice } from '#lib/ui/money.ts';
+	import Icon from '#lib/ui/Icon.svelte';
 
 	let search = $state('');
 	let debounced = $state('');
@@ -125,7 +125,7 @@
 							</td>
 							<td class="min-w-40 p-3">
 								<a
-									href={resolve(`/receipts/${purchase.receipt_id}`)}
+									href={resolve('/receipts/[id]', { id: String(purchase.receipt_id) })}
 									class="font-medium text-primary hover:underline"
 								>
 									{purchase.description}

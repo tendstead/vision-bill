@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { api } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { t } from '$lib/i18n';
+	import { api } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { t } from '#lib/i18n/index.ts';
 	import ReceiptPhotoViewer from './ReceiptPhotoViewer.svelte';
 
 	let {
@@ -29,9 +29,10 @@
 			{#each Array.from({ length: count }, (_, i) => i) as index (index)}
 				<button
 					type="button"
-					class="min-h-11 rounded-lg border border-outline-variant px-3 text-sm"
-					class:bg-primary-container={part === index}
-					class:text-on-primary-container={part === index}
+					class={[
+						'min-h-11 rounded-lg border border-outline-variant px-3 text-sm',
+						{ 'bg-primary-container text-on-primary-container': part === index }
+					]}
 					aria-pressed={part === index}
 					onclick={() => (selected = index)}
 				>

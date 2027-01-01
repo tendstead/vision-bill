@@ -2,15 +2,15 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
-	import { session } from '$lib/auth';
-	import BenchmarkExperimentControls from '$lib/ui/BenchmarkExperimentControls.svelte';
-	import BenchmarkScoringControls from '$lib/ui/BenchmarkScoringControls.svelte';
-	import { defaultExperiment, experimentRequest } from '$lib/benchmark-experiments';
+	import { session } from '#lib/auth.ts';
+	import BenchmarkExperimentControls from '#lib/ui/BenchmarkExperimentControls.svelte';
+	import BenchmarkScoringControls from '#lib/ui/BenchmarkScoringControls.svelte';
+	import { defaultExperiment, experimentRequest } from '#lib/benchmark-experiments.ts';
 	import {
 		checksSomething,
 		NEW_BENCHMARK_SCORING,
 		type ScoringOptions
-	} from '$lib/benchmark-scoring';
+	} from '#lib/benchmark-scoring.ts';
 
 	let experiment = $state(defaultExperiment());
 	let scoring = $state<ScoringOptions>(NEW_BENCHMARK_SCORING);

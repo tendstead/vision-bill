@@ -9,7 +9,7 @@
 		type CompareCell,
 		type Comparison,
 		type Series
-	} from '$lib/benchmark-compare';
+	} from '#lib/benchmark-compare.ts';
 	import ChartMarker from './ChartMarker.svelte';
 	import { previewProps } from './receipt-preview.svelte';
 
@@ -82,10 +82,12 @@
 			</text>
 		{/each}
 		{#each comparison.receipts as receipt, ri (receipt.receipt_id)}
-			{@const cy = top + ri * rowH + rowH / 2}
+			{const cy = $derived(top + ri * rowH + rowH / 2)}
 			<svelte:element
 				this={receipt.exists ? 'a' : 'g'}
-				href={receipt.exists ? resolve(`/receipts/${receipt.receipt_id}`) : undefined}
+				href={receipt.exists
+					? resolve('/receipts/[id]', { id: String(receipt.receipt_id) })
+					: undefined}
 				tabindex={receipt.exists ? -1 : undefined}
 				{...previewProps(receipt.image_id)}
 			>
@@ -102,9 +104,9 @@
 				</text>
 			</svelte:element>
 			{#each series as s, si (s.key)}
-				{@const cell = cellFor(receipt, s.runId, s.modelId)}
+				{const cell = $derived(cellFor(receipt, s.runId, s.modelId))}
 				{#if cell?.latency_ms != null}
-					{@const y = cy + dy(si)}
+					{const y = $derived(cy + dy(si))}
 					{#if cell.load_ms != null}
 						<line
 							x1={x(0)}
@@ -129,7 +131,9 @@
 					{/if}
 					<svelte:element
 						this={receipt.exists ? 'a' : 'g'}
-						href={receipt.exists ? resolve(`/receipts/${receipt.receipt_id}`) : undefined}
+						href={receipt.exists
+							? resolve('/receipts/[id]', { id: String(receipt.receipt_id) })
+							: undefined}
 						{...previewProps(receipt.image_id)}
 						aria-label="Receipt {shortId(receipt.receipt_id)}, {s.label}: {formatMs(
 							cell.latency_ms

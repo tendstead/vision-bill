@@ -6,8 +6,8 @@
 		duplicateModelWarning,
 		type AddModelRequestBody,
 		type CompareRunInfo
-	} from '$lib/benchmark-compare';
-	import type { ScoringOptions } from '$lib/benchmark-scoring';
+	} from '#lib/benchmark-compare.ts';
+	import type { ScoringOptions } from '#lib/benchmark-scoring.ts';
 
 	type Model = { id: string; digest?: string | null };
 
@@ -88,8 +88,8 @@
 	{/if}
 	<fieldset disabled={!canExtend} class="mt-3 space-y-2">
 		{#each models as model, index (model.id)}
-			{@const warning = duplicateModelWarning(entries, model.id, model.digest ?? null)}
-			{@const tooltipId = `${uid}-warning-${index}`}
+			{const warning = $derived(duplicateModelWarning(entries, model.id, model.digest ?? null))}
+			{const tooltipId = $derived(`${uid}-warning-${index}`)}
 			<div class="relative flex flex-wrap items-center gap-2">
 				<label class="flex items-center gap-2 text-sm">
 					<input

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LineItemRow, ReceiptRow, ReceiptWrite } from '$lib/types';
-import { queryClient } from '$lib/query/client';
+import type { LineItemRow, ReceiptRow, ReceiptWrite } from '#lib/types.ts';
+import { queryClient } from '#lib/query/client.ts';
 import ReceiptEditor from './ReceiptEditor.svelte';
 
 const receipt: ReceiptRow = {
@@ -350,7 +350,7 @@ it('blocks both save actions until the unit price has at most four decimal place
 });
 
 it('reviews existing summaries live in both languages and preserves amounts on verification', async () => {
-	const { locale } = await import('$lib/i18n');
+	const { locale } = await import('#lib/i18n/index.ts');
 	const onSaveAndVerify = vi.fn<(write: ReceiptWrite) => void>();
 	const props = {
 		receipt: { ...receipt, subtotal: '119', total: '119', tax_total: '19' },
@@ -396,7 +396,7 @@ it('reviews existing summaries live in both languages and preserves amounts on v
 });
 
 it('switches VAT language without changing the registered rate or printed evidence', async () => {
-	const { locale } = await import('$lib/i18n');
+	const { locale } = await import('#lib/i18n/index.ts');
 	const { container } = render(ReceiptEditor, {
 		receipt,
 		lineItems: [line()],

@@ -1,4 +1,4 @@
-import { translate } from '$lib/i18n';
+import { translate } from '#lib/i18n/index.ts';
 
 /**
  * Format an ISO timestamp as a short relative label ("just now", "5 min ago",

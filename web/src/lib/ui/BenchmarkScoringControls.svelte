@@ -5,7 +5,7 @@
 		SCORED_GROUPS,
 		type ScoredGroup,
 		type ScoringOptions
-	} from '$lib/benchmark-scoring';
+	} from '#lib/benchmark-scoring.ts';
 	let {
 		scoring = $bindable(),
 		numbersOnly = false,
@@ -31,8 +31,8 @@
 	</p>
 	<div class="mt-3 grid gap-4 sm:grid-cols-2">
 		{#each SCORED_GROUPS as group (group.title)}
-			{@const fields = available(group)}
-			{@const count = checkedCount(group)}
+			{const fields = $derived(available(group))}
+			{const count = $derived(checkedCount(group))}
 			<div role="group" aria-label={group.title}>
 				<label class="flex items-center gap-2 text-sm font-medium">
 					<input
@@ -50,8 +50,8 @@
 				</label>
 				<div class="mt-1 ml-6 space-y-1">
 					{#each group.fields as field (field.name)}
-						{@const applies = fieldApplies(group, field, run)}
-						<label class="flex items-center gap-2 text-sm" class:opacity-50={!applies}>
+						{const applies = $derived(fieldApplies(group, field, run))}
+						<label class={['flex items-center gap-2 text-sm', { 'opacity-50': !applies }]}>
 							<input
 								type="checkbox"
 								checked={applies && !ignored.includes(field.name)}

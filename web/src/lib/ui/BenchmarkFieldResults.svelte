@@ -5,7 +5,7 @@
 		isCorrect,
 		isMistake,
 		type FieldResult
-	} from '$lib/benchmark-scoring';
+	} from '#lib/benchmark-scoring.ts';
 	let { fields }: { fields: FieldResult[] } = $props();
 
 	let onlyMistakes = $state(false);
@@ -42,11 +42,13 @@
 </div>
 
 {#each sections as section (section.title)}
-	{@const single = section.fields
-		.flatMap((f) => (section.single[f.name] ? [{ ...f, result: section.single[f.name] }] : []))
-		.filter((f) => !onlyMistakes || isMistake(f.result))}
-	{@const rows = section.rows.filter(
-		(r) => !onlyMistakes || Object.values(r.cells).some(isMistake)
+	{const single = $derived(
+		section.fields
+			.flatMap((f) => (section.single[f.name] ? [{ ...f, result: section.single[f.name] }] : []))
+			.filter((f) => !onlyMistakes || isMistake(f.result))
+	)}
+	{const rows = $derived(
+		section.rows.filter((r) => !onlyMistakes || Object.values(r.cells).some(isMistake))
 	)}
 	{#if single.length || rows.length}
 		<div class="mt-3 overflow-x-auto rounded-lg border border-outline-variant">
@@ -78,7 +80,7 @@
 							{/if}
 							<tr class="align-top {row.status ? '' : 'border-t border-outline-variant'}">
 								{#each section.fields as field (field.name)}
-									{@const f = row.cells[field.name]}
+									{const f = $derived(row.cells[field.name])}
 									<td class="p-2">
 										{#if f && row.status}
 											<span class={tone(f)}>

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { locale, t } from '$lib/i18n';
-	import { formatMoney } from '$lib/ui/money';
-	import type { ItemSpendingStatistics } from '$lib/types';
+	import { locale, t } from '#lib/i18n/index.ts';
+	import { formatMoney } from '#lib/ui/money.ts';
+	import type { ItemSpendingStatistics } from '#lib/types.ts';
 
 	let { stats }: { stats: ItemSpendingStatistics } = $props();
 	let selectedCurrency = $state('');

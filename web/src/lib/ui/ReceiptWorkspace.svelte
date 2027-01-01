@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
-	import { t } from '$lib/i18n';
+	import { t } from '#lib/i18n/index.ts';
 
 	let { edit, photos }: { edit: Snippet; photos?: Snippet } = $props();
 	type View = 'edit' | 'photos';
@@ -46,9 +46,10 @@
 					aria-controls={`${uid}-${view}-panel`}
 					aria-selected={active === view}
 					tabindex={active === view ? 0 : -1}
-					class="rounded-md text-sm font-medium"
-					class:bg-primary-container={active === view}
-					class:text-on-primary-container={active === view}
+					class={[
+						'rounded-md text-sm font-medium',
+						{ 'bg-primary-container text-on-primary-container': active === view }
+					]}
 					onclick={() => select(view)}
 					onkeydown={onTabKey}
 				>
@@ -61,8 +62,7 @@
 				id={`${uid}-photos-panel`}
 				role="tabpanel"
 				aria-labelledby={`${uid}-photos`}
-				class="min-w-0 lg:block"
-				class:hidden={active !== 'photos'}
+				class={['min-w-0 lg:block', { hidden: active !== 'photos' }]}
 			>
 				<div class="min-w-0 lg:sticky lg:top-20">
 					{@render photos()}
@@ -72,8 +72,7 @@
 				id={`${uid}-edit-panel`}
 				role="tabpanel"
 				aria-labelledby={`${uid}-edit`}
-				class="min-w-0 lg:block"
-				class:hidden={active !== 'edit'}
+				class={['min-w-0 lg:block', { hidden: active !== 'edit' }]}
 			>
 				{@render edit()}
 			</div>

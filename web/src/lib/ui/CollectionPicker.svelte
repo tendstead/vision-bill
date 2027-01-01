@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
-	import { filterCollections } from '$lib/collection-picker-logic';
-	import { colorToStyle } from '$lib/collection-colors';
-	import type { CollectionSummary } from '$lib/types';
+	import { t } from '#lib/i18n/index.ts';
+	import { filterCollections } from '#lib/collection-picker-logic.ts';
+	import { colorToStyle } from '#lib/collection-colors.ts';
+	import type { CollectionSummary } from '#lib/types.ts';
 
 	let {
 		options,

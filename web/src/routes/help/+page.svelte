@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { session } from '$lib/auth';
-	import { t } from '$lib/i18n';
-	import { suggestedContext } from '$lib/model-context';
+	import { session } from '#lib/auth.ts';
+	import { t } from '#lib/i18n/index.ts';
+	import { suggestedContext } from '#lib/model-context.ts';
 
 	const isAdmin = $derived($session !== 'loading' && $session?.is_admin === true);
 	const photoTips = ['light', 'close', 'overlap', 'crop'] as const;

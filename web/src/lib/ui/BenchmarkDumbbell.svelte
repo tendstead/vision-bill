@@ -11,7 +11,7 @@
 		shortId,
 		type Comparison,
 		type Series
-	} from '$lib/benchmark-compare';
+	} from '#lib/benchmark-compare.ts';
 	import ChartMarker from './ChartMarker.svelte';
 	import { previewProps } from './receipt-preview.svelte';
 
@@ -87,11 +87,13 @@
 				</text>
 			{/each}
 			{#each rows as r, i (`${r.receiptId}:${r.seriesKey}`)}
-				{@const cy = top + i * rowH + rowH / 2}
-				{@const tone = deltaTone(r.delta, true)}
+				{const cy = $derived(top + i * rowH + rowH / 2)}
+				{const tone = $derived(deltaTone(r.delta, true))}
 				<svelte:element
 					this={info.get(r.receiptId)?.exists ? 'a' : 'g'}
-					href={info.get(r.receiptId)?.exists ? resolve(`/receipts/${r.receiptId}`) : undefined}
+					href={info.get(r.receiptId)?.exists
+						? resolve('/receipts/[id]', { id: String(r.receiptId) })
+						: undefined}
 					tabindex={info.get(r.receiptId)?.exists ? -1 : undefined}
 					{...previewProps(info.get(r.receiptId)?.image_id)}
 				>
@@ -111,7 +113,9 @@
 				<ChartMarker x={x(r.from)} y={cy} r={4} color={colors[tone]} hollow />
 				<svelte:element
 					this={info.get(r.receiptId)?.exists ? 'a' : 'g'}
-					href={info.get(r.receiptId)?.exists ? resolve(`/receipts/${r.receiptId}`) : undefined}
+					href={info.get(r.receiptId)?.exists
+						? resolve('/receipts/[id]', { id: String(r.receiptId) })
+						: undefined}
 					{...previewProps(info.get(r.receiptId)?.image_id)}
 					aria-label="Receipt {shortId(r.receiptId)}, {r.modelId}: {formatPercent(
 						r.from

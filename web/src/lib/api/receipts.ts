@@ -1,5 +1,5 @@
-import { api } from '$lib/api/client';
-import type { ReceiptListFilters, ReceiptRow } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import type { ReceiptListFilters, ReceiptRow } from '#lib/types.ts';
 
 const PAGE_SIZE = 500;
 

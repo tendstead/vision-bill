@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import { queryClient } from '$lib/query/client';
-import type { LlmCatalogResult } from '$lib/types';
+import { queryClient } from '#lib/query/client.ts';
+import type { LlmCatalogResult } from '#lib/types.ts';
 import SettingsPage from './+page.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));

@@ -1,4 +1,4 @@
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
 /**
  * Decides what to render when a receipt image has no usable thumbnail.

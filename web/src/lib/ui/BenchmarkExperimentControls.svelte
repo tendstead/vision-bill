@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ExperimentSettings } from '$lib/benchmark-experiments';
+	import type { ExperimentSettings } from '#lib/benchmark-experiments.ts';
 	let {
 		settings = $bindable(),
 		thinkingControl = false

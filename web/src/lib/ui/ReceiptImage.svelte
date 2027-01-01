@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
-	import { t } from '$lib/i18n';
-	import Icon from '$lib/ui/Icon.svelte';
-	import { missingThumbSource } from '$lib/ui/image-policy';
+	import { api } from '#lib/api/client.ts';
+	import { t } from '#lib/i18n/index.ts';
+	import Icon from '#lib/ui/Icon.svelte';
+	import { missingThumbSource } from '#lib/ui/image-policy.ts';
 
 	let {
 		imageId,
@@ -70,7 +70,7 @@
 		/>
 	</button>
 {:else}
-	{@const fb = fallback()}
+	{const fb = $derived(fallback())}
 	{#if fb === 'icon'}
 		<span class="flex items-center justify-center bg-surface-container {className}">
 			<Icon icon="receipts" />

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CollectionPicker from './CollectionPicker.svelte';
-import type { CollectionSummary } from '$lib/types';
+import type { CollectionSummary } from '#lib/types.ts';
 
 const c = (id: string, name: string, color: string | null): CollectionSummary => ({
 	id,

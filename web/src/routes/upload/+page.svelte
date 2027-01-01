@@ -4,17 +4,17 @@
 	import { onDestroy } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { t, translate } from '$lib/i18n';
-	import { api, ApiError } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
-	import { decodePhoto, previewPhoto, renderEdit, type PhotoEdit } from '$lib/photo-edit';
-	import { contextNeed, suggestedContext } from '$lib/model-context';
-	import { getPreference } from '$lib/preferences';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
+	import Icon from '#lib/ui/Icon.svelte';
+	import { decodePhoto, previewPhoto, renderEdit, type PhotoEdit } from '#lib/photo-edit.ts';
+	import { contextNeed, suggestedContext } from '#lib/model-context.ts';
+	import { getPreference } from '#lib/preferences.ts';
 	import PhotoEditor from './PhotoEditor.svelte';
-	import SubmissionStatus from '$lib/ui/SubmissionStatus.svelte';
+	import SubmissionStatus from '#lib/ui/SubmissionStatus.svelte';
 
 	const ACCEPTED_TYPES = 'image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif';
 
@@ -174,7 +174,7 @@
 			} else if (result.receipt_id !== undefined && result.receipt_id !== null) {
 				void queryClient.invalidateQueries({ queryKey: ['receipts'] });
 				void queryClient.invalidateQueries({ queryKey: ['images'] });
-				await goto(resolve(`/receipts/${result.receipt_id}`));
+				await goto(resolve('/receipts/[id]', { id: String(result.receipt_id) }));
 			}
 		} catch (error) {
 			if (error instanceof ApiError) {
@@ -241,7 +241,7 @@
 		{/if}
 
 		{#if editing}
-			{@const photo = editing}
+			{const photo = $derived(editing)}
 			<PhotoEditor
 				original={photo.original}
 				initial={photo.edit}

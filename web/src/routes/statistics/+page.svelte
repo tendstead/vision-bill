@@ -1,13 +1,13 @@
 <script lang="ts">
-	import SpendingHabits from '$lib/ui/SpendingHabits.svelte';
+	import SpendingHabits from '#lib/ui/SpendingHabits.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { t } from '$lib/i18n';
-	import { api } from '$lib/api/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { queryClient } from '$lib/query/client';
-	import CollectionPicker from '$lib/ui/CollectionPicker.svelte';
-	import StatisticsCharts from '$lib/ui/StatisticsCharts.svelte';
-	import ItemSpendingCharts from '$lib/ui/ItemSpendingCharts.svelte';
+	import { t } from '#lib/i18n/index.ts';
+	import { api } from '#lib/api/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import CollectionPicker from '#lib/ui/CollectionPicker.svelte';
+	import StatisticsCharts from '#lib/ui/StatisticsCharts.svelte';
+	import ItemSpendingCharts from '#lib/ui/ItemSpendingCharts.svelte';
 
 	let collectionId = $state('');
 	let months = $state(12);

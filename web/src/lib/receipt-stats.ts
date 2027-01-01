@@ -1,4 +1,4 @@
-import type { Category, ReceiptRow, WeeklyStatistics } from '$lib/types';
+import type { Category, ReceiptRow, WeeklyStatistics } from '#lib/types.ts';
 
 export interface CurrencyTotal {
 	currency: string;
