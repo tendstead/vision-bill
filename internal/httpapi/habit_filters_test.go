@@ -41,3 +41,23 @@ func TestHabitFilterRequests(t *testing.T) {
 		t.Fatal(r.Body)
 	}
 }
+
+func TestHabitComparisonEvidence(t *testing.T) {
+	e := newEnv(t, true)
+	a := e.user(t, "reviewer", true)
+	today := time.Now().UTC()
+	for _, days := range []int{1, 20} {
+		e.seed(t, a, receiptJSON("Shop", today.AddDate(0, 0, -days).Format(time.DateOnly), "2", "1", "2", "2", "grocery", "credit_card", "null"), "verified")
+	}
+	e.provider.replies = []string{"ok", "ok", "ok", "ok"}
+	for mode, want := range map[string]int{"period": 3, "stores": 2, "frequency": 2, "unusual": 0} {
+		r := e.do("POST", "/api/v1/statistics/habits", map[string]string{"mode": mode}, a.cookie)
+		if r.Code != 200 || r.json(t)["count"] != float64(2) {
+			t.Fatal(mode, r.Body)
+		}
+		facts, _ := r.json(t)["metrics"].([]any)
+		if len(facts) != want {
+			t.Error(mode, r.Body)
+		}
+	}
+}

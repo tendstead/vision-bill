@@ -126,8 +126,17 @@ export interface HabitsFilter {
 	min_total?: string;
 	max_total?: string;
 	receipt_ids?: string[];
-	mode: 'habits' | 'savings' | 'recurring';
+	mode: 'habits' | 'savings' | 'recurring' | 'period' | 'stores' | 'frequency' | 'unusual';
 	locale: 'en' | 'de';
+}
+
+interface HabitMetric {
+	group: string;
+	currency: string;
+	label?: string;
+	receipts: number;
+	distinct_days?: number;
+	amount: string;
 }
 
 export interface HabitsPreview {
@@ -194,7 +203,7 @@ export const api = {
 	},
 
 	analyseHabits(filter: HabitsFilter, signal: AbortSignal) {
-		return request<{ count: number; reduced: boolean; verdict: string }>(
+		return request<{ count: number; reduced: boolean; verdict: string; metrics?: HabitMetric[] }>(
 			'/statistics/habits',
 			habitsRequest(filter, signal)
 		);

@@ -138,3 +138,22 @@ it('rejects invalid totals before preview and clears receipt choices when the pe
 		mode: 'habits'
 	});
 });
+
+it('compares periods and exposes the calculated delta independently of the verdict', async () => {
+	const fetchMock = await setup();
+	await change('Analysis', 'period');
+	await settle();
+	fetchMock.mockResolvedValueOnce(
+		Response.json({
+			count: 2,
+			verdict: 'Stable',
+			metrics: [
+				{ group: 'period_second_minus_first', currency: 'EUR', amount: '0.00', receipts: 2 }
+			]
+		})
+	);
+	await fireEvent.click(screen.getByRole('button'));
+	await settle();
+	expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body)).mode).toBe('period');
+	expect(screen.getByText('0.00 EUR')).toBeTruthy();
+});

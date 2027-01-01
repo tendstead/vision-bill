@@ -123,11 +123,14 @@
 		<label class="block"
 			>{$t('habits.mode')}
 			<select class={field} bind:value={mode}>
-				{#each ['habits', 'savings', 'recurring'] as value (value)}
-					<option {value}>{$t('habits.' + value)}</option>
+				{#each ['habits', 'savings', 'recurring', 'period', 'stores', 'frequency', 'unusual'] as value (value)}
+					<option {value}>{$t('habits.' + (value === 'period' ? 'comparePeriod' : value))}</option>
 				{/each}
 			</select>
 		</label>
+		{#if ['period', 'stores', 'frequency', 'unusual'].includes(mode)}
+			<p class="text-on-surface-variant">{$t('habits.' + mode + 'Hint')}</p>
+		{/if}
 		<div oninput={clearSelection} onchange={clearSelection} class="space-y-3">
 			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
 				<label class={unit === 'custom' ? 'col-span-2 sm:col-span-1' : ''}
@@ -282,6 +285,33 @@
 					{$t('habits.summary', { values: { count: result.count } })}
 					{result.reduced ? $t('habits.reduced') : ''}
 				</p>
+				{#if result.metrics?.length}
+					<details class="mt-3 text-sm">
+						<summary class="cursor-pointer font-medium text-primary">{$t('habits.figures')}</summary
+						>
+						<dl class="mt-2 divide-y divide-outline-variant">
+							{#each result.metrics as metric, i (i)}
+								<div class="flex flex-wrap justify-between gap-2 py-2">
+									<dt class="min-w-0 wrap-anywhere">
+										{$t('habits.' + metric.group)}
+										{#if metric.label}<span class="block text-on-surface-variant"
+												>{metric.label}</span
+											>{/if}
+										<span class="block text-xs text-on-surface-variant"
+											>{metric.receipts}
+											{$t('habits.receipts')} · {metric.distinct_days ?? 0}
+											{$t('habits.days')}</span
+										>
+									</dt>
+									<dd class="font-medium tabular-nums">
+										{metric.amount}
+										{metric.group === 'mean_gap_days' ? $t('habits.days') : metric.currency}
+									</dd>
+								</div>
+							{/each}
+						</dl>
+					</details>
+				{/if}
 				<p class="mt-2 whitespace-pre-wrap break-words">{result.verdict}</p>
 			{:else}<p class="mt-3">{$t('habits.empty')}</p>{/if}
 		{/if}

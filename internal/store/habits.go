@@ -116,6 +116,14 @@ type HabitRow struct {
 
 // HabitRows retains a ninth row to signal omitted lower-ranked groups.
 func (s *Store) HabitRows(ctx context.Context, owner string, today time.Time, f HabitFilter) ([]HabitRow, error) {
+	if metrics, ok := comparisonQueries[f.Mode]; ok {
+		query := habitSelection + ", combined AS (" + comparisonTotals + metrics + ") metrics) SELECT currency,kind,label,n,amount,days FROM combined ORDER BY priority,currency"
+		rows, err := s.Pool.Query(ctx, query, f.args(owner, today))
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, pgx.RowToStructByPos[HabitRow])
+	}
 	rows, err := s.Pool.Query(ctx, habitSelection+`, groups AS (
  SELECT currency,'total' AS kind,'' AS label,count(*) AS n,sum(total) AS amount,count(DISTINCT date) AS days
  FROM recent GROUP BY currency
