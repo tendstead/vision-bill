@@ -66,8 +66,8 @@ func TestHabitPriceRows(t *testing.T) {
 	}
 	rows[2].History = nil
 	want := []HabitRow{
-		{"EUR", "first_day_unit_price", "01 Mar '26", 2, "1.7500", 1, nil},
-		{"EUR", "last_day_unit_price", "31 Mar '26", 1, "3.0000", 1, nil},
+		{"EUR", "first_day_unit_price", "2026-03-01", 2, "1.7500", 1, nil},
+		{"EUR", "last_day_unit_price", "2026-03-31", 1, "3.0000", 1, nil},
 		{"EUR", "unit_price_change", "milk 1l", 3, "1.2500", 2, nil},
 		{"EUR", "store_unit_price", "Mart", 2, "1.7500", 1, nil},
 		{"EUR", "store_unit_price", "Bakery", 1, "3.0000", 1, nil},

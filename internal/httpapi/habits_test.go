@@ -24,7 +24,7 @@ func TestHabitBudget(t *testing.T) {
 			t.Fatal(msgs)
 		}
 		prompt := strings.ToLower(msgs[0].Text)
-		if msgs[0].Role != "system" || !strings.Contains(prompt, "plain text") || !strings.Contains(prompt, "no markdown") {
+		if msgs[0].Role != "system" || !strings.Contains(prompt, "plain text") || !strings.Contains(prompt, "no markdown") || !strings.Contains(prompt, "yyyy-mm-dd") {
 			t.Errorf("locale %q missing plain-text instructions in system message", locale)
 		}
 	}

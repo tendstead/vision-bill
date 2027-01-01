@@ -5,6 +5,10 @@ import { session } from '$lib/auth';
 import SpendingHabits from './SpendingHabits.svelte';
 import { tick } from 'svelte';
 
+const localDay = (iso: string) =>
+	new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+		new Date(iso)
+	);
 const preview = {
 	count: 1,
 	totals: [{ currency: 'EUR', amount: '7.50' }],
@@ -67,7 +71,7 @@ it('debounces filters, previews the selected receipts and sends the same payload
 	await fireEvent.click(screen.getByLabelText('Market'));
 	await fireEvent.click(screen.getByLabelText('Bakery'));
 	await settle();
-	await fireEvent.click(screen.getByLabelText(/2026-03-01/));
+	await fireEvent.click(screen.getByLabelText(new RegExp(localDay('2026-03-01'))));
 	await settle();
 	expect(fetchMock).toHaveBeenCalledTimes(3);
 	for (const [url] of fetchMock.mock.calls) expect(String(url)).toMatch(/habits\/preview$/);
@@ -119,13 +123,13 @@ it('aborts stale previews and waits for a complete date range', async () => {
 it('rejects invalid totals before preview and clears receipt choices when the period changes', async () => {
 	const fetchMock = await setup();
 	await settle();
-	await fireEvent.click(screen.getByLabelText(/2026-03-01/));
+	await fireEvent.click(screen.getByLabelText(new RegExp(localDay('2026-03-01'))));
 	await change('Period', 'months');
 	await input('Minimum total', '3.01');
 	await input('Maximum total', '3');
 	await settle();
 	expect(fetchMock).toHaveBeenCalledTimes(1);
-	expect(screen.queryByLabelText(/2026-03-01/)).toBeNull();
+	expect(screen.queryByLabelText(new RegExp(localDay('2026-03-01')))).toBeNull();
 	await input('Maximum total', '3.01');
 	await settle();
 	expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
@@ -190,6 +194,7 @@ it('labels a price observed on one receipt and one shopping day', async () => {
 			metrics: [
 				{
 					group: 'first_day_unit_price',
+					label: 'Tea | 2026-03-01',
 					currency: 'EUR',
 					amount: '2.5000',
 					receipts: 1,
@@ -200,6 +205,7 @@ it('labels a price observed on one receipt and one shopping day', async () => {
 	);
 	await fireEvent.click(screen.getByRole('button'));
 	await settle();
+	expect(screen.getByText('Tea | ' + localDay('2026-03-01'))).toBeTruthy();
 	expect(screen.getByText('1 receipt · 1 day')).toBeTruthy();
 });
 
@@ -225,6 +231,7 @@ it('selects exact products at different stores, without sending search terms for
 	await fireEvent.click(screen.getByRole('button', { name: /Dark roast · Bakery/ }));
 	await fireEvent.click(screen.getByLabelText('Treat as one product'));
 	await settle();
+	fetchMock.mockResolvedValueOnce(Response.json({ count: 1, reduced: false, verdict: 'Stable' }));
 	await fireEvent.click(submit);
 	const [url, req] = fetchMock.mock.calls.at(-1)!;
 	expect(String(url)).toMatch(/habits$/);
@@ -245,7 +252,7 @@ it('shows dated prices even when the answer omits them', async () => {
 		Response.json({
 			count: 2,
 			reduced: false,
-			verdict: 'Price changed.',
+			verdict: 'On 2026-03-01 and 2026-03-15. Keep 2026-02-30, SKU2026-03-01 and 03/04/26.',
 			metrics: [
 				{
 					group: 'unit_price_change',
@@ -270,6 +277,11 @@ it('shows dated prices even when the answer omits them', async () => {
 	);
 	await fireEvent.click(screen.getByRole('button', { name: 'Analyse selection' }));
 	await settle();
-	expect(screen.getByText('2026-03-15')).toBeTruthy();
+	expect(screen.getByText(localDay('2026-03-15'))).toBeTruthy();
+	expect(
+		screen.getByText(
+			`On ${localDay('2026-03-01')} and ${localDay('2026-03-15')}. Keep 2026-02-30, SKU2026-03-01 and 03/04/26.`
+		)
+	).toBeTruthy();
 	expect(screen.getByText(/Only two purchase dates/)).toBeTruthy();
 });

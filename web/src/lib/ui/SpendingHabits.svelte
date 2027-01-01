@@ -10,6 +10,15 @@
 	import type { Collection } from '$lib/types';
 	import { session } from '$lib/auth';
 	import { locale, t } from '$lib/i18n';
+	import { localizeDates } from './time';
+
+	function metricLabel(group: string, label: string) {
+		if (group === 'period_first_total' || group === 'period_second_total')
+			return localizeDates(label).replace(' to ', ' – ');
+		if (group === 'first_day_unit_price' || group === 'last_day_unit_price')
+			return label.replace(/\d{4}-\d{2}-\d{2}$/, localizeDates);
+		return label;
+	}
 
 	let { collections = [] }: { collections?: Collection[] } = $props();
 	const field =
@@ -356,7 +365,8 @@
 			<div class="max-h-52 overflow-y-auto">
 				{#each choices as row (row.id)}
 					<label class="flex items-center gap-2 py-2 wrap-anywhere"
-						><input type="checkbox" value={row.id} bind:group={selected} />{row.date} · {row.merchant}
+						><input type="checkbox" value={row.id} bind:group={selected} />{localizeDates(row.date)} ·
+						{row.merchant}
 						· {row.total}
 						{row.currency}</label
 					>
@@ -414,7 +424,7 @@
 									<dt class="min-w-0 wrap-anywhere">
 										{$t('habits.' + metric.group)}
 										{#if metric.label}<span class="block text-on-surface-variant"
-												>{metric.label}</span
+												>{metricLabel(metric.group, metric.label)}</span
 											>{/if}
 										<span class="block text-xs text-on-surface-variant"
 											>{$t('habits.observations', {
@@ -431,7 +441,7 @@
 						</dl>
 					</details>
 				{/if}
-				<p class="mt-2 whitespace-pre-wrap break-words">{result.verdict}</p>
+				<p class="mt-2 whitespace-pre-wrap break-words">{localizeDates(result.verdict)}</p>
 				{#each result.metrics?.filter((m) => m.history) ?? [] as metric, i (i)}
 					{#if metric.history}
 						{@const h = metric.history}
@@ -459,7 +469,7 @@
 											{$t('habits.gap', { values: { count: omitted } })}
 										</li>{/if}
 									<li class="flex flex-wrap gap-2 py-2">
-										<time datetime={point.date}>{point.date}</time><span
+										<time datetime={point.date}>{localizeDates(point.date)}</time><span
 											class="min-w-0 flex-1 wrap-anywhere text-on-surface-variant"
 											>{point.store || $t('habits.mixed')}</span
 										><span class="font-medium"

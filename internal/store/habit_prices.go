@@ -69,8 +69,8 @@ const priceComparison = `WITH purchases AS (
  JOIN daily a USING (currency,product)
  JOIN daily b USING (currency,product)
  CROSS JOIN LATERAL (VALUES
-   (1,'first_day_unit_price',' | '||to_char(first_day,'DD Mon ''YY'),a.receipts,a.price,1),
-   (2,'last_day_unit_price',' | '||to_char(last_day,'DD Mon ''YY'),b.receipts,b.price,1),
+   (1,'first_day_unit_price',' | '||to_char(first_day,'YYYY-MM-DD'),a.receipts,a.price,1),
+   (2,'last_day_unit_price',' | '||to_char(last_day,'YYYY-MM-DD'),b.receipts,b.price,1),
    (3,'unit_price_change','',r.n,b.price-a.price,r.days)
  ) v(pos,kind,suffix,receipts,amount,shopping_days)
  WHERE a.date=first_day AND b.date=last_day

@@ -55,7 +55,7 @@ func habitMessages(rows []store.HabitRow, f store.HabitFilter, window int) ([]ll
 			system += " The user grouped equivalent labels under the first selected product name."
 		}
 	}
-	system += " Return plain text only. Use short paragraphs separated by blank lines. No Markdown, HTML, links, headings, bullets or formatting markers."
+	system += " Always write dates as YYYY-MM-DD, regardless of language. Return plain text only. Use short paragraphs separated by blank lines. No Markdown, HTML, links, headings, bullets or formatting markers."
 	// Conservative byte budget with room for chat framing and a short answer.
 	if window <= 0 {
 		window = 4096
