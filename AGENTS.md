@@ -49,7 +49,7 @@ Every route requires an authenticated user except `POST /auth/register`, `POST /
 
 ## Development Workflow (`make help`)
 
-Use host Go, Node 24 and npm for `make deps`, `make fmt` and `make check-local`.
+Use host Go, Node 26 and npm for `make deps`, `make fmt` and `make check-local`.
 The local suite runs Go vet and tests, frontend static checks, Playwright type
 checks and single-worker Vitest without a database or Docker. `make check`
 also runs the race suite, production frontend build and both e2e suites.
