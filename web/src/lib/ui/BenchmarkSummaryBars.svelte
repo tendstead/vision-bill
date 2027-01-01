@@ -9,7 +9,7 @@
 		truncateMiddle,
 		type Comparison,
 		type Series
-	} from '$lib/benchmark-compare';
+	} from '#lib/benchmark-compare.ts';
 
 	let { comparison, series }: { comparison: Comparison; series: Series[] } = $props();
 	const uid = $props.id();
@@ -94,13 +94,13 @@
 			</text>
 		{/each}
 		{#each rows as { s, m, label }, i (s.key)}
-			{@const cy = top + i * rowH}
+			{const cy = $derived(top + i * rowH)}
 			<text x={left - 8} y={cy + 16} text-anchor="end" font-size="12" fill="currentColor">
 				{truncateMiddle(label, maxChars)}<title>{s.label}</title>
 			</text>
 			{#each panels as panel, p (panel.title)}
-				{@const v = panel.value(m)}
-				{@const scale = linearScale(0, panel.max || 1, 0, panelW - textRoom)}
+				{const v = $derived(panel.value(m))}
+				{const scale = $derived(linearScale(0, panel.max || 1, 0, panelW - textRoom))}
 				{#if v !== null}
 					<rect
 						x={x0(p)}

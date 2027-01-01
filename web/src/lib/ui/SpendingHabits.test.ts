@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import { locale } from '$lib/i18n';
-import { session } from '$lib/auth';
+import { locale } from '#lib/i18n/index.ts';
+import { session } from '#lib/auth.ts';
 import SpendingHabits from './SpendingHabits.svelte';
 import { tick } from 'svelte';
 

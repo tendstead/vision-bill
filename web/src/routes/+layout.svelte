@@ -19,14 +19,14 @@
 		FlaskConical,
 		Settings
 	} from '@lucide/svelte';
-	import { api } from '$lib/api/client';
-	import { initSession, session, signOut } from '$lib/auth';
-	import { LOCALES, locale, setLocale, t } from '$lib/i18n';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { colorToStyle } from '$lib/collection-colors';
-	import Snackbar from '$lib/ui/Snackbar.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { initSession, session, signOut } from '#lib/auth.ts';
+	import { LOCALES, locale, setLocale, t } from '#lib/i18n/index.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { colorToStyle } from '#lib/collection-colors.ts';
+	import Snackbar from '#lib/ui/Snackbar.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 
 	let { children }: { children: Snippet } = $props();
 

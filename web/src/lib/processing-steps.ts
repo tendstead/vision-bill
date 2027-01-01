@@ -1,4 +1,4 @@
-import type { ProcessingStep } from '$lib/types';
+import type { ProcessingStep } from '#lib/types.ts';
 
 export interface StepChanges {
 	base: ProcessingStep;

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ItemSpendingStatistics } from '$lib/types';
+import type { ItemSpendingStatistics } from '#lib/types.ts';
 import ItemSpendingCharts from './ItemSpendingCharts.svelte';
 
 const stats: ItemSpendingStatistics = {

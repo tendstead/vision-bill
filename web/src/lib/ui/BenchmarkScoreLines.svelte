@@ -13,7 +13,7 @@
 		shortId,
 		type Comparison,
 		type Series
-	} from '$lib/benchmark-compare';
+	} from '#lib/benchmark-compare.ts';
 	import ChartMarker from './ChartMarker.svelte';
 	import { hidePreview, showPreview } from './receipt-preview.svelte';
 
@@ -142,7 +142,9 @@
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<svelte:element
 					this={receipt.exists ? 'a' : 'g'}
-					href={receipt.exists ? resolve(`/receipts/${receipt.receipt_id}`) : undefined}
+					href={receipt.exists
+						? resolve('/receipts/[id]', { id: String(receipt.receipt_id) })
+						: undefined}
 					aria-label="Receipt {index + 1}"
 					onpointerenter={(event: Event) => pin(receipt, event)}
 					onpointerleave={hidePreview}
@@ -151,7 +153,7 @@
 				>
 					<title>Receipt {index + 1} · {shortId(receipt.receipt_id)}</title>
 					{#each series as entry (entry.key)}
-						{@const cell = cells.get(entry.key)}
+						{const cell = $derived(cells.get(entry.key))}
 						{#if cell?.success && cell.score != null}
 							<g aria-hidden="true" data-testid="accuracy-point">
 								<ChartMarker
@@ -192,7 +194,7 @@
 				<p class="break-words font-medium">{model}</p>
 				<ul class="flex flex-wrap gap-x-3 gap-y-1">
 					{#each entries as entry (entry.key)}
-						{@const run = runs.get(entry.runId)?.run}
+						{const run = $derived(runs.get(entry.runId)?.run)}
 						<li class="inline-flex items-center gap-1.5" title={entry.label}>
 							<svg width="26" height="14" viewBox="0 0 26 14" aria-hidden="true">
 								<line
@@ -222,7 +224,7 @@
 			<p class="font-medium">Receipt {pinned.index + 1} · {shortId(pinned.receipt.receipt_id)}</p>
 			<ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
 				{#each series as entry (entry.key)}
-					{@const cell = pinned.cells.get(entry.key)}
+					{const cell = $derived(pinned.cells.get(entry.key))}
 					<li
 						class="max-w-full break-words"
 						title={cell && !cell.success ? failureReason(cell) : undefined}

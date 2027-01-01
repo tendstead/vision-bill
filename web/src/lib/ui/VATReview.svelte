@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { vatLabel } from './vat';
-	import { locale, t } from '$lib/i18n';
-	import type { TaxLineRow, VATRateOption } from '$lib/types';
+	import { locale, t } from '#lib/i18n/index.ts';
+	import type { TaxLineRow, VATRateOption } from '#lib/types.ts';
 
 	let {
 		tax,

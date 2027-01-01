@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { TaxLineRow } from '$lib/types';
+import type { TaxLineRow } from '#lib/types.ts';
 import VATReview from './VATReview.svelte';
 
 const tax: TaxLineRow = {

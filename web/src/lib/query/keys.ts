@@ -1,4 +1,4 @@
-import type { ImageListFilters, ReceiptListFilters, User } from '$lib/types';
+import type { ImageListFilters, ReceiptListFilters, User } from '#lib/types.ts';
 
 export const queryKeys = {
 	images: (filters: ImageListFilters = {}) => ['images', filters] as const,

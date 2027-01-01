@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { shortId } from '$lib/benchmark-compare';
+	import { shortId } from '#lib/benchmark-compare.ts';
 	import { previewProps } from './receipt-preview.svelte';
 
 	let {
@@ -13,7 +13,7 @@
 {#if exists}
 	<a
 		class="font-mono underline"
-		href={resolve(`/receipts/${receiptId}`)}
+		href={resolve('/receipts/[id]', { id: String(receiptId) })}
 		title={receiptId}
 		{...previewProps(imageId)}
 	>

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
-	import { weeklySeries, type WeeklyPoint } from '$lib/receipt-stats';
-	import { formatMoney } from '$lib/ui/money';
-	import type { ReceiptStatistics } from '$lib/types';
+	import { t } from '#lib/i18n/index.ts';
+	import { weeklySeries, type WeeklyPoint } from '#lib/receipt-stats.ts';
+	import { formatMoney } from '#lib/ui/money.ts';
+	import type { ReceiptStatistics } from '#lib/types.ts';
 
 	let { stats }: { stats: ReceiptStatistics } = $props();
 

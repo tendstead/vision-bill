@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import BenchmarkFieldResults from '$lib/ui/BenchmarkFieldResults.svelte';
-	import type { IndividualResult } from '$lib/benchmark-experiments';
+	import BenchmarkFieldResults from '#lib/ui/BenchmarkFieldResults.svelte';
+	import type { IndividualResult } from '#lib/benchmark-experiments.ts';
 	let { results }: { results: IndividualResult[] } = $props();
 	const percent = (value: number | null | undefined) =>
 		value == null ? '—' : `${(value * 100).toFixed(1)}%`;
@@ -22,7 +22,10 @@
 			</summary>
 			<p class="mt-3 text-sm">
 				Receipt:
-				<a class="font-mono underline" href={resolve(`/receipts/${result.receipt_id}`)}>
+				<a
+					class="font-mono underline"
+					href={resolve('/receipts/[id]', { id: String(result.receipt_id) })}
+				>
 					{result.receipt_id}
 				</a>
 			</p>

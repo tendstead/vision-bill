@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 	import { hidePreview, preview } from './receipt-preview.svelte';
 
 	// Thumbnails may not exist (no image helper, old uploads): fall back to the

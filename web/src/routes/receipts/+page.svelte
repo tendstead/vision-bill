@@ -3,20 +3,20 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
-	import { t, translate } from '$lib/i18n';
-	import { api, ApiError } from '$lib/api/client';
-	import { fetchAllReceipts } from '$lib/api/receipts';
-	import { session } from '$lib/auth';
-	import { queryKeys } from '$lib/query/keys';
-	import { queryClient } from '$lib/query/client';
-	import { formatMoney } from '$lib/ui/money';
-	import { formatRelativeTime } from '$lib/ui/time';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { fetchAllReceipts } from '#lib/api/receipts.ts';
+	import { session } from '#lib/auth.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { formatMoney } from '#lib/ui/money.ts';
+	import { formatRelativeTime } from '#lib/ui/time.ts';
 	import { goto } from '$app/navigation';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
-	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
-	import ReceiptImage from '$lib/ui/ReceiptImage.svelte';
-	import type { ReceiptRow, ReceiptStatus } from '$lib/types';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import ReceiptImage from '#lib/ui/ReceiptImage.svelte';
+	import type { ReceiptRow, ReceiptStatus } from '#lib/types.ts';
 
 	type StatusFilter = '' | ReceiptStatus;
 
@@ -32,13 +32,12 @@
 
 	function selectStatus(status: StatusFilter) {
 		if (status === statusFilter) return;
-		const params = new SvelteURLSearchParams(page.url.searchParams);
+		const params = new SvelteURLSearchParams(page.url.search);
 		if (status) params.set('status', status);
 		else params.delete('status');
 		const query = params.toString();
 		void goto(resolve(query ? `/receipts?${query}` : '/receipts'), {
-			keepFocus: true,
-			noScroll: true
+			reset: false
 		});
 	}
 
@@ -157,11 +156,11 @@
 						class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 transition-colors hover:border-primary/50"
 						role="link"
 						tabindex="0"
-						onclick={() => goto(resolve(`/receipts/${receipt.id}`))}
+						onclick={() => goto(resolve('/receipts/[id]', { id: String(receipt.id) }))}
 						onkeydown={(e) => {
 							if (e.key === 'Enter' || e.key === ' ') {
 								e.preventDefault();
-								goto(resolve(`/receipts/${receipt.id}`));
+								goto(resolve('/receipts/[id]', { id: String(receipt.id) }));
 							}
 						}}
 					>

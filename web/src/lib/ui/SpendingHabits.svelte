@@ -6,10 +6,10 @@
 		type HabitProduct,
 		type HabitsFilter,
 		type HabitsPreview
-	} from '$lib/api/client';
-	import type { Collection } from '$lib/types';
-	import { session } from '$lib/auth';
-	import { locale, t } from '$lib/i18n';
+	} from '#lib/api/client.ts';
+	import type { Collection } from '#lib/types.ts';
+	import { session } from '#lib/auth.ts';
+	import { locale, t } from '#lib/i18n/index.ts';
 	import { localizeDates } from './time';
 
 	function metricLabel(group: string, label: string) {
@@ -438,8 +438,8 @@
 				<p class="mt-2 whitespace-pre-wrap break-words">{localizeDates(result.verdict)}</p>
 				{#each result.metrics?.filter((m) => m.history) ?? [] as metric, i (i)}
 					{#if metric.history}
-						{@const h = metric.history}
-						{@const omitted = (metric.distinct_days ?? 0) - h.points.length}
+						{const h = $derived(metric.history)}
+						{const omitted = $derived((metric.distinct_days ?? 0) - h.points.length)}
 						<details
 							open={i === 0}
 							class="mt-3 rounded-xl border border-outline-variant p-3 text-sm"

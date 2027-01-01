@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Candidate, CompareRunInfo } from '$lib/benchmark-compare';
+import type { Candidate, CompareRunInfo } from '#lib/benchmark-compare.ts';
 import BenchmarkEntries from './BenchmarkEntries.svelte';
 
 afterEach(cleanup);

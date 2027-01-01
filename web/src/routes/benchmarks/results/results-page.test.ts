@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Candidate, Comparison } from '$lib/benchmark-compare';
+import type { Candidate, Comparison } from '#lib/benchmark-compare.ts';
 import ResultsPage from './+page.svelte';
 
 vi.mock('$app/navigation', () => ({

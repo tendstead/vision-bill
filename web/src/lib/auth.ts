@@ -1,8 +1,8 @@
 import { get, writable, type Writable } from 'svelte/store';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { api, onUnauthorized } from '$lib/api/client';
-import type { User } from '$lib/types';
+import { api, onUnauthorized } from '#lib/api/client.ts';
+import type { User } from '#lib/types.ts';
 
 /**
  * Client-side session state. `loading` until the first `/auth/me` round-trip

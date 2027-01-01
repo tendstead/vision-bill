@@ -22,7 +22,7 @@ const { mockApi, mockGoto, setUnauthorizedHandler, getUnauthorizedHandler } = vi
 	};
 });
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: mockApi,
 	onUnauthorized: setUnauthorizedHandler
 }));

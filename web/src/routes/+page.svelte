@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { resolve } from '$app/paths';
-	import { t, translate } from '$lib/i18n';
-	import { api } from '$lib/api/client';
-	import { session } from '$lib/auth';
-	import { weeklySeries, type WeeklyPoint } from '$lib/receipt-stats';
-	import { queryKeys } from '$lib/query/keys';
-	import { queryClient } from '$lib/query/client';
-	import { colorToStyle } from '$lib/collection-colors';
-	import { formatMoney } from '$lib/ui/money';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
-	import ReadingQualityHint from '$lib/ui/ReadingQualityHint.svelte';
-	import CollectionPicker from '$lib/ui/CollectionPicker.svelte';
-	import type { ReceiptListFilters } from '$lib/types';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { api } from '#lib/api/client.ts';
+	import { session } from '#lib/auth.ts';
+	import { weeklySeries, type WeeklyPoint } from '#lib/receipt-stats.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { colorToStyle } from '#lib/collection-colors.ts';
+	import { formatMoney } from '#lib/ui/money.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
+	import ReadingQualityHint from '#lib/ui/ReadingQualityHint.svelte';
+	import CollectionPicker from '#lib/ui/CollectionPicker.svelte';
+	import type { ReceiptListFilters } from '#lib/types.ts';
 
 	const reviewLimit = 5;
 	const reviewFilters: ReceiptListFilters = { status: ['unverified'], limit: reviewLimit + 1 };
@@ -280,7 +280,7 @@
 					{#each pendingReceipts.slice(0, reviewLimit) as receipt (receipt.id)}
 						<li>
 							<a
-								href={resolve(`/receipts/${receipt.id}`)}
+								href={resolve('/receipts/[id]', { id: String(receipt.id) })}
 								class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface-container-high sm:px-5"
 							>
 								<span class="min-w-0">

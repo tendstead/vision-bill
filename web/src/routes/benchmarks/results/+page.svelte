@@ -2,25 +2,25 @@
 	import { goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
-	import { session } from '$lib/auth';
-	import ReceiptLink from '$lib/ui/ReceiptLink.svelte';
-	import ReceiptPreview from '$lib/ui/ReceiptPreview.svelte';
-	import BenchmarkResultDetails from '$lib/ui/BenchmarkResultDetails.svelte';
-	import BenchmarkScoreLines from '$lib/ui/BenchmarkScoreLines.svelte';
-	import BenchmarkSummaryBars from '$lib/ui/BenchmarkSummaryBars.svelte';
-	import BenchmarkDumbbell from '$lib/ui/BenchmarkDumbbell.svelte';
-	import BenchmarkLatencyStrip from '$lib/ui/BenchmarkLatencyStrip.svelte';
-	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
-	import BenchmarkEntries from '$lib/ui/BenchmarkEntries.svelte';
-	import BenchmarkAddModel from '$lib/ui/BenchmarkAddModel.svelte';
-	import type { IndividualResult } from '$lib/benchmark-experiments';
-	import BenchmarkScoringControls from '$lib/ui/BenchmarkScoringControls.svelte';
+	import { session } from '#lib/auth.ts';
+	import ReceiptLink from '#lib/ui/ReceiptLink.svelte';
+	import ReceiptPreview from '#lib/ui/ReceiptPreview.svelte';
+	import BenchmarkResultDetails from '#lib/ui/BenchmarkResultDetails.svelte';
+	import BenchmarkScoreLines from '#lib/ui/BenchmarkScoreLines.svelte';
+	import BenchmarkSummaryBars from '#lib/ui/BenchmarkSummaryBars.svelte';
+	import BenchmarkDumbbell from '#lib/ui/BenchmarkDumbbell.svelte';
+	import BenchmarkLatencyStrip from '#lib/ui/BenchmarkLatencyStrip.svelte';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import BenchmarkEntries from '#lib/ui/BenchmarkEntries.svelte';
+	import BenchmarkAddModel from '#lib/ui/BenchmarkAddModel.svelte';
+	import type { IndividualResult } from '#lib/benchmark-experiments.ts';
+	import BenchmarkScoringControls from '#lib/ui/BenchmarkScoringControls.svelte';
 	import {
 		checksSomething,
 		sameScoring,
 		scoringSummary,
 		type ScoringOptions
-	} from '$lib/benchmark-scoring';
+	} from '#lib/benchmark-scoring.ts';
 	import {
 		benchmarkOptionLabel,
 		buildSeries,
@@ -50,7 +50,7 @@
 		type Comparison,
 		type Issue,
 		type ScoreMetric
-	} from '$lib/benchmark-compare';
+	} from '#lib/benchmark-compare.ts';
 
 	type Run = CompareRunInfo & {
 		scoring_version: string;
@@ -201,7 +201,6 @@
 		const query = main ? `?run=${main}${others.length ? `&with=${others.join(',')}` : ''}` : '';
 		if (query === window.location.search) return;
 		// resolve() is applied to the route; only the query string is appended.
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		replaceState(`${resolve('/benchmarks/results')}${query}`, {});
 	}
 	function setOthers(ids: string[]) {
@@ -615,12 +614,13 @@
 				</div>
 			{/if}
 			{#snippet comparisonRun(run: Run, selected: boolean)}
-				{@const c = candidates[run.id]}
-				{@const blocked = !c?.selectable}
-				{@const disabled = !selected && (blocked || others.length === maxOtherRuns)}
-				{@const differentModels =
+				{const c = $derived(candidates[run.id])}
+				{const blocked = $derived(!c?.selectable)}
+				{const disabled = $derived(!selected && (blocked || others.length === maxOtherRuns))}
+				{const differentModels = $derived(
 					run.model_ids.length !== activeRun?.model_ids.length ||
-					run.model_ids.some((model) => !activeRun?.model_ids.includes(model))}
+						run.model_ids.some((model) => !activeRun?.model_ids.includes(model))
+				)}
 				<label
 					class="flex items-start gap-2 text-sm {disabled ? 'opacity-60' : ''}"
 					title={c && c.reasons.length ? candidateTooltip(c) : ''}
@@ -684,9 +684,9 @@
 	{/if}
 
 	{#if status}
-		{@const numbersOnly = status.run.experiment?.options?.numbers_only === true}
-		{@const run = status.run}
-		{@const active = run.status === 'queued' || run.status === 'running'}
+		{const numbersOnly = $derived(status.run.experiment?.options?.numbers_only === true)}
+		{const run = $derived(status.run)}
+		{const active = $derived(run.status === 'queued' || run.status === 'running')}
 		<div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Benchmark controls">
 			{#if active || run.status === 'paused'}
 				<button
@@ -840,8 +840,10 @@
 			</p>
 		{/if}
 		{#if activeRun?.experiment}
-			{@const liveSummaries = metricComparison.runs.flatMap((r) =>
-				r.summaries.map((summary) => ({ run: r.run, summary }))
+			{const liveSummaries = $derived(
+				metricComparison.runs.flatMap((r) =>
+					r.summaries.map((summary) => ({ run: r.run, summary }))
+				)
 			)}
 			<details class="mt-5 rounded-xl border border-outline-variant p-4" data-testid="live-scoring">
 				<summary class="cursor-pointer text-sm font-medium">Try other fields to check</summary>
@@ -855,8 +857,9 @@
 				>
 					<span>{scoreLabels[scoreMetric]}:</span>
 					{#each liveSummaries as { run: liveRun, summary } (liveRun.id + summary.model_id)}
-						{@const duplicate =
-							liveSummaries.filter((item) => item.summary.model_id === summary.model_id).length > 1}
+						{const duplicate = $derived(
+							liveSummaries.filter((item) => item.summary.model_id === summary.model_id).length > 1
+						)}
 						<span>
 							{#if liveSummaries.length > 1}{summary.model_id}{#if duplicate}
 									· {liveRun.label ?? runDate(liveRun)}{/if}{/if}
@@ -989,9 +992,9 @@
 							</th>
 						</tr>
 						{#each modelSeries as s (s.key)}
-							{@const run = metricComparison.runs.find((r) => r.run.id === s.runId)}
-							{@const sum = run?.summaries.find((m) => m.model_id === s.modelId)}
-							{@const d = delta(s.runId, s.modelId)}
+							{const run = $derived(metricComparison.runs.find((r) => r.run.id === s.runId))}
+							{const sum = $derived(run?.summaries.find((m) => m.model_id === s.modelId))}
+							{const d = $derived(delta(s.runId, s.modelId))}
 							<tr class="border-t border-outline-variant">
 								<th scope="row" class="p-2 font-medium">
 									{run ? runName(run.run) : s.label}
@@ -1137,7 +1140,7 @@
 								/>
 							</td>
 							{#each seriesByModel as s (s.key)}
-								{@const cell = cellFor(receipt, s.runId, s.modelId)}
+								{const cell = $derived(cellFor(receipt, s.runId, s.modelId))}
 								<td class="p-2">
 									{#if !cell}—{:else if !cell.success}<span
 											class="text-error"
@@ -1206,8 +1209,8 @@
 </section>
 
 {#if confirmation}
-	{@const pending = confirmation}
-	{@const deleting = pending.action === 'delete'}
+	{const pending = $derived(confirmation)}
+	{const deleting = $derived(pending.action === 'delete')}
 	<ConfirmDialog
 		open
 		title={deleting ? 'Delete entry?' : 'Stop entry?'}

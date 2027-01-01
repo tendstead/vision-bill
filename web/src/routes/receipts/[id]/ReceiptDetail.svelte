@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { resolve } from '$app/paths';
-	import { t, translate } from '$lib/i18n';
-	import { api, ApiError } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
-	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
-	import ReceiptEditor from '$lib/ui/ReceiptEditor.svelte';
-	import VATReview from '$lib/ui/VATReview.svelte';
-	import VATRateManager from '$lib/ui/VATRateManager.svelte';
-	import ProcessingSteps from '$lib/ui/ProcessingSteps.svelte';
-	import ReceiptPhotos from '$lib/ui/ReceiptPhotos.svelte';
-	import ReceiptWorkspace from '$lib/ui/ReceiptWorkspace.svelte';
-	import type { ReceiptWrite } from '$lib/types';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import ReceiptEditor from '#lib/ui/ReceiptEditor.svelte';
+	import VATReview from '#lib/ui/VATReview.svelte';
+	import VATRateManager from '#lib/ui/VATRateManager.svelte';
+	import ProcessingSteps from '#lib/ui/ProcessingSteps.svelte';
+	import ReceiptPhotos from '#lib/ui/ReceiptPhotos.svelte';
+	import ReceiptWorkspace from '#lib/ui/ReceiptWorkspace.svelte';
+	import type { ReceiptWrite } from '#lib/types.ts';
 
 	let { id, viewerId }: { id: string; viewerId: string } = $props();
 	const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -207,7 +207,7 @@
 				onDirtyChange={(dirty) => (editorDirty = dirty)}
 			>
 				{#snippet taxReview(taxId: string)}
-					{@const tax = pendingVAT.find((row) => row.id === taxId)}
+					{const tax = $derived(pendingVAT.find((row) => row.id === taxId))}
 					{#if tax}
 						{#key `${tax.id}:${tax.rate}`}
 							<VATReview

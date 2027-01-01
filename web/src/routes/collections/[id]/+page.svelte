@@ -3,18 +3,18 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
-	import { t, translate } from '$lib/i18n';
-	import { api, ApiError } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { formatMoney } from '$lib/ui/money';
-	import { formatRelativeTime } from '$lib/ui/time';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
-	import { PRESET_COLORS, colorToStyle } from '$lib/collection-colors';
-	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
-	import StatisticsCharts from '$lib/ui/StatisticsCharts.svelte';
-	import type { CollectionDetail, ReceiptRow } from '$lib/types';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { formatMoney } from '#lib/ui/money.ts';
+	import { formatRelativeTime } from '#lib/ui/time.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
+	import { PRESET_COLORS, colorToStyle } from '#lib/collection-colors.ts';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import StatisticsCharts from '#lib/ui/StatisticsCharts.svelte';
+	import type { CollectionDetail, ReceiptRow } from '#lib/types.ts';
 
 	let id = $derived(page.url.pathname.split('/').pop() ?? '');
 	const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -241,7 +241,7 @@
 					{#each data.receipts as receipt (receipt.id)}
 						<li class="flex items-center gap-3">
 							<a
-								href={resolve(`/receipts/${receipt.id}`)}
+								href={resolve('/receipts/[id]', { id: String(receipt.id) })}
 								class="flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 transition-colors hover:border-primary/50"
 							>
 								<span

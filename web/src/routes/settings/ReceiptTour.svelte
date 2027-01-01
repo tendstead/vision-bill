@@ -11,8 +11,8 @@
 		ArrowLeft
 	} from '@lucide/svelte';
 	import { resolve } from '$app/paths';
-	import { t } from '$lib/i18n';
-	import { suggestedContext } from '$lib/model-context';
+	import { t } from '#lib/i18n/index.ts';
+	import { suggestedContext } from '#lib/model-context.ts';
 
 	const lessons = [
 		{ id: 'photos', icon: Camera, href: '/upload', label: 'nav.upload' },

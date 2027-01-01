@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { RotateCcw, RotateCw } from '@lucide/svelte';
-	import { t } from '$lib/i18n';
+	import { t } from '#lib/i18n/index.ts';
 	import {
 		decodePhoto,
 		drawTurned,
@@ -10,7 +10,7 @@
 		renderEdit,
 		turnedSize,
 		type PhotoEdit
-	} from '$lib/photo-edit';
+	} from '#lib/photo-edit.ts';
 
 	let {
 		original,

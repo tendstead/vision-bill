@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { resolve } from '$app/paths';
-	import { t, translate } from '$lib/i18n';
-	import { api } from '$lib/api/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { queryClient } from '$lib/query/client';
-	import { formatMoney } from '$lib/ui/money';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
-	import { PRESET_COLORS, colorToStyle } from '$lib/collection-colors';
-	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
-	import type { CollectionSummary } from '$lib/types';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { api } from '#lib/api/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { formatMoney } from '#lib/ui/money.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
+	import { PRESET_COLORS, colorToStyle } from '#lib/collection-colors.ts';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import type { CollectionSummary } from '#lib/types.ts';
 
 	let dialogOpen = $state(false);
 	let creating = $state(false);
@@ -153,7 +153,7 @@
 			{#each list.data as c (c.id)}
 				<li class="flex items-center gap-3">
 					<a
-						href={resolve(`/collections/${c.id}`)}
+						href={resolve('/collections/[id]', { id: String(c.id) })}
 						class="flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 transition-colors hover:border-primary/50"
 					>
 						<span

@@ -1,4 +1,4 @@
-import type { PhotoEdit } from '$lib/photo-edit';
+import type { PhotoEdit } from '#lib/photo-edit.ts';
 import type {
 	AnalyzeResponse,
 	CategorySuggestion,
@@ -25,13 +25,13 @@ import type {
 	SpendingCategory,
 	User,
 	UiConfig
-} from '$lib/types';
+} from '#lib/types.ts';
 
 const API_BASE = (import.meta.env.VITE_API_BASE ?? '/api/v1').replace(/\/$/, '');
 
 /**
  * Handler invoked on any 401 from a protected (non-`/auth/`) endpoint. Wired up
- * by `$lib/auth` to drop the session and redirect to the login page. Kept as a
+ * by `#lib/auth` to drop the session and redirect to the login page. Kept as a
  * swappable callback so this module never imports the session store (no cycle).
  */
 let unauthorizedHandler: (() => void) | null = null;

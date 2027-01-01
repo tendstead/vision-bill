@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { session } from '$lib/auth';
-	import { api, ApiError } from '$lib/api/client';
-	import { t } from '$lib/i18n';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { getPreference, setPreference } from '$lib/preferences';
+	import { session } from '#lib/auth.ts';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { t } from '#lib/i18n/index.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { getPreference, setPreference } from '#lib/preferences.ts';
 	import ReceiptTour from './ReceiptTour.svelte';
-	import { RECOMMENDED_CONTEXT } from '$lib/model-context';
-	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '$lib/types';
+	import { RECOMMENDED_CONTEXT } from '#lib/model-context.ts';
+	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '#lib/types.ts';
 
 	const personalOnly = $derived($session !== 'loading' && $session !== null && !$session.is_admin);
 

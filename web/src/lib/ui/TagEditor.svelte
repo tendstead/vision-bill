@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
-	import { api } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
+	import { t } from '#lib/i18n/index.ts';
+	import { api } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
 	import Icon from './Icon.svelte';
 	import { buildTagRows, moveActiveIndex, normalizeTag, type TagRow } from './tag-editor-logic';
 

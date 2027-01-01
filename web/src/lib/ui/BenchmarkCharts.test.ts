@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildSeries, type CompareCell, type Comparison } from '$lib/benchmark-compare';
+import { buildSeries, type CompareCell, type Comparison } from '#lib/benchmark-compare.ts';
 import BenchmarkScoreLines from './BenchmarkScoreLines.svelte';
 import BenchmarkDumbbell from './BenchmarkDumbbell.svelte';
 import BenchmarkLatencyStrip from './BenchmarkLatencyStrip.svelte';

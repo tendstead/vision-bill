@@ -6,7 +6,7 @@
 		runName,
 		type Candidate,
 		type CompareRunInfo
-	} from '$lib/benchmark-compare';
+	} from '#lib/benchmark-compare.ts';
 
 	let {
 		entries,
@@ -39,14 +39,16 @@
 	<h2 class="text-sm font-medium">Entries</h2>
 	<ul class="mt-2 space-y-2">
 		{#each entries as entry (entry.id)}
-			{@const isActive = entry.id === activeId}
-			{@const shown = isActive || shownIds.includes(entry.id)}
-			{@const candidate = candidates[entry.id]}
-			{@const unfair = hasInstructionChange(candidate)}
-			{@const digests = entry.model_ids.flatMap((model) => {
-				const digest = entry.model_digests[model];
-				return digest ? [{ model, digest }] : [];
-			})}
+			{const isActive = $derived(entry.id === activeId)}
+			{const shown = $derived(isActive || shownIds.includes(entry.id))}
+			{const candidate = $derived(candidates[entry.id])}
+			{const unfair = $derived(hasInstructionChange(candidate))}
+			{const digests = $derived(
+				entry.model_ids.flatMap((model) => {
+					const digest = entry.model_digests[model];
+					return digest ? [{ model, digest }] : [];
+				})
+			)}
 			<li
 				class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-outline-variant p-2 text-sm"
 				title={candidate && candidate.reasons.length ? candidateTooltip(candidate) : undefined}
