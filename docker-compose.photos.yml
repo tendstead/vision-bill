@@ -1,0 +1,24 @@
+# Overlay for an existing image-based installation with a vision_bill service.
+services:
+  vision_bill:
+    image: ghcr.io/tendstead/vision-bill:${VB_IMAGE_TAG:?Set the released app version without v}
+    environment:
+      VB_PHOTO_WORKER: "1"
+    networks:
+      photos: {}
+  photo-worker:
+    image: ghcr.io/tendstead/vision-bill:photo-worker-${VB_RELEASE_SHA:?Set the full release commit SHA}
+    restart: unless-stopped
+    networks: [photos]
+    read_only: true
+    cap_drop: [ALL]
+    cpus: 2
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "/worker", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+networks:
+  photos:
+    internal: true

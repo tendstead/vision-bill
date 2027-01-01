@@ -28,7 +28,7 @@ Sign in at `http://localhost:8080`. By default, self-service registration is ope
 
 ### Photo processing
 
-Compose builds a private CPU worker from [the orientation tools](experiments/orientation/README.md).
+Compose builds a private CPU worker using [Go and ONNX Runtime](internal/preprocessing/README.md).
 The build downloads and verifies the pinned PP-LCNet and UVDoc weights. At runtime the
 worker has no published port, internet access or receipt storage. The Go app forwards
 authenticated previews on the internal network. Allow up to two CPU cores and 1.5 GiB RAM.

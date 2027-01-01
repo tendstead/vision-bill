@@ -3,8 +3,10 @@ module github.com/tendstead/vision-bill
 go 1.26.2
 
 require (
+	github.com/disintegration/imaging v1.6.2
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/shopspring/decimal v1.6.0
+	github.com/yalue/onnxruntime_go v1.25.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/image v0.49.0
 	golang.org/x/text v0.45.0

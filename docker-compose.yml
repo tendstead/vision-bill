@@ -26,7 +26,9 @@ services:
       - ./server_data/config:/app/config
 
   photo-worker:
-    build: ./experiments/orientation
+    build:
+      context: .
+      dockerfile: cmd/photo-worker/Dockerfile
     restart: unless-stopped
     networks: [photos]
     read_only: true
@@ -34,7 +36,7 @@ services:
     cpus: 2
     mem_limit: 1536m
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/', timeout=3)"]
+      test: ["CMD", "/worker", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 5
