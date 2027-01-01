@@ -23,6 +23,10 @@ func TestHabitBudget(t *testing.T) {
 		if !reduced || n != 2 || len(msgs) != 2 || !strings.Contains(msgs[0].Text, language) || len(msgs[1].Text) > 2048 || len(msgs[1].Images) != 0 {
 			t.Fatal(msgs)
 		}
+		prompt := strings.ToLower(msgs[0].Text)
+		if msgs[0].Role != "system" || !strings.Contains(prompt, "plain text") || !strings.Contains(prompt, "no markdown") {
+			t.Errorf("locale %q missing plain-text instructions in system message", locale)
+		}
 	}
 	if msgs, _, _ := habitMessages(rows, "en", "4 weeks", 128); len(msgs) != 0 {
 		t.Fatal("over budget")
