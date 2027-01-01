@@ -182,8 +182,9 @@
 						{#if c.active}
 							<span
 								class="shrink-0 rounded-full bg-primary-container px-2.5 py-1 text-xs font-medium text-on-primary-container"
-								>{$t('collections.capturing')}</span
 							>
+								{$t('collections.capturing')}
+							</span>
 						{/if}
 					</a>
 					<button

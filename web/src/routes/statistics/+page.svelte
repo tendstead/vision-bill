@@ -54,15 +54,15 @@
 			onchange={(v) => (collectionId = v as string)}
 		/>
 		{#if collections.isSuccess && (collections.data ?? []).length === 0}
-			<span class="mt-1 block text-xs text-on-surface-variant"
-				>{$t('statistics.collectionEmpty')}</span
-			>
+			<span class="mt-1 block text-xs text-on-surface-variant">
+				{$t('statistics.collectionEmpty')}
+			</span>
 		{/if}
 	</div>
 	<div class="mt-6">
-		<label class="block text-sm text-on-surface-variant" for="spending-months"
-			>{$t('statistics.months')}</label
-		>
+		<label class="block text-sm text-on-surface-variant" for="spending-months">
+			{$t('statistics.months')}
+		</label>
 		<select
 			id="spending-months"
 			class="mt-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"

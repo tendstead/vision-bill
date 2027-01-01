@@ -114,8 +114,9 @@
 							id={tooltipId}
 							role="tooltip"
 							class="pointer-events-none absolute bottom-full left-0 z-20 mb-1 hidden w-72 max-w-full rounded-lg border border-outline-variant bg-surface-container-high p-2 text-xs shadow-elevation-2 group-has-focus-visible:block sm:max-w-none [.group:hover>&]:block"
-							>{warning}</span
 						>
+							{warning}
+						</span>
 					</span>
 				{/if}
 			</div>
@@ -137,7 +138,9 @@
 			type="button"
 			class="rounded-lg border border-outline-variant px-3 py-2 text-sm disabled:opacity-50"
 			disabled={!selected.length || submitting || !canExtend}
-			onclick={submit}>Add to benchmark</button
+			onclick={submit}
 		>
+			Add to benchmark
+		</button>
 	</fieldset>
 </details>

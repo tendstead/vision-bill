@@ -107,9 +107,9 @@
 					stroke="currentColor"
 					opacity="0.16"
 				/>
-				<text x={left - 8} y={y(tick) + 4} text-anchor="end" font-size="11" fill="currentColor"
-					>{tick * 100}%</text
-				>
+				<text x={left - 8} y={y(tick) + 4} text-anchor="end" font-size="11" fill="currentColor">
+					{tick * 100}%
+				</text>
 			{/each}
 			{#each columns as { receipt, index } (receipt.receipt_id)}
 				<line
@@ -169,8 +169,10 @@
 						text-anchor="middle"
 						font-size="12"
 						text-decoration={receipt.exists ? 'underline' : 'line-through'}
-						fill="currentColor">{index + 1}</text
+						fill="currentColor"
 					>
+						{index + 1}
+					</text>
 				</svelte:element>
 			{/each}
 			<text
@@ -178,8 +180,10 @@
 				y={height - 8}
 				text-anchor="middle"
 				font-size="12"
-				fill="currentColor">Receipt number</text
+				fill="currentColor"
 			>
+				Receipt number
+			</text>
 		</svg>
 	</div>
 	<ul class="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs" aria-label="Legend">

@@ -66,17 +66,17 @@
 						{#if entry.status !== 'completed'}· {entry.status}{/if}
 					</span>
 					{#each digests as { model, digest } (model)}
-						<span class="ml-1 font-mono text-xs text-on-surface-variant" title={digest}
-							>{digest.slice(0, 12)}</span
-						>
+						<span class="ml-1 font-mono text-xs text-on-surface-variant" title={digest}>
+							{digest.slice(0, 12)}
+						</span>
 					{/each}
 					{#if candidate?.reasons.length}
 						<span class="ml-1 text-xs text-on-surface-variant">{candidateHint(candidate)}</span>
 					{/if}
 					{#if unfair}
-						<span class="ml-1 text-xs font-medium text-error"
-							>Different instructions, not a fair match</span
-						>
+						<span class="ml-1 text-xs font-medium text-error">
+							Different instructions, not a fair match
+						</span>
 					{/if}
 				</span>
 				{#if unfair}
@@ -84,16 +84,20 @@
 						type="button"
 						class="rounded-lg border border-outline-variant px-2 py-1 text-xs disabled:opacity-50"
 						disabled={rerunning}
-						onclick={() => onRunAgain(entry.id)}>Run again</button
+						onclick={() => onRunAgain(entry.id)}
 					>
+						Run again
+					</button>
 				{/if}
 				<button
 					type="button"
 					class="rounded-lg border border-outline-variant px-2 py-1 text-xs disabled:opacity-50"
 					aria-pressed={isActive}
 					disabled={isActive}
-					onclick={() => onActivate(entry.id)}>{isActive ? 'Active' : 'Make active'}</button
+					onclick={() => onActivate(entry.id)}
 				>
+					{isActive ? 'Active' : 'Make active'}
+				</button>
 			</li>
 		{/each}
 	</ul>

@@ -6,7 +6,6 @@ WORKDIR /build/web
 
 # Locked dependencies first so this layer is cached until the lockfile changes.
 COPY web/package.json web/package-lock.json web/.npmrc ./
-COPY web/patches/ ./patches/
 RUN npm ci --no-audit --no-fund
 
 COPY web/ ./

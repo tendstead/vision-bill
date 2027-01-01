@@ -34,8 +34,9 @@
 					class:text-on-primary-container={part === index}
 					aria-pressed={part === index}
 					onclick={() => (selected = index)}
-					>{$t('submission.photo', { values: { number: index + 1 } })}</button
 				>
+					{$t('submission.photo', { values: { number: index + 1 } })}
+				</button>
 			{/each}
 		</div>
 	</div>

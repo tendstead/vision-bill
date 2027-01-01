@@ -34,9 +34,9 @@
 				<li>
 					<details class="rounded-lg border border-outline-variant bg-surface p-3 text-sm">
 						<summary class="cursor-pointer">
-							<span class="font-medium"
-								>{index + 1}. {$t(`steps.names.${step.name}`, { default: step.name })}</span
-							>
+							<span class="font-medium">
+								{index + 1}. {$t(`steps.names.${step.name}`, { default: step.name })}
+							</span>
 							{#if changes}
 								<span class="ml-2 text-xs text-on-surface-variant">
 									{changes.before.length + changes.after.length === 0
@@ -46,9 +46,9 @@
 											})}
 								</span>
 							{/if}
-							<span class="ml-2 text-xs text-on-surface-variant"
-								>{time.format(new Date(step.created_at))}</span
-							>
+							<span class="ml-2 text-xs text-on-surface-variant">
+								{time.format(new Date(step.created_at))}
+							</span>
 						</summary>
 						{#if changes && changes.before.length + changes.after.length > 0}
 							<p class="mt-3 text-xs text-on-surface-variant">

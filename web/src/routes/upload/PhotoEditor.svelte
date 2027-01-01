@@ -157,22 +157,28 @@
 				class="p-3"
 				disabled={saving}
 				aria-label={$t('photoEditor.left')}
-				onclick={() => rotate(false)}><RotateCcw /></button
+				onclick={() => rotate(false)}
 			>
+				<RotateCcw />
+			</button>
 			<button
 				class="p-3"
 				disabled={saving}
 				aria-label={$t('photoEditor.right')}
-				onclick={() => rotate(true)}><RotateCw /></button
+				onclick={() => rotate(true)}
 			>
+				<RotateCw />
+			</button>
 			<button
 				class="p-3"
 				disabled={saving}
 				onclick={() => {
 					edit = { ...FULL_PHOTO };
 					error = '';
-				}}>{$t('photoEditor.reset')}</button
+				}}
 			>
+				{$t('photoEditor.reset')}
+			</button>
 		</div>
 	{/if}
 	{#if error}<p role="alert" class="my-3 text-error">{$t(error)}</p>{/if}
@@ -181,7 +187,9 @@
 		<button
 			class="rounded-full bg-primary px-5 py-3 text-on-primary disabled:opacity-50"
 			disabled={!ready || saving}
-			onclick={save}>{$t('photoEditor.apply')}</button
+			onclick={save}
 		>
+			{$t('photoEditor.apply')}
+		</button>
 	</div>
 </dialog>
