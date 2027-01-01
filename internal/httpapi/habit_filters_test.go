@@ -12,6 +12,7 @@ func TestHabitFilterRequests(t *testing.T) {
 	today := time.Now().UTC().Format(time.DateOnly)
 	e.seed(t, a, receiptJSON("Shop", today, "2", "1", "2", "2", "grocery", "credit_card", "null"), "verified")
 	for _, body := range []string{
+		`{"products":[]}`, `{"products":[{"description":"Coffee"}]}`, `{"group_products":true}`, `{"product_search":"coffee"}`,
 		`{"mode":"bogus"}`, `{"weeks":0}`, `{"weeks":1,"months":2}`, `{"months":25}`,
 		`{"date_from":"2026-02-29","date_to":"2026-03-01"}`, `{"date_to":"2026-01-02"}`,
 		`{"date_from":"2026-02-01","date_to":"2026-01-31"}`, `{"merchants":[""]}`,

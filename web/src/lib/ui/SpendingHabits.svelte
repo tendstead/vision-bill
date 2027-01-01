@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { api, ApiError, type HabitsFilter, type HabitsPreview } from '$lib/api/client';
+	import {
+		api,
+		ApiError,
+		type HabitProduct,
+		type HabitsFilter,
+		type HabitsPreview
+	} from '$lib/api/client';
 	import type { Collection } from '$lib/types';
 	import { session } from '$lib/auth';
 	import { locale, t } from '$lib/i18n';
@@ -16,7 +22,30 @@
 	let mode = $state<HabitsFilter['mode']>('habits');
 	let question = $state('');
 	const missingQuestion = $derived(mode === 'question' && !question.trim());
+	let preview = $state.raw<HabitsPreview>();
 	let product = $state('');
+	let products = $state<HabitProduct[]>([]);
+	let grouped = $state(false);
+	let browsing = $state(false);
+	const pendingProduct = $derived(product.trim().length > 0);
+	const suggestions = $derived(
+		(preview?.products ?? []).filter(
+			(p) =>
+				!products.some((item) => item.merchant === p.merchant && item.description === p.description)
+		)
+	);
+	function chooseProduct(p: HabitProduct) {
+		products.push(p);
+		product = '';
+		browsing = false;
+		grouped = false;
+		clearSelection();
+	}
+	function removeProduct(index: number) {
+		products.splice(index, 1);
+		grouped = false;
+		clearSelection();
+	}
 	let collection = $state('');
 	let category = $state('');
 	let minimum = $state('');
@@ -24,7 +53,6 @@
 	let merchants = $state<string[]>([]);
 	let selected = $state<string[]>([]);
 	let options = $state.raw<HabitsPreview>();
-	let preview = $state.raw<HabitsPreview>();
 	let failed = $state(false);
 	let retry = $state(0);
 	let active = $state<AbortController>();
@@ -58,7 +86,10 @@
 		collection_id: collection || undefined,
 		min_total: minimum.replace(',', '.') || undefined,
 		max_total: maximum.replace(',', '.') || undefined,
-		product: product.trim() || undefined,
+		products: products.length
+			? products.map((p) => ({ description: p.description, merchant: p.merchant }))
+			: undefined,
+		group_products: grouped || undefined,
 		receipt_ids: selected.length ? [...selected] : undefined
 	});
 
@@ -77,12 +108,16 @@
 		failed = false;
 		if (!$session) {
 			question = '';
+			products = [];
+			grouped = false;
+			product = '';
+			browsing = false;
 			options = undefined;
 			clearSelection();
 			return;
 		}
 		if (!valid) return;
-		const request = filter;
+		const request = { ...filter, product_search: product.trim() || undefined };
 		const controller = new AbortController();
 		const timer = setTimeout(async () => {
 			try {
@@ -102,7 +137,7 @@
 	});
 
 	async function analyse() {
-		if (active || !preview?.count || missingQuestion) return;
+		if (active || !preview?.count || pendingProduct || missingQuestion) return;
 		reset();
 		const controller = new AbortController();
 		active = controller;
@@ -221,14 +256,6 @@
 							bind:value={maximum}
 						/></label
 					>
-					<label class="sm:col-span-2"
-						>{$t('habits.product')}<input
-							class={field}
-							type="search"
-							maxlength="255"
-							bind:value={product}
-						/></label
-					>
 				</div>
 				{#if options?.merchants?.length}
 					<fieldset class="mt-3">
@@ -248,6 +275,78 @@
 					</fieldset>
 				{/if}
 			</details>
+		</div>
+		<div class="space-y-2">
+			<label class="block"
+				>{$t('habits.product')}
+				<input
+					class={field}
+					type="search"
+					maxlength="255"
+					bind:value={product}
+					placeholder={$t('habits.productExample')}
+					onfocus={() => (browsing = true)}
+					oninput={() => (browsing = true)}
+					onkeydown={(event) => {
+						if (event.key === 'Escape') {
+							product = '';
+							browsing = false;
+						}
+					}}
+				/>
+			</label>
+			{#if browsing || pendingProduct}
+				<div class="rounded-lg border border-outline-variant bg-surface-container-lowest p-2">
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-xs text-on-surface-variant">{$t('habits.suggested')}</span>
+						<button
+							type="button"
+							class="p-2 text-primary"
+							onclick={() => {
+								product = '';
+								browsing = false;
+							}}>{$t('habits.closeProducts')}</button
+						>
+					</div>
+					{#if preview}
+						<div class="max-h-48 divide-y divide-outline-variant overflow-y-auto">
+							{#each suggestions as item (JSON.stringify(item))}
+								<button
+									type="button"
+									disabled={products.length >= 8}
+									class="block w-full rounded-md px-2 py-2.5 text-left wrap-anywhere hover:bg-surface-container disabled:opacity-50"
+									onclick={() => chooseProduct(item)}
+								>
+									{item.description} · <span class="text-on-surface-variant">{item.merchant}</span>
+								</button>
+							{:else}<p class="p-2 text-on-surface-variant">{$t('habits.noProducts')}</p>{/each}
+						</div>
+					{/if}
+				</div>
+			{/if}
+			{#if products.length}
+				<div class="flex flex-wrap gap-2">
+					{#each products as item, i (JSON.stringify(item))}
+						<button
+							type="button"
+							class="rounded-2xl bg-primary-container px-3 py-2 text-left text-on-primary-container wrap-anywhere"
+							aria-label={$t('habits.removeProduct', {
+								values: { name: item.description, store: item.merchant }
+							})}
+							onclick={() => removeProduct(i)}
+						>
+							{item.description} · {item.merchant} <span aria-hidden="true">×</span>
+						</button>
+					{/each}
+				</div>
+				<p class="text-xs text-on-surface-variant">{$t('habits.onlyItems')}</p>
+				{#if products.length > 1}
+					<label class="flex items-center gap-2 py-1 font-medium"
+						><input type="checkbox" bind:checked={grouped} />{$t('habits.groupProducts')}</label
+					>
+					<p class="text-xs text-on-surface-variant">{$t('habits.groupHint')}</p>
+				{/if}
+			{/if}
 		</div>
 		<details>
 			<summary class="cursor-pointer py-2 font-medium text-primary"
@@ -269,7 +368,8 @@
 		class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant pt-3"
 	>
 		<div role="status" class="flex flex-wrap gap-3 text-sm">
-			{#if !valid}{$t('habits.invalid')}
+			{#if pendingProduct}{$t('habits.pickProduct')}
+			{:else if !valid}{$t('habits.invalid')}
 			{:else if failed}{$t('habits.failed')}<button
 					type="button"
 					class="text-primary"
@@ -289,7 +389,7 @@
 		{:else}
 			<button
 				type="button"
-				disabled={!preview?.count || missingQuestion}
+				disabled={!preview?.count || pendingProduct || missingQuestion}
 				onclick={analyse}
 				class="rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
 				>{$t('habits.action')}</button

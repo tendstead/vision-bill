@@ -4043,6 +4043,15 @@
     ],
     "title": "ExtractionPipeline"
    },
+   "HabitProduct": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["merchant", "description"],
+    "properties": {
+     "merchant": {"type": "string", "minLength": 1, "maxLength": 255},
+     "description": {"type": "string", "minLength": 1, "maxLength": 255}
+    }
+   },
    "HabitSelection": {
     "type": "object",
     "description": "Choose one period or omit it for the last four weeks. Custom dates are inclusive. The minimum total cannot exceed the maximum total.",
@@ -4092,7 +4101,26 @@
      "max_total": {
       "$ref": "#/components/schemas/HabitTotalFilter"
      },
+     "products": {
+      "type": "array",
+      "description": "Exact merchant and item pairs. Ignore case and extra spacing in descriptions. Only selected lines contribute to totals.",
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {"$ref": "#/components/schemas/HabitProduct"}
+     },
+     "product_search": {
+      "type": "string",
+      "description": "Preview only. Narrow product suggestions without changing the selection.",
+      "maxLength": 255
+     },
+     "group_products": {
+      "type": "boolean",
+      "description": "Group two or more selected entries under the first name for this request."
+     },
      "product": {
+      "deprecated": true,
+      "description": "Legacy receipt substring filter. Cannot be combined with products.",
       "type": "string",
       "maxLength": 255
      },
@@ -4201,6 +4229,7 @@
    "HabitPreview": {
     "type": "object",
     "required": [
+     "products",
      "count",
      "totals",
      "merchants",
@@ -4208,6 +4237,11 @@
      "receipts"
     ],
     "properties": {
+     "products": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {"$ref": "#/components/schemas/HabitProduct"}
+     },
      "count": {
       "type": "integer",
       "minimum": 0

@@ -123,6 +123,23 @@ func readHabitFilter(w http.ResponseWriter, r *http.Request, preview bool) (stor
 	if f.Product != "" && !validText(f.Product, 255) {
 		invalid("product")
 	}
+	if f.ProductSearch != "" && (!preview || !validText(f.ProductSearch, 255)) {
+		invalid("product_search")
+	}
+	if f.GroupProducts && len(f.Products) < 2 {
+		invalid("group_products")
+	}
+	if f.Products != nil && (len(f.Products) == 0 || len(f.Products) > 8 || f.Product != "") {
+		invalid("products")
+	}
+	seenProducts := map[store.HabitProduct]bool{}
+	for _, product := range f.Products {
+		if !validText(product.Description, 255) || !validText(product.Merchant, 255) || seenProducts[product] {
+			invalid("products")
+			break
+		}
+		seenProducts[product] = true
+	}
 	if f.Category != "" && !validText(f.Category, 50) {
 		invalid("category")
 	}

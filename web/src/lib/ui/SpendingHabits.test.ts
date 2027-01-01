@@ -62,7 +62,6 @@ it('debounces filters, previews the selected receipts and sends the same payload
 	await change('Period', 'receipts');
 	await input('Last', '7');
 	await change('Analysis', 'savings');
-	await input('Product contains', 'bread');
 	await input('Minimum total', '1,50');
 	await change('Category', 'Food');
 	await fireEvent.click(screen.getByLabelText('Market'));
@@ -77,7 +76,6 @@ it('debounces filters, previews the selected receipts and sends the same payload
 		receipts: 7,
 		mode: 'savings',
 		locale: 'en',
-		product: 'bread',
 		min_total: '1.50',
 		category: 'Food',
 		merchants: ['Market', 'Bakery'],
@@ -203,4 +201,38 @@ it('labels a price observed on one receipt and one shopping day', async () => {
 	await fireEvent.click(screen.getByRole('button'));
 	await settle();
 	expect(screen.getByText('1 receipt · 1 day')).toBeTruthy();
+});
+
+it('selects exact products at different stores, without sending search terms for analysis', async () => {
+	const fetchMock = await setup();
+	const coffee = { merchant: 'Market', description: 'Coffee' };
+	const other = { merchant: 'Bakery', description: 'Dark roast' };
+	fetchMock.mockImplementation(async () =>
+		Response.json({
+			...preview,
+			products: [coffee, other, { merchant: 'Market', description: 'Coffee filter' }]
+		})
+	);
+	await change('Analysis', 'prices');
+	await input('Find products', 'coffee');
+	await settle();
+	expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body)).product_search).toBe('coffee');
+	const submit = screen.getByRole('button', { name: 'Analyse selection' }) as HTMLButtonElement;
+	expect(submit.disabled).toBe(true);
+	await fireEvent.click(screen.getByRole('button', { name: /Coffee · Market/ }));
+	await input('Find products', 'roast');
+	await settle();
+	await fireEvent.click(screen.getByRole('button', { name: /Dark roast · Bakery/ }));
+	await fireEvent.click(screen.getByLabelText('Treat as one product'));
+	await settle();
+	await fireEvent.click(submit);
+	const [url, req] = fetchMock.mock.calls.at(-1)!;
+	expect(String(url)).toMatch(/habits$/);
+	expect(JSON.parse(String(req?.body))).toEqual({
+		mode: 'prices',
+		weeks: 4,
+		locale: 'en',
+		products: [coffee, other],
+		group_products: true
+	});
 });

@@ -5,11 +5,11 @@ package store
 // shortened for inference. Store numbers are local to each product.
 const priceComparison = `WITH purchases AS (
  SELECT r.id, currency, date, trim(regexp_replace(merchant_name,'[[:space:]]+',' ','g')) AS shop,
-   lower(trim(regexp_replace(li.description,'[[:space:]]+',' ','g'))) AS product,
+   ` + habitItem + ` AS product,
    quantity, quantity * unit_price AS cost
  FROM recent r JOIN line_items li ON li.receipt_id=r.id
  WHERE quantity>0 AND unit_price>0 AND total_price>0
-   AND strpos(lower(li.description),lower(@product))>0
+   AND ` + habitMatch + ` AND strpos(lower(li.description),lower(@product))>0
  ), products AS (
  SELECT currency, product, min(date) AS first_day, max(date) AS last_day,
    count(DISTINCT id) AS n, count(DISTINCT date) AS days,
@@ -48,7 +48,7 @@ const priceComparison = `WITH purchases AS (
  WHERE a.date=first_day AND b.date=last_day
  UNION ALL
  SELECT currency,label,3+pos,'store_unit_price',' | S'||pos||' '||left(merchant,48),receipts,price,shopping_days
- FROM stores JOIN ranked USING (currency,product) WHERE pos<=2
+ FROM stores JOIN ranked USING (currency,product) WHERE @exact OR pos<=2
  )
  SELECT currency,kind,label||suffix,receipts,amount::text,shopping_days
  FROM metrics ORDER BY split_part(label,' ',1), currency, pos`
