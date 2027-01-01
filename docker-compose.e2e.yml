@@ -11,7 +11,7 @@
 #   stub 9123
 services:
   pg:
-    image: postgres:18
+    image: postgres:19
     pull_policy: always
     environment:
       POSTGRES_DB: vision_bill
