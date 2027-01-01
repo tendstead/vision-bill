@@ -19,7 +19,7 @@ func TestHabitBudget(t *testing.T) {
 		rows = append(rows, store.HabitRow{Currency: "EUR", Kind: "item", Label: strings.Repeat("ä", 40)})
 	}
 	for locale, language := range map[string]string{"de": "German", "en": "English", "": "English"} {
-		msgs, reduced, n := habitMessages(rows, locale, "4 weeks", 2048)
+		msgs, reduced, n := habitMessages(rows, store.HabitFilter{Locale: locale, Weeks: 4, Mode: "habits"}, 2048)
 		if !reduced || n != 2 || len(msgs) != 2 || !strings.Contains(msgs[0].Text, language) || len(msgs[1].Text) > 2048 || len(msgs[1].Images) != 0 {
 			t.Fatal(msgs)
 		}
@@ -28,7 +28,7 @@ func TestHabitBudget(t *testing.T) {
 			t.Errorf("locale %q missing plain-text instructions in system message", locale)
 		}
 	}
-	if msgs, _, _ := habitMessages(rows, "en", "4 weeks", 128); len(msgs) != 0 {
+	if msgs, _, _ := habitMessages(rows, store.HabitFilter{Weeks: 4, Mode: "habits"}, 128); len(msgs) != 0 {
 		t.Fatal("over budget")
 	}
 }
@@ -60,11 +60,11 @@ func TestHabitSelection(t *testing.T) {
 			t.Fatal("foreign history")
 		}
 	}
-	rows, err := e.st.HabitRows(t.Context(), a.id, today, 0, 2)
+	rows, err := e.st.HabitRows(t.Context(), a.id, today, store.HabitFilter{Receipts: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	msgs, _, _ := habitMessages(rows, "en", "2 receipts", 4096)
+	msgs, _, _ := habitMessages(rows, store.HabitFilter{Receipts: 2, Mode: "habits"}, 4096)
 	data := msgs[1].Text
 	if !strings.Contains(data, `"label":"whole milk","receipts":2,"amount":"4.00"`) || strings.Contains(data, "credit_card") || strings.Contains(data, "line_items") || strings.Contains(data, a.id) {
 		t.Fatal(data)
@@ -95,8 +95,8 @@ func TestHabitRequestLifecycle(t *testing.T) {
 	cfg, _ := testConfig(t)
 	provider := &habitProvider{started: make(chan []llm.Message, 1)}
 	s := Server{opts: Options{Config: cfg, Analysis: &analysis.Service{}, Provider: provider, Now: time.Now}}
-	load := func(_ context.Context, id string, _ time.Time, weeks, count int) ([]store.HabitRow, error) {
-		if id != "owner" || weeks != 0 || count != 10 {
+	load := func(_ context.Context, id string, _ time.Time, f store.HabitFilter) ([]store.HabitRow, error) {
+		if id != "owner" || f.Weeks != 0 || f.Receipts != 10 {
 			t.Error("wrong selection")
 		}
 		return []store.HabitRow{{Currency: "EUR", Kind: "total", Count: 1, Amount: "2.00"}, {Currency: "USD", Kind: "total", Count: 2, Amount: "3.00"}, {Currency: "EUR", Kind: "item", Label: "Milk 12345678 test@example.com"}}, nil

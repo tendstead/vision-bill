@@ -42,7 +42,7 @@
 <section class="mx-auto max-w-5xl">
 	<h1 class="text-2xl font-semibold">{$t('pages.statistics.title')}</h1>
 	<p class="mt-1 text-sm text-on-surface-variant">{$t('dashboard.verifiedOnly')}</p>
-	<SpendingHabits />
+	<SpendingHabits collections={collections.data ?? []} />
 
 	<div class="mt-4 max-w-xs">
 		<span class="block text-sm text-on-surface-variant">{$t('statistics.collectionFilter')}</span>
