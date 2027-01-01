@@ -13,7 +13,7 @@ COPY web/ ./
 RUN npm run build
 
 # ── Stage 2: Go server (static binary, SPA embedded) ──────────────────────
-FROM golang:1.26 AS server
+FROM golang:1.27 AS server
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
