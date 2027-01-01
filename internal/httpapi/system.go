@@ -31,6 +31,15 @@ type settingsView struct {
 func (s *Server) systemRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/system/ui-config", s.uiConfig)
 	mux.HandleFunc("GET /api/v1/system/model-context", s.authed(s.modelContext))
+	mux.HandleFunc("GET /api/v1/system/analysis-stats", s.admin(func(w http.ResponseWriter, r *http.Request, _ userView) {
+		stats, err := s.db().AnalysisStats(r.Context())
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, stats)
+	}))
 	mux.HandleFunc("GET /api/v1/system/reading-quality", s.admin(s.readingQuality))
 	mux.HandleFunc("DELETE /api/v1/system/reading-quality", s.admin(s.resetReadingQuality))
 	mux.HandleFunc("GET /api/v1/system/settings", s.admin(func(w http.ResponseWriter, _ *http.Request, _ userView) {

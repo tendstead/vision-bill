@@ -91,3 +91,31 @@ For hands-on extraction tests with a real vision model, use the [synthetic recei
 
 ### 📄 License
 vision-bill is source-available under the [Elastic License 2.0](LICENSE) (`Elastic-2.0`); see [NOTICE](NOTICE). Self-hosting, internal use and modification are permitted subject to its terms; offering substantial vision-bill functionality to others as a hosted or managed service requires separate permission. This is not an OSI-approved open-source license. Releases up to v0.1.2 were published under AGPL-3.0. Third-party dependencies retain their own licenses.
+
+### Passive analysis performance
+
+Administrators can query `GET /api/v1/system/analysis-stats` for the preceding
+30 days. The response counts distinct submissions and individual attempts by
+outcome. Median and P95 milliseconds cover loading the input and running the
+analysis after obtaining a worker slot, excluding queue time and receipt saving.
+An analyzed attempt means extraction succeeded. It says nothing about whether
+the user accepted the result. Missing timing data returns null.
+
+The summary never calls a model. Each new attempt stores a duration, outcome,
+completion time and private submission reference for counting and deletion.
+These records are deleted with the submission. Each write removes up to 100
+expired samples. Idle installations can retain older records until writes resume.
+The API returns only aggregates. Historical requests are never replayed.
+
+### Optional private monitoring
+
+Set `TENDSTEAD_METRICS_ADDR` to an explicit loopback or private IP and port
+to serve Prometheus metrics at `/metrics` on a separate listener. Leave it
+unset to disable instrumentation. Use an address reachable only by the
+collector. This endpoint has no authentication. Do not expose it through
+the public proxy. Wildcard binds and hostnames are rejected.
+
+The shared Tendstead backend reports Go runtime metrics, active requests,
+HTTP status classes and request durations. Routes use registered patterns
+when available. Query strings and raw request paths are excluded. Listener
+failure logs a warning and leaves the application running.

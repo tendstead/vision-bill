@@ -2,6 +2,8 @@
 package main
 
 import (
+	"github.com/tendstead/backend/metrics"
+
 	"context"
 	"embed"
 	"errors"
@@ -122,6 +124,8 @@ func run() error {
 		// Whole-request read limit, which bounds a (slow) upload of up to 200 MB.
 		ReadTimeout: 5 * time.Minute,
 	}
+	stopMetrics := metrics.Attach(srv, os.Getenv("TENDSTEAD_METRICS_ADDR"))
+	defer stopMetrics()
 	serveErr := make(chan error, 1)
 	go func() {
 		log.Info("listening", "addr", srv.Addr)
