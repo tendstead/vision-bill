@@ -1,7 +1,7 @@
 # ── Stage 1: build the SvelteKit SPA ──────────────────────────────────────
 # The built frontend is a git-ignored artifact, so a bare `git clone` has no
 # static files. It is compiled here so the image is self-contained.
-FROM node:24-slim AS web
+FROM node:26-slim AS web
 WORKDIR /build/web
 
 # Locked dependencies first so this layer is cached until the lockfile changes.

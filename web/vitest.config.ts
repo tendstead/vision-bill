@@ -11,6 +11,8 @@ export default defineConfig({
 	},
 	test: {
 		environment: 'jsdom',
+		// Let jsdom provide per-test storage instead of Node's file-backed globals.
+		execArgv: ['--no-experimental-webstorage'],
 		include: ['src/**/*.{test,spec}.{ts,js}']
 	}
 });
