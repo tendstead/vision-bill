@@ -105,8 +105,9 @@ test.describe('statistics + dashboard', () => {
 
 		await page.goto('/statistics');
 		const picker = page.getByRole('combobox', { name: 'All collections' });
+		const option = page.getByRole('listbox').getByRole('option', { name: 'Stats Coll' });
 		await picker.click();
-		await page.getByRole('option', { name: 'Stats Coll' }).click();
+		await option.click();
 		// The receipt is not (yet) in the collection: filtered stats are empty.
 		await expect(page.getByText('No statistics yet')).toBeVisible();
 
@@ -115,7 +116,7 @@ test.describe('statistics + dashboard', () => {
 		// Re-navigate to pick up the updated data with the collection filter.
 		await page.goto('/statistics');
 		await picker.click();
-		await page.getByRole('option', { name: 'Stats Coll' }).click();
+		await option.click();
 		await expect(page.getByText('Total spend')).toBeVisible();
 	});
 
