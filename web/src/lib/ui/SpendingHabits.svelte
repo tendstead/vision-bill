@@ -170,8 +170,8 @@
 	<h2 class="text-lg font-semibold">{$t('habits.title')}</h2>
 	<p class="mt-1 text-sm text-on-surface-variant">{$t('habits.note')}</p>
 	<fieldset disabled={!!active} class="mt-3 min-w-0 space-y-3 text-sm">
-		<label class="block"
-			>{$t('habits.mode')}
+		<label class="block">
+			{$t('habits.mode')}
 			<select class={field} bind:value={mode}>
 				{#each ['habits', 'savings', 'recurring', 'period', 'stores', 'frequency', 'unusual', 'prices', 'question'] as value (value)}
 					<option {value}>{$t('habits.' + (value === 'period' ? 'comparePeriod' : value))}</option>
@@ -182,8 +182,8 @@
 			<p class="text-on-surface-variant">{$t('habits.' + mode + 'Hint')}</p>
 		{/if}
 		{#if mode === 'question'}
-			<label class="block"
-				>{$t('habits.ask')}
+			<label class="block">
+				{$t('habits.ask')}
 				<textarea
 					class={field}
 					rows="3"
@@ -196,8 +196,8 @@
 		{/if}
 		<div oninput={clearSelection} onchange={clearSelection} class="space-y-3">
 			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-				<label class={unit === 'custom' ? 'col-span-2 sm:col-span-1' : ''}
-					>{$t('habits.period')}
+				<label class={unit === 'custom' ? 'col-span-2 sm:col-span-1' : ''}>
+					{$t('habits.period')}
 					<select
 						class={field}
 						bind:value={unit}
@@ -206,79 +206,66 @@
 						{#each ['weeks', 'months', 'receipts', 'custom'] as value (value)}
 							<option {value}>{$t('habits.' + value)}</option>
 						{/each}
-					</select></label
-				>
+					</select>
+				</label>
 				{#if unit === 'custom'}
-					<label class="min-w-0"
-						>{$t('habits.from')}<input
-							class={field}
-							type="date"
-							bind:value={from}
-							max={to}
-						/></label
-					>
-					<label class="min-w-0"
-						>{$t('habits.to')}<input class={field} type="date" bind:value={to} min={from} /></label
-					>
+					<label class="min-w-0">
+						{$t('habits.from')}<input class={field} type="date" bind:value={from} max={to} />
+					</label>
+					<label class="min-w-0">
+						{$t('habits.to')}<input class={field} type="date" bind:value={to} min={from} />
+					</label>
 				{:else}
-					<label
-						>{$t('habits.last')}<input
+					<label>
+						{$t('habits.last')}<input
 							class={field}
 							type="number"
 							min="1"
 							max={limits[unit]}
 							bind:value={count}
-						/></label
-					>
+						/>
+					</label>
 				{/if}
 			</div>
 			<details>
-				<summary class="cursor-pointer py-2 font-medium text-primary"
-					>{$t('habits.filters')}</summary
-				>
+				<summary class="cursor-pointer py-2 font-medium text-primary">
+					{$t('habits.filters')}
+				</summary>
 				<div class="grid gap-3 sm:grid-cols-2">
-					<label class="min-w-0"
-						>{$t('habits.collection')}
+					<label class="min-w-0">
+						{$t('habits.collection')}
 						<select class={field} bind:value={collection}>
 							<option value="">{$t('statistics.collectionAll')}</option>
 							{#each collections as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-						</select></label
-					>
-					<label class="min-w-0"
-						>{$t('habits.category')}
+						</select>
+					</label>
+					<label class="min-w-0">
+						{$t('habits.category')}
 						<select class={field} bind:value={category}>
 							<option value="">{$t('habits.all')}</option>
 							{#each options?.categories ?? [] as c (c)}<option value={c}>{c}</option>{/each}
-						</select></label
-					>
-					<label
-						>{$t('habits.min')}<input
-							class={field}
-							inputmode="decimal"
-							bind:value={minimum}
-						/></label
-					>
-					<label
-						>{$t('habits.max')}<input
-							class={field}
-							inputmode="decimal"
-							bind:value={maximum}
-						/></label
-					>
+						</select>
+					</label>
+					<label>
+						{$t('habits.min')}<input class={field} inputmode="decimal" bind:value={minimum} />
+					</label>
+					<label>
+						{$t('habits.max')}<input class={field} inputmode="decimal" bind:value={maximum} />
+					</label>
 				</div>
 				{#if options?.merchants?.length}
 					<fieldset class="mt-3">
 						<legend>{$t('habits.merchants')} ({merchants.length}/50)</legend>
 						<div class="grid max-h-40 gap-x-3 overflow-y-auto sm:grid-cols-2">
 							{#each options.merchants as merchant (merchant)}
-								<label class="flex items-center gap-2 py-2 wrap-anywhere"
-									><input
+								<label class="flex items-center gap-2 py-2 wrap-anywhere">
+									<input
 										type="checkbox"
 										value={merchant}
 										disabled={merchants.length >= 50 && !merchants.includes(merchant)}
 										bind:group={merchants}
-									/>{merchant}</label
-								>
+									/>{merchant}
+								</label>
 							{/each}
 						</div>
 					</fieldset>
@@ -286,8 +273,8 @@
 			</details>
 		</div>
 		<div class="space-y-2">
-			<label class="block"
-				>{$t('habits.product')}
+			<label class="block">
+				{$t('habits.product')}
 				<input
 					class={field}
 					type="search"
@@ -314,8 +301,10 @@
 							onclick={() => {
 								product = '';
 								browsing = false;
-							}}>{$t('habits.closeProducts')}</button
+							}}
 						>
+							{$t('habits.closeProducts')}
+						</button>
 					</div>
 					{#if preview}
 						<div class="max-h-48 divide-y divide-outline-variant overflow-y-auto">
@@ -350,26 +339,26 @@
 				</div>
 				<p class="text-xs text-on-surface-variant">{$t('habits.onlyItems')}</p>
 				{#if products.length > 1}
-					<label class="flex items-center gap-2 py-1 font-medium"
-						><input type="checkbox" bind:checked={grouped} />{$t('habits.groupProducts')}</label
-					>
+					<label class="flex items-center gap-2 py-1 font-medium">
+						<input type="checkbox" bind:checked={grouped} />{$t('habits.groupProducts')}
+					</label>
 					<p class="text-xs text-on-surface-variant">{$t('habits.groupHint')}</p>
 				{/if}
 			{/if}
 		</div>
 		<details>
-			<summary class="cursor-pointer py-2 font-medium text-primary"
-				>{$t('habits.choose')} ({selected.length})</summary
-			>
+			<summary class="cursor-pointer py-2 font-medium text-primary">
+				{$t('habits.choose')} ({selected.length})
+			</summary>
 			<p class="text-on-surface-variant">{$t('habits.hint')}</p>
 			<div class="max-h-52 overflow-y-auto">
 				{#each choices as row (row.id)}
-					<label class="flex items-center gap-2 py-2 wrap-anywhere"
-						><input type="checkbox" value={row.id} bind:group={selected} />{localizeDates(row.date)} ·
+					<label class="flex items-center gap-2 py-2 wrap-anywhere">
+						<input type="checkbox" value={row.id} bind:group={selected} />{localizeDates(row.date)} ·
 						{row.merchant}
 						· {row.total}
-						{row.currency}</label
-					>
+						{row.currency}
+					</label>
 				{/each}
 			</div>
 		</details>
@@ -383,14 +372,17 @@
 			{:else if failed}{$t('habits.failed')}<button
 					type="button"
 					class="text-primary"
-					onclick={() => retry++}>{$t('habits.retry')}</button
+					onclick={() => retry++}
 				>
+					{$t('habits.retry')}
+				</button>
 			{:else if !preview}{$t('habits.loading')}
 			{:else if preview.count}
 				<strong>{$t('habits.matches', { values: { count: preview.count } })}</strong>
-				{#each preview.totals ?? [] as total (total.currency)}<span
-						>{total.amount} {total.currency}</span
-					>{/each}
+				{#each preview.totals ?? [] as total (total.currency)}<span>
+						{total.amount}
+						{total.currency}
+					</span>{/each}
 			{:else}{$t('habits.empty')}{/if}
 		</div>
 		{#if active}
@@ -402,8 +394,9 @@
 				disabled={!preview?.count || pendingProduct || missingQuestion}
 				onclick={analyse}
 				class="rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
-				>{$t('habits.action')}</button
 			>
+				{$t('habits.action')}
+			</button>
 		{/if}
 	</div>
 	<div aria-live="polite">
@@ -416,21 +409,22 @@
 				</p>
 				{#if result.metrics?.length}
 					<details class="mt-3 text-sm">
-						<summary class="cursor-pointer font-medium text-primary">{$t('habits.figures')}</summary
-						>
+						<summary class="cursor-pointer font-medium text-primary">
+							{$t('habits.figures')}
+						</summary>
 						<dl class="mt-2 divide-y divide-outline-variant">
 							{#each result.metrics as metric, i (i)}
 								<div class="flex flex-wrap justify-between gap-2 py-2">
 									<dt class="min-w-0 wrap-anywhere">
 										{$t('habits.' + metric.group)}
-										{#if metric.label}<span class="block text-on-surface-variant"
-												>{metricLabel(metric.group, metric.label)}</span
-											>{/if}
-										<span class="block text-xs text-on-surface-variant"
-											>{$t('habits.observations', {
+										{#if metric.label}<span class="block text-on-surface-variant">
+												{metricLabel(metric.group, metric.label)}
+											</span>{/if}
+										<span class="block text-xs text-on-surface-variant">
+											{$t('habits.observations', {
 												values: { receipts: metric.receipts, days: metric.distinct_days ?? 0 }
-											})}</span
-										>
+											})}
+										</span>
 									</dt>
 									<dd class="font-medium tabular-nums">
 										{metric.amount}
@@ -450,12 +444,12 @@
 							open={i === 0}
 							class="mt-3 rounded-xl border border-outline-variant p-3 text-sm"
 						>
-							<summary class="cursor-pointer font-medium wrap-anywhere"
-								>{metric.label} · {metric.currency} · {h.percent.startsWith('-') ||
+							<summary class="cursor-pointer font-medium wrap-anywhere">
+								{metric.label} · {metric.currency} · {h.percent.startsWith('-') ||
 								h.percent === '0.00'
 									? ''
-									: '+'}{h.percent}%</summary
-							>
+									: '+'}{h.percent}%
+							</summary>
 							<p class="mt-2 text-on-surface-variant">
 								{$t('habits.path', { values: { up: h.up, down: h.down, flat: h.flat } })}
 							</p>
@@ -471,10 +465,12 @@
 									<li class="flex flex-wrap gap-2 py-2">
 										<time datetime={point.date}>{localizeDates(point.date)}</time><span
 											class="min-w-0 flex-1 wrap-anywhere text-on-surface-variant"
-											>{point.store || $t('habits.mixed')}</span
-										><span class="font-medium"
-											>{point.price.replace(/(\.\d{2}\d*?)0+$/, '$1')} {metric.currency}</span
 										>
+											{point.store || $t('habits.mixed')}
+										</span><span class="font-medium">
+											{point.price.replace(/(\.\d{2}\d*?)0+$/, '$1')}
+											{metric.currency}
+										</span>
 									</li>
 								{/each}
 							</ol>

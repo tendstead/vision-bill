@@ -62,11 +62,11 @@
 			role="group"
 			aria-labelledby="{uid}-t {uid}-d"
 		>
-			<desc id="{uid}-d"
-				>Dumbbell chart: per receipt and model the score in the baseline run (hollow marker) and in
+			<desc id="{uid}-d">
+				Dumbbell chart: per receipt and model the score in the baseline run (hollow marker) and in
 				the later run (filled marker). Green lines are improvements, red lines are regressions. Each
-				filled marker links to its receipt.</desc
-			>
+				filled marker links to its receipt.
+			</desc>
 			{#each ticks as tick (tick)}
 				<line
 					x1={x(tick)}
@@ -81,8 +81,10 @@
 					y={height - bottom + 18}
 					text-anchor="middle"
 					font-size="11"
-					fill="currentColor">{tick * 100}%</text
+					fill="currentColor"
 				>
+					{tick * 100}%
+				</text>
 			{/each}
 			{#each rows as r, i (`${r.receiptId}:${r.seriesKey}`)}
 				{@const cy = top + i * rowH + rowH / 2}
@@ -101,8 +103,9 @@
 						font-family="monospace"
 						text-decoration="underline"
 						fill="currentColor"
-						>{truncateMiddle(rowLabel(r), maxChars)}<title>{rowLabel(r)}</title></text
 					>
+						{truncateMiddle(rowLabel(r), maxChars)}<title>{rowLabel(r)}</title>
+					</text>
 				</svelte:element>
 				<line x1={x(r.from)} x2={x(r.to)} y1={cy} y2={cy} stroke={colors[tone]} stroke-width="3" />
 				<ChartMarker x={x(r.from)} y={cy} r={4} color={colors[tone]} hollow />
@@ -115,15 +118,13 @@
 					)} to {formatPercent(r.to)}"
 				>
 					<ChartMarker x={x(r.to)} y={cy} r={5} color={colors[tone]} />
-					<title
-						>{rowLabel(r)}: {formatPercent(r.from)} → {formatPercent(r.to)} ({formatPoints(
-							r.delta
-						)})</title
-					>
+					<title>
+						{rowLabel(r)}: {formatPercent(r.from)} → {formatPercent(r.to)} ({formatPoints(r.delta)})
+					</title>
 				</svelte:element>
-				<text x={W - right + 8} y={cy + 4} font-size="11" fill={colors[tone]}
-					>{formatPoints(r.delta)}</text
-				>
+				<text x={W - right + 8} y={cy + 4} font-size="11" fill={colors[tone]}>
+					{formatPoints(r.delta)}
+				</text>
 			{/each}
 		</svg>
 	{/if}

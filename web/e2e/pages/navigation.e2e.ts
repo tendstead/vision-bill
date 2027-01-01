@@ -20,9 +20,9 @@ test('shell controls follow the selected language while the mobile drawer is ope
 	await page.getByRole('button', { name: 'Menu', exact: true }).click();
 	const drawer = page.getByRole('dialog');
 	await drawer.locator('#locale-select').selectOption('de');
-	await expect(drawer).toHaveAccessibleName('Alle Ziele');
+	await expect(drawer).toHaveAccessibleName('Alle Bereiche');
 	await expect(
-		drawer.getByRole('navigation', { name: 'Gesamte Navigation', exact: true })
+		drawer.getByRole('navigation', { name: 'Alle Bereiche', exact: true })
 	).toBeVisible();
 	await drawer.getByRole('button', { name: 'Menü schließen', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Menü', exact: true })).toBeFocused();

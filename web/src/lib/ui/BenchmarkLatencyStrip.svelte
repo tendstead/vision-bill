@@ -57,11 +57,11 @@
 		role="group"
 		aria-labelledby="{uid}-t {uid}-d"
 	>
-		<desc id="{uid}-d"
-			>Strip plot: one row per receipt, one marker per model and run, positioned by total latency.
+		<desc id="{uid}-d">
+			Strip plot: one row per receipt, one marker per model and run, positioned by total latency.
 			Where the server reports it, a pale bar shows model load time and a coloured bar the prompt
-			and generation time. Markers link to their receipt.</desc
-		>
+			and generation time. Markers link to their receipt.
+		</desc>
 		{#each ticks as tick (tick)}
 			<line
 				x1={x(tick)}
@@ -76,8 +76,10 @@
 				y={height - bottom + 18}
 				text-anchor="middle"
 				font-size="11"
-				fill="currentColor">{formatMs(tick)}</text
+				fill="currentColor"
 			>
+				{formatMs(tick)}
+			</text>
 		{/each}
 		{#each comparison.receipts as receipt, ri (receipt.receipt_id)}
 			{@const cy = top + ri * rowH + rowH / 2}
@@ -94,8 +96,10 @@
 					font-size="11"
 					font-family="monospace"
 					text-decoration={receipt.exists ? 'underline' : 'line-through'}
-					fill="currentColor">{shortId(receipt.receipt_id)}</text
+					fill="currentColor"
 				>
+					{shortId(receipt.receipt_id)}
+				</text>
 			</svelte:element>
 			{#each series as s, si (s.key)}
 				{@const cell = cellFor(receipt, s.runId, s.modelId)}

@@ -158,9 +158,9 @@
 				<label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
 					<span>
 						<span class="block">{$t(`settings.device.${name}`)}</span>
-						<span class="block text-xs text-on-surface-variant"
-							>{$t(`settings.device.${name}Hint`)}</span
-						>
+						<span class="block text-xs text-on-surface-variant">
+							{$t(`settings.device.${name}Hint`)}
+						</span>
 					</span>
 					<input
 						type="checkbox"
@@ -189,26 +189,27 @@
 				<legend class="px-1 font-semibold">{$t('settings.llm')}</legend>
 				<div class="mt-2 space-y-4">
 					<label class="block text-sm">
-						<span class="flex items-center justify-between gap-2"
-							><span>{$t('settings.provider')}</span><span class="text-xs text-on-surface-variant"
-								>{sourceLabel('llm.provider')}</span
-							></span
-						>
+						<span class="flex items-center justify-between gap-2">
+							<span>{$t('settings.provider')}</span><span class="text-xs text-on-surface-variant">
+								{sourceLabel('llm.provider')}
+							</span>
+						</span>
 						<select
 							class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2.5"
 							bind:value={form.llm.provider}
 							disabled={isLocked('llm.provider')}
 						>
-							<option value="ollama">Ollama</option><option value="anthropic">Anthropic</option
-							><option value="openai">OpenAI</option>
+							<option value="ollama">Ollama</option><option value="anthropic">
+								Anthropic
+							</option><option value="openai">OpenAI</option>
 						</select>
 					</label>
 					<label class="block text-sm">
-						<span class="flex items-center justify-between gap-2"
-							><span>{$t('settings.host')}</span><span class="text-xs text-on-surface-variant"
-								>{sourceLabel('llm.host')}</span
-							></span
-						>
+						<span class="flex items-center justify-between gap-2">
+							<span>{$t('settings.host')}</span><span class="text-xs text-on-surface-variant">
+								{sourceLabel('llm.host')}
+							</span>
+						</span>
 						<input
 							class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2.5"
 							bind:value={form.llm.host}
@@ -274,11 +275,11 @@
 						{/if}
 					</div>
 					<label class="block text-sm">
-						<span class="flex items-center justify-between gap-2"
-							><span>{$t('settings.model')}</span><span class="text-xs text-on-surface-variant"
-								>{sourceLabel('llm.model_name')}</span
-							></span
-						>
+						<span class="flex items-center justify-between gap-2">
+							<span>{$t('settings.model')}</span><span class="text-xs text-on-surface-variant">
+								{sourceLabel('llm.model_name')}
+							</span>
+						</span>
 						<input
 							class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2.5"
 							bind:value={form.llm.model_name}
@@ -286,11 +287,13 @@
 						/>
 					</label>
 					<label class="block text-sm">
-						<span class="flex items-center justify-between gap-2"
-							><span>{$t('settings.temperature')}</span><span
-								class="text-xs text-on-surface-variant">{sourceLabel('llm.temperature')}</span
-							></span
-						>
+						<span class="flex items-center justify-between gap-2">
+							<span>{$t('settings.temperature')}</span><span
+								class="text-xs text-on-surface-variant"
+							>
+								{sourceLabel('llm.temperature')}
+							</span>
+						</span>
 						<input
 							class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2.5"
 							type="number"
@@ -303,11 +306,13 @@
 					</label>
 					{#if form.llm.provider === 'ollama'}
 						<label class="block text-sm">
-							<span class="flex items-center justify-between gap-2"
-								><span>{$t('settings.contextSize')}</span><span
-									class="text-xs text-on-surface-variant">{sourceLabel('llm.context_size')}</span
-								></span
-							>
+							<span class="flex items-center justify-between gap-2">
+								<span>{$t('settings.contextSize')}</span><span
+									class="text-xs text-on-surface-variant"
+								>
+									{sourceLabel('llm.context_size')}
+								</span>
+							</span>
 							<input
 								class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2.5"
 								type="number"
@@ -318,9 +323,9 @@
 								bind:value={form.llm.context_size}
 								disabled={isLocked('llm.context_size')}
 							/>
-							<span class="mt-1 block text-xs text-on-surface-variant"
-								>{$t('settings.contextSizeHint')}</span
-							>
+							<span class="mt-1 block text-xs text-on-surface-variant">
+								{$t('settings.contextSizeHint')}
+							</span>
 						</label>
 					{/if}
 					{#if contextWarning}
@@ -336,9 +341,9 @@
 							})}
 						</p>
 					{/if}
-					<a class="inline-block text-sm text-primary underline" href={resolve('/help')}
-						>{$t('settings.readingTips')}</a
-					>
+					<a class="inline-block text-sm text-primary underline" href={resolve('/help')}>
+						{$t('settings.readingTips')}
+					</a>
 				</div>
 			</fieldset>
 
@@ -347,11 +352,13 @@
 			<fieldset class="rounded-xl border border-outline-variant bg-surface-container-low p-5">
 				<legend class="px-1 font-semibold">{$t('settings.registration')}</legend>
 				<label class="mt-2 flex items-center justify-between gap-3 text-sm">
-					<span
-						><span class="block">{$t('settings.allowRegistration')}</span><span
-							class="text-xs text-on-surface-variant">{sourceLabel('auth.allow_registration')}</span
-						></span
-					>
+					<span>
+						<span class="block">{$t('settings.allowRegistration')}</span><span
+							class="text-xs text-on-surface-variant"
+						>
+							{sourceLabel('auth.allow_registration')}
+						</span>
+					</span>
 					<input
 						type="checkbox"
 						class="size-4"
@@ -364,12 +371,15 @@
 			<fieldset class="rounded-xl border border-outline-variant bg-surface-container-low p-5">
 				<legend class="px-1 font-semibold">{$t('settings.testMode')}</legend>
 				<label class="mt-2 flex items-center justify-between gap-3 text-sm">
-					<span
-						><span class="block">{$t('settings.recordSteps')}</span><span
-							class="block text-xs text-on-surface-variant">{$t('settings.recordStepsHint')}</span
-						><span class="text-xs text-on-surface-variant">{sourceLabel('llm.test_mode')}</span
-						></span
-					>
+					<span>
+						<span class="block">{$t('settings.recordSteps')}</span><span
+							class="block text-xs text-on-surface-variant"
+						>
+							{$t('settings.recordStepsHint')}
+						</span><span class="text-xs text-on-surface-variant">
+							{sourceLabel('llm.test_mode')}
+						</span>
+					</span>
 					<input
 						type="checkbox"
 						class="size-4 shrink-0"

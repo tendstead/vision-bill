@@ -165,18 +165,7 @@
 			pathname={activePath}
 			{destinations}
 			mobilePrimaryIds={['dashboard', 'upload', 'receipts']}
-			labels={{
-				menu: $t('nav.menu'),
-				closeMenu: $t('nav.closeMenu'),
-				allDestinations: $t('nav.allDestinations'),
-				skipToContent: $t('nav.skipToContent'),
-				sidebar: $t('nav.sidebar'),
-				mainNavigation: $t('nav.mainNavigation'),
-				mobileNavigation: $t('nav.mobileNavigation'),
-				allNavigation: $t('nav.allNavigation'),
-				connectedServices: $t('nav.connectedServices'),
-				sidebarNote: $t('nav.sidebarNote')
-			}}
+			locale={$locale ?? undefined}
 		>
 			{#snippet pageActions()}
 				{#if activeCollection}
@@ -201,9 +190,9 @@
 			{/snippet}
 			{#snippet account()}
 				<div class="flex flex-col gap-3 text-sm">
-					<span class="break-words text-on-surface-variant"
-						>{$t('nav.signedInAs', { values: { name: currentUser.username } })}</span
-					>
+					<span class="break-words text-on-surface-variant">
+						{$t('nav.signedInAs', { values: { name: currentUser.username } })}
+					</span>
 					<div class="flex flex-wrap items-center gap-2">
 						<label class="sr-only" for="locale-select">{$t('language.label')}</label>
 						<select
@@ -212,8 +201,9 @@
 							value={$locale}
 							onchange={onLocaleChange}
 						>
-							{#each LOCALES as code (code)}<option value={code}>{code.toUpperCase()}</option
-								>{/each}
+							{#each LOCALES as code (code)}<option value={code}>
+									{code.toUpperCase()}
+								</option>{/each}
 						</select>
 						<button
 							type="button"
@@ -227,8 +217,10 @@
 						<button
 							type="button"
 							class="rounded-lg border border-outline-variant px-3 py-2 text-sm font-medium hover:bg-surface-container-high"
-							onclick={handleSignOut}>{$t('nav.signOut')}</button
+							onclick={handleSignOut}
 						>
+							{$t('nav.signOut')}
+						</button>
 					</div>
 				</div>
 			{/snippet}

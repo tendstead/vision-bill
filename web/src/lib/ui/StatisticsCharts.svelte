@@ -90,12 +90,9 @@
 						<span class="min-w-0 truncate">{item.name} · {item.receipt_count}</span>
 						<span class="shrink-0 text-right font-medium">
 							{formatMoney(Number(item.total), item.currency)}
-							<span class="block text-xs font-normal text-on-surface-variant"
-								>{$t('statistics.average')}: {formatMoney(
-									Number(item.average),
-									item.currency
-								)}</span
-							>
+							<span class="block text-xs font-normal text-on-surface-variant">
+								{$t('statistics.average')}: {formatMoney(Number(item.average), item.currency)}
+							</span>
 						</span>
 					</li>
 				{/each}

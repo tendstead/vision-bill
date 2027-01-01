@@ -15,8 +15,10 @@
 		class="font-mono underline"
 		href={resolve(`/receipts/${receiptId}`)}
 		title={receiptId}
-		{...previewProps(imageId)}>{shortId(receiptId)}</a
+		{...previewProps(imageId)}
 	>
+		{shortId(receiptId)}
+	</a>
 {:else}
 	<span class="font-mono line-through" title="This receipt was deleted">{shortId(receiptId)}</span>
 {/if}

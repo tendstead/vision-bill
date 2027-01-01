@@ -120,13 +120,13 @@
 			{/if}
 		{/if}
 		{#if tax.original_name && !/\b(vat|mwst|ust|mehrwertsteuer|umsatzsteuer|value[ -]added tax)\b/i.test(tax.original_name)}
-			<button type="button" class={button} {disabled} onclick={() => onDecision('other')}
-				>{$t('vat.other')}</button
-			>
+			<button type="button" class={button} {disabled} onclick={() => onDecision('other')}>
+				{$t('vat.other')}
+			</button>
 		{/if}
-		<button type="button" class={button} {disabled} onclick={() => onDecision('delete')}
-			>{$t('vat.delete')}</button
-		>
+		<button type="button" class={button} {disabled} onclick={() => onDecision('delete')}>
+			{$t('vat.delete')}
+		</button>
 		{#if !unfamiliar && tax.rate === null}
 			<button type="button" class={button} {disabled} onclick={() => onDecision('unknown')}>
 				{$t('vat.keepUnknown')}

@@ -81,12 +81,9 @@
 									{@const f = row.cells[field.name]}
 									<td class="p-2">
 										{#if f && row.status}
-											<span class={tone(f)}
-												>{fieldValue(
-													f.field,
-													row.status === 'missing' ? f.expected : f.actual
-												)}</span
-											>
+											<span class={tone(f)}>
+												{fieldValue(f.field, row.status === 'missing' ? f.expected : f.actual)}
+											</span>
 										{:else if f}
 											<span class={tone(f)} title={word(f)}>
 												<span aria-hidden="true">{sign(f)}</span>
@@ -96,9 +93,9 @@
 											{#if sameValue(f)}
 												<span class="block text-xs text-on-surface-variant">item name differs</span>
 											{:else if !isCorrect(f)}
-												<span class="block text-xs text-on-surface-variant"
-													>saved: {fieldValue(f.field, f.expected)}</span
-												>
+												<span class="block text-xs text-on-surface-variant">
+													saved: {fieldValue(f.field, f.expected)}
+												</span>
 											{/if}
 										{/if}
 									</td>

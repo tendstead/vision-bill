@@ -50,8 +50,10 @@
 				class="font-medium underline disabled:opacity-60"
 				title={$t('readingHint.dismissHint')}
 				disabled={dismissing}
-				onclick={dismiss}>{$t('readingHint.dismiss')}</button
+				onclick={dismiss}
 			>
+				{$t('readingHint.dismiss')}
+			</button>
 		</div>
 	</div>
 {/if}

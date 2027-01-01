@@ -280,22 +280,26 @@
 						disabled={uploading || photo.adjusting === 'waiting'}
 						onclick={() => (editing = photo)}
 					>
-						<Icon icon="edit" />{$t('photoEditor.edit')}</button
-					>
+						<Icon icon="edit" />{$t('photoEditor.edit')}
+					</button>
 					<button
 						type="button"
 						class="rounded-lg p-2 disabled:opacity-30"
 						aria-label={$t('submission.moveUp')}
 						disabled={uploading || index === 0}
-						onclick={() => movePhoto(index, -1)}>↑</button
+						onclick={() => movePhoto(index, -1)}
 					>
+						↑
+					</button>
 					<button
 						type="button"
 						class="rounded-lg p-2 disabled:opacity-30"
 						aria-label={$t('submission.moveDown')}
 						disabled={uploading || index === photos.length - 1}
-						onclick={() => movePhoto(index, 1)}>↓</button
+						onclick={() => movePhoto(index, 1)}
 					>
+						↓
+					</button>
 					<button
 						type="button"
 						class="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-on-surface-variant hover:bg-error-container hover:text-on-error-container"

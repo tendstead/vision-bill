@@ -151,9 +151,9 @@
 					/>
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-sm font-medium">
-							<a class="text-primary underline" href={resolve(`/upload?job=${image.id}`)}
-								>{image.original_filename ?? `#${image.id}`}</a
-							>
+							<a class="text-primary underline" href={resolve(`/upload?job=${image.id}`)}>
+								{image.original_filename ?? `#${image.id}`}
+							</a>
 						</p>
 						<p class="text-xs text-on-surface-variant">
 							{#if image.created_at}

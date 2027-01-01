@@ -189,8 +189,10 @@
 								<span
 									class="text-[10px] text-on-surface-variant {index % 2 === 0
 										? 'invisible @min-[22rem]:visible'
-										: ''}">{weekLabel(point.week_start)}</span
+										: ''}"
 								>
+									{weekLabel(point.week_start)}
+								</span>
 							</div>
 						{/each}
 					</div>
@@ -205,9 +207,9 @@
 						{#each group.merchants as merchant (`${merchant.name}-${merchant.currency}`)}
 							<li class="flex items-center justify-between gap-3 text-sm">
 								<span class="min-w-0 truncate">{merchant.name} · {merchant.receipt_count}</span>
-								<span class="shrink-0 font-medium"
-									>{formatMoney(Number(merchant.total), group.currency)}</span
-								>
+								<span class="shrink-0 font-medium">
+									{formatMoney(Number(merchant.total), group.currency)}
+								</span>
 							</li>
 						{/each}
 					</ul>
@@ -291,9 +293,9 @@
 										</time>
 									{/if}
 								</span>
-								<span class="shrink-0 tabular-nums"
-									>{formatMoney(receipt.total, receipt.currency)}</span
-								>
+								<span class="shrink-0 tabular-nums">
+									{formatMoney(receipt.total, receipt.currency)}
+								</span>
 							</a>
 						</li>
 					{/each}

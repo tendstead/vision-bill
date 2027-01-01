@@ -89,15 +89,15 @@
 	<svg viewBox="0 0 {W} {height}" class="mt-2 w-full" role="img" aria-labelledby="{uid}-t {uid}-d">
 		<desc id="{uid}-d">{desc}</desc>
 		{#each panels as panel, p (panel.title)}
-			<text x={x0(p)} y={14} font-size="12" font-weight="600" fill="currentColor"
-				>{panel.title}</text
-			>
+			<text x={x0(p)} y={14} font-size="12" font-weight="600" fill="currentColor">
+				{panel.title}
+			</text>
 		{/each}
 		{#each rows as { s, m, label }, i (s.key)}
 			{@const cy = top + i * rowH}
-			<text x={left - 8} y={cy + 16} text-anchor="end" font-size="12" fill="currentColor"
-				>{truncateMiddle(label, maxChars)}<title>{s.label}</title></text
-			>
+			<text x={left - 8} y={cy + 16} text-anchor="end" font-size="12" fill="currentColor">
+				{truncateMiddle(label, maxChars)}<title>{s.label}</title>
+			</text>
 			{#each panels as panel, p (panel.title)}
 				{@const v = panel.value(m)}
 				{@const scale = linearScale(0, panel.max || 1, 0, panelW - textRoom)}
@@ -115,8 +115,10 @@
 					x={x0(p) + (v === null ? 0 : Math.max(1, scale(v))) + 5}
 					y={cy + 16}
 					font-size="11"
-					fill="currentColor">{panel.text(m)}</text
+					fill="currentColor"
 				>
+					{panel.text(m)}
+				</text>
 			{/each}
 		{/each}
 	</svg>
