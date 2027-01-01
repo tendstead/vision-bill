@@ -1239,6 +1239,39 @@
           },
           "verdict": {
            "type": "string"
+          },
+          "metrics": {
+           "type": "array",
+           "description": "Calculated comparison figures, independent of the model interpretation. mean_gap_days amounts are in days.",
+           "items": {
+            "type": "object",
+            "required": [
+             "currency",
+             "group",
+             "receipts",
+             "amount"
+            ],
+            "properties": {
+             "currency": {
+              "type": "string"
+             },
+             "group": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             },
+             "receipts": {
+              "type": "integer"
+             },
+             "amount": {
+              "type": "string"
+             },
+             "distinct_days": {
+              "type": "integer"
+             }
+            }
+           }
           }
          }
         }
@@ -4079,7 +4112,11 @@
       "enum": [
        "habits",
        "savings",
-       "recurring"
+       "recurring",
+       "period",
+       "stores",
+       "frequency",
+       "unusual"
       ],
       "default": "habits"
      },

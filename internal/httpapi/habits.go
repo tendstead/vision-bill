@@ -17,6 +17,10 @@ import (
 var privateLabel = regexp.MustCompile(`(?i)\S+@\S+|https?://\S+|(?:[0-9][ .-]*){4,}`)
 
 var habitTasks = map[string]string{
+	"period":    "Compare the two halves using the supplied dates and second minus first delta. Do not compare if either half lacks receipts. An odd extra day goes in the second half.",
+	"stores":    "Compare store totals, mean basket values and shopping days. If only one store is present say so. Do not infer price differences from basket values.",
+	"frequency": "Describe shopping days, average receipt amount and mean_gap_days (days between shopping dates, not money). Do not extrapolate.",
+	"unusual":   "Only high_receipt rows exceed three times the median positive receipt for that currency. A missing median means fewer than five positive receipts. Explain the threshold. Do not speculate about causes.",
 	"habits":    "Describe spending patterns and possible habits.",
 	"savings":   "Suggest optional ways to reduce spending based on the largest or repeated purchases. Do not invent alternative prices or guaranteed savings.",
 	"recurring": "Identify repeated items, report their receipt counts and observed purchase days. Do not infer a schedule or subscription from repetition.",
@@ -61,7 +65,9 @@ func habitMessages(rows []store.HabitRow, f store.HabitFilter, window int) ([]ll
 			reduced = true
 			continue
 		}
-		row.Label = privateLabel.ReplaceAllString(strings.Join(strings.Fields(row.Label), " "), "…")
+		if row.Kind != "period_first_total" && row.Kind != "period_second_total" {
+			row.Label = privateLabel.ReplaceAllString(strings.Join(strings.Fields(row.Label), " "), "…")
+		}
 		b, _ := json.Marshal(row)
 		if data.Len()+len(b)+2 > budget {
 			if row.Kind == "total" {
@@ -102,13 +108,22 @@ func (s *Server) analyseHabits(w http.ResponseWriter, r *http.Request, u userVie
 		return
 	}
 	var result struct {
-		Count   int    `json:"count"`
-		Reduced bool   `json:"reduced"`
-		Verdict string `json:"verdict"`
+		Count   int              `json:"count"`
+		Reduced bool             `json:"reduced"`
+		Metrics []store.HabitRow `json:"metrics,omitempty"`
+		Verdict string           `json:"verdict"`
 	}
 	if len(rows) == 0 {
 		writeJSON(w, 200, result)
 		return
+	}
+	switch f.Mode {
+	case "period", "stores", "frequency", "unusual":
+		for _, row := range rows {
+			if row.Kind != "total" {
+				result.Metrics = append(result.Metrics, row)
+			}
+		}
 	}
 	provider := s.opts.Provider
 	if provider == nil || s.opts.Analysis == nil {
