@@ -18,7 +18,7 @@ var habitMoney = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,2})?$`)
 
 // Both routes use the same selection. Reject ambiguous input rather than
 // accidentally sending a broader selection to the model.
-func readHabitFilter(w http.ResponseWriter, r *http.Request) (store.HabitFilter, bool) {
+func readHabitFilter(w http.ResponseWriter, r *http.Request, preview bool) (store.HabitFilter, bool) {
 	p := newParams(r)
 	f := store.HabitFilter{Mode: "habits", Locale: "en"}
 	invalid := func(field string) { p.fail("body", field, "value_error", "Invalid spending analysis filter", nil, nil) }
@@ -103,6 +103,14 @@ func readHabitFilter(w http.ResponseWriter, r *http.Request) (store.HabitFilter,
 	validText := func(s string, n int) bool {
 		return strings.TrimSpace(s) != "" && !strings.ContainsRune(s, 0) && utf8.RuneCountInString(s) <= n
 	}
+	if f.Mode == "question" && !preview {
+		if !validText(f.Question, 500) {
+			invalid("question")
+		}
+		f.Question = strings.TrimSpace(f.Question)
+	} else if fields["question"] != nil {
+		invalid("question")
+	}
 	if len(f.Merchants) > 50 {
 		invalid("merchants")
 	}
@@ -114,6 +122,23 @@ func readHabitFilter(w http.ResponseWriter, r *http.Request) (store.HabitFilter,
 	}
 	if f.Product != "" && !validText(f.Product, 255) {
 		invalid("product")
+	}
+	if f.ProductSearch != "" && (!preview || !validText(f.ProductSearch, 255)) {
+		invalid("product_search")
+	}
+	if f.GroupProducts && len(f.Products) < 2 {
+		invalid("group_products")
+	}
+	if f.Products != nil && (len(f.Products) == 0 || len(f.Products) > 8 || f.Product != "") {
+		invalid("products")
+	}
+	seenProducts := map[store.HabitProduct]bool{}
+	for _, product := range f.Products {
+		if !validText(product.Description, 255) || !validText(product.Merchant, 255) || seenProducts[product] {
+			invalid("products")
+			break
+		}
+		seenProducts[product] = true
 	}
 	if f.Category != "" && !validText(f.Category, 50) {
 		invalid("category")
@@ -127,7 +152,7 @@ func readHabitFilter(w http.ResponseWriter, r *http.Request) (store.HabitFilter,
 }
 
 func (s *Server) habitPreview(w http.ResponseWriter, r *http.Request, u userView) {
-	f, ok := readHabitFilter(w, r)
+	f, ok := readHabitFilter(w, r, true)
 	if !ok {
 		return
 	}

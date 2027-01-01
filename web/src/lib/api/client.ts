@@ -113,6 +113,11 @@ function toQueryString(params: Record<string, string | number | undefined>): str
 	return parts.length > 0 ? `?${parts.join('&')}` : '';
 }
 
+export interface HabitProduct {
+	merchant: string;
+	description: string;
+}
+
 export interface HabitsFilter {
 	weeks?: number;
 	months?: number;
@@ -122,11 +127,22 @@ export interface HabitsFilter {
 	merchants?: string[];
 	collection_id?: string;
 	category?: string;
-	product?: string;
+	products?: HabitProduct[];
+	group_products?: boolean;
 	min_total?: string;
 	max_total?: string;
 	receipt_ids?: string[];
-	mode: 'habits' | 'savings' | 'recurring' | 'period' | 'stores' | 'frequency' | 'unusual';
+	mode:
+		| 'habits'
+		| 'savings'
+		| 'recurring'
+		| 'period'
+		| 'stores'
+		| 'frequency'
+		| 'unusual'
+		| 'prices'
+		| 'question';
+	question?: string;
 	locale: 'en' | 'de';
 }
 
@@ -136,10 +152,18 @@ interface HabitMetric {
 	label?: string;
 	receipts: number;
 	distinct_days?: number;
+	history?: {
+		up: number;
+		down: number;
+		flat: number;
+		percent: string;
+		points: { date: string; price: string; store: string }[];
+	};
 	amount: string;
 }
 
 export interface HabitsPreview {
+	products: HabitProduct[];
 	count: number;
 	totals: { currency: string; amount: string }[];
 	merchants: string[];
@@ -198,7 +222,7 @@ export const api = {
 		return request('/system/reading-quality', { method: 'DELETE' });
 	},
 
-	previewHabits(filter: HabitsFilter, signal: AbortSignal) {
+	previewHabits(filter: HabitsFilter & { product_search?: string }, signal: AbortSignal) {
 		return request<HabitsPreview>('/statistics/habits/preview', habitsRequest(filter, signal));
 	},
 

@@ -24,7 +24,7 @@ func TestHabitBudget(t *testing.T) {
 			t.Fatal(msgs)
 		}
 		prompt := strings.ToLower(msgs[0].Text)
-		if msgs[0].Role != "system" || !strings.Contains(prompt, "plain text") || !strings.Contains(prompt, "no markdown") {
+		if msgs[0].Role != "system" || !strings.Contains(prompt, "plain text") || !strings.Contains(prompt, "no markdown") || !strings.Contains(prompt, "yyyy-mm-dd") {
 			t.Errorf("locale %q missing plain-text instructions in system message", locale)
 		}
 	}
@@ -140,5 +140,18 @@ func TestHabitRequestLifecycle(t *testing.T) {
 	provider.started = nil
 	if w := run(t.Context()); w.Code != 502 || strings.Contains(w.Body.String(), "private") {
 		t.Fatal(w.Body)
+	}
+}
+
+func TestHabitPricePrompt(t *testing.T) {
+	h := &store.PriceHistory{Points: []store.PricePoint{{Date: "2026-03-01", Price: "1.7500", Store: "Mart 123456"}, {Date: "2026-03-02", Price: "2.0000", Store: "Shop"}}}
+	rows := []store.HabitRow{{Kind: "total", Currency: "EUR", Count: 2}, {Kind: "unit_price_change", Label: "Tea", Currency: "EUR", History: h}}
+	msgs, reduced, n := habitMessages(rows, store.HabitFilter{Mode: "prices", Weeks: 4}, 4096)
+	if reduced || n != 2 || len(msgs) != 2 {
+		t.Fatal(msgs)
+	}
+	data := msgs[1].Text
+	if !strings.Contains(data, "2026-03-01") || !strings.Contains(data, "1.7500") || strings.Contains(data, "123456") || h.Points[0].Store != "Mart 123456" || !strings.Contains(msgs[0].Text, "gradual") {
+		t.Fatal(msgs)
 	}
 }
