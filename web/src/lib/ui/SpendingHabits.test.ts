@@ -1,0 +1,140 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import { locale } from '$lib/i18n';
+import { session } from '$lib/auth';
+import SpendingHabits from './SpendingHabits.svelte';
+import { tick } from 'svelte';
+
+const preview = {
+	count: 1,
+	totals: [{ currency: 'EUR', amount: '7.50' }],
+	merchants: ['Market', 'Bakery'],
+	categories: ['Food'],
+	receipts: [{ id: 'one', merchant: 'Market', date: '2026-03-01', currency: 'EUR', total: '7.50' }]
+};
+async function setup(lang = 'en') {
+	session.set('loading');
+	await locale.set(lang);
+	vi.useFakeTimers();
+	const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(preview));
+	vi.stubGlobal('fetch', fetchMock);
+	render(SpendingHabits);
+	expect(fetchMock).not.toHaveBeenCalled();
+	return fetchMock;
+}
+const settle = async () => {
+	await vi.advanceTimersByTimeAsync(400);
+	await tick();
+};
+const change = (label: string, value: string) =>
+	fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const input = (label: string, value: string) =>
+	fireEvent.input(screen.getByLabelText(label), { target: { value } });
+
+afterEach(() => {
+	cleanup();
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+it.each(['de', 'en'])('requests the current %s locale and discards late results', async (lang) => {
+	const fetchMock = await setup(lang);
+	await settle();
+	const pending = Promise.withResolvers<Response>();
+	fetchMock.mockReturnValueOnce(pending.promise);
+	await fireEvent.click(screen.getByRole('button'));
+	const [url, init] = fetchMock.mock.calls[1];
+	expect(String(url)).toMatch(/statistics\/habits$/);
+	expect(JSON.parse(String(init?.body))).toEqual({ weeks: 4, locale: lang, mode: 'habits' });
+	expect(init?.method).toBe('POST');
+	session.set(null);
+	await tick();
+	expect(init?.signal?.aborted).toBe(true);
+	pending.resolve(Response.json({ count: 1, reduced: false, verdict: 'private answer' }));
+	await settle();
+	expect(screen.queryByText('private answer')).toBeNull();
+	expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it('debounces filters, previews the selected receipts and sends the same payload on click', async () => {
+	const fetchMock = await setup();
+	await settle();
+	await change('Period', 'receipts');
+	await input('Last', '7');
+	await change('Analysis', 'savings');
+	await input('Product contains', 'bread');
+	await input('Minimum total', '1,50');
+	await change('Category', 'Food');
+	await fireEvent.click(screen.getByLabelText('Market'));
+	await fireEvent.click(screen.getByLabelText('Bakery'));
+	await settle();
+	await fireEvent.click(screen.getByLabelText(/2026-03-01/));
+	await settle();
+	expect(fetchMock).toHaveBeenCalledTimes(3);
+	for (const [url] of fetchMock.mock.calls) expect(String(url)).toMatch(/habits\/preview$/);
+	const body = fetchMock.mock.calls[2][1]?.body;
+	expect(JSON.parse(String(body))).toEqual({
+		receipts: 7,
+		mode: 'savings',
+		locale: 'en',
+		product: 'bread',
+		min_total: '1.50',
+		category: 'Food',
+		merchants: ['Market', 'Bakery'],
+		receipt_ids: ['one']
+	});
+	fetchMock.mockResolvedValueOnce(
+		Response.json({ count: 1, reduced: true, verdict: '<strong>Sample</strong>' })
+	);
+	await fireEvent.click(screen.getByRole('button'));
+	await settle();
+	expect(fetchMock.mock.calls[3][1]?.body).toEqual(body);
+	expect(screen.getByText('<strong>Sample</strong>')).toBeTruthy();
+	expect(screen.getByText(/Only selected groups/)).toBeTruthy();
+	await change('Analysis', 'recurring');
+	expect(screen.queryByText('<strong>Sample</strong>')).toBeNull();
+});
+
+it('aborts stale previews and waits for a complete date range', async () => {
+	const fetchMock = await setup();
+	const pending = Promise.withResolvers<Response>();
+	fetchMock.mockReturnValueOnce(pending.promise);
+	await settle();
+	await change('Period', 'custom');
+	expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
+	await input('From', '2026-01-01');
+	await settle();
+	expect(fetchMock).toHaveBeenCalledTimes(1);
+	await input('To', '2026-02-01');
+	await settle();
+	expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+		date_from: '2026-01-01',
+		date_to: '2026-02-01',
+		locale: 'en',
+		mode: 'habits'
+	});
+	pending.resolve(Response.json({ ...preview, count: 0 }));
+	await settle();
+	expect(screen.getByText(/7.50 EUR/, { selector: 'span' })).toBeTruthy();
+});
+
+it('rejects invalid totals before preview and clears receipt choices when the period changes', async () => {
+	const fetchMock = await setup();
+	await settle();
+	await fireEvent.click(screen.getByLabelText(/2026-03-01/));
+	await change('Period', 'months');
+	await input('Minimum total', '3.01');
+	await input('Maximum total', '3');
+	await settle();
+	expect(fetchMock).toHaveBeenCalledTimes(1);
+	expect(screen.queryByLabelText(/2026-03-01/)).toBeNull();
+	await input('Maximum total', '3.01');
+	await settle();
+	expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+		months: 4,
+		min_total: '3.01',
+		max_total: '3.01',
+		locale: 'en',
+		mode: 'habits'
+	});
+});

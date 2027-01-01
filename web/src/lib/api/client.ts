@@ -113,6 +113,40 @@ function toQueryString(params: Record<string, string | number | undefined>): str
 	return parts.length > 0 ? `?${parts.join('&')}` : '';
 }
 
+export interface HabitsFilter {
+	weeks?: number;
+	months?: number;
+	receipts?: number;
+	date_from?: string;
+	date_to?: string;
+	merchants?: string[];
+	collection_id?: string;
+	category?: string;
+	product?: string;
+	min_total?: string;
+	max_total?: string;
+	receipt_ids?: string[];
+	mode: 'habits' | 'savings' | 'recurring';
+	locale: 'en' | 'de';
+}
+
+export interface HabitsPreview {
+	count: number;
+	totals: { currency: string; amount: string }[];
+	merchants: string[];
+	categories: string[];
+	receipts: { id: string; merchant: string; date: string; currency: string; total: string }[];
+}
+
+function habitsRequest(filter: HabitsFilter, signal: AbortSignal) {
+	return {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(filter),
+		signal
+	};
+}
+
 export const api = {
 	/**
 	 * Upload a receipt image. With `bypassReview` the receipt is persisted
@@ -153,6 +187,17 @@ export const api = {
 
 	resetReadingQuality(): Promise<void> {
 		return request('/system/reading-quality', { method: 'DELETE' });
+	},
+
+	previewHabits(filter: HabitsFilter, signal: AbortSignal) {
+		return request<HabitsPreview>('/statistics/habits/preview', habitsRequest(filter, signal));
+	},
+
+	analyseHabits(filter: HabitsFilter, signal: AbortSignal) {
+		return request<{ count: number; reduced: boolean; verdict: string }>(
+			'/statistics/habits',
+			habitsRequest(filter, signal)
+		);
 	},
 
 	getStatistics(weeks = 12, collectionId?: string): Promise<ReceiptStatistics> {
