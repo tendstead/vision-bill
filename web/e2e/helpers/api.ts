@@ -1,4 +1,10 @@
-import type { BrowserContext } from '@playwright/test';
+import type { APIRequestContext, BrowserContext } from '@playwright/test';
+
+export async function accountHeaders(request: APIRequestContext) {
+	const me = await request.get('/api/v1/auth/me');
+	if (!me.ok()) throw new Error('Expected authenticated test context');
+	return { 'X-Expected-Account': (await me.json()).id as string };
+}
 
 export interface LlmSettings {
 	provider: string;
@@ -32,7 +38,10 @@ export async function putSettings(
 				: { ...current.llm, temperature: changes.temperature },
 		allow_registration: changes.allow_registration ?? current.allow_registration
 	};
-	const response = await context.request.put('/api/v1/system/settings', { data: next });
+	const response = await context.request.put('/api/v1/system/settings', {
+		headers: await accountHeaders(context.request),
+		data: next
+	});
 	if (response.status() !== 200) {
 		throw new Error(`put settings failed: ${response.status()} ${await response.text()}`);
 	}
@@ -41,17 +50,9 @@ export async function putSettings(
 
 /** Create a collection through the API; returns its id. */
 export async function createCollection(context: BrowserContext, name: string): Promise<string> {
-	// Pass session cookie via explicit header — APIRequestContext.setCookie
-	// is untyped in @types/playwright even though it works at runtime.
-	const cookies = await context.cookies();
-	const sessionCookie = cookies.find((c) => c.name === 'vb_session');
-	const headers: Record<string, string> = {};
-	if (sessionCookie) {
-		headers.Cookie = `vb_session=${sessionCookie.value}`;
-	}
 	const response = await context.request.post('/api/v1/collections', {
-		data: { name, color: '#2563EB', start_date: null, end_date: null },
-		headers: Object.keys(headers).length > 0 ? headers : undefined
+		headers: await accountHeaders(context.request),
+		data: { name, color: '#2563EB', start_date: null, end_date: null }
 	});
 	if (response.status() !== 201) {
 		throw new Error(`create collection failed: ${response.status()} ${await response.text()}`);
@@ -68,6 +69,7 @@ export async function uploadViaApi(
 	mimeType = 'image/png'
 ): Promise<{ status: number; body: Record<string, unknown> }> {
 	const response = await context.request.post('/api/v1/images', {
+		headers: await accountHeaders(context.request),
 		multipart: { receipt: { name, mimeType, buffer: bytes } }
 	});
 	return { status: response.status(), body: (await response.json()) as Record<string, unknown> };

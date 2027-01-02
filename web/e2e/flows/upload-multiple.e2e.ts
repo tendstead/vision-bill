@@ -1,3 +1,4 @@
+import { accountHeaders } from '../helpers/api';
 import { expect, test } from '@playwright/test';
 import { registerUser } from '../helpers/auth';
 import { loadFixture } from '../helpers/fixtures';
@@ -39,7 +40,9 @@ test.describe('multiple photos of one receipt', () => {
 		await page.getByRole('link', { name: 'Open and review receipt' }).click();
 		await page.getByRole('button', { name: 'Photo 2', exact: true }).click();
 		await expect(page.locator('img[src*="part=1"]')).toBeVisible();
-		const verified = await context.request.post(`/api/v1/receipts/${job.receipt_id}/verify`);
+		const verified = await context.request.post(`/api/v1/receipts/${job.receipt_id}/verify`, {
+			headers: await accountHeaders(context.request)
+		});
 		expect(verified.ok()).toBeTruthy();
 		expect((await context.request.get(`/api/v1/images/${imageId}/file?part=1`)).ok()).toBeTruthy();
 		await page.goto(jobUrl);

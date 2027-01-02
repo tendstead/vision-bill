@@ -194,6 +194,8 @@ it('pauses, resumes, stops and confirms deletion of an entry', async () => {
 
 	await fireEvent.click(await screen.findByRole('button', { name: 'Pause entry' }));
 	await fireEvent.click(await screen.findByRole('button', { name: 'Resume entry' }));
+	// Stop is already visible while the resume request is still in flight.
+	await screen.findByRole('button', { name: 'Pause entry' });
 	await fireEvent.click(await screen.findByRole('button', { name: 'Stop entry' }));
 	const stop = within(await screen.findByRole('dialog', { name: 'Stop entry?' }));
 	expect(state).toBe('queued');

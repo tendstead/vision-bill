@@ -1,3 +1,4 @@
+import { accountHeaders } from '../helpers/api';
 import { expect, test } from '@playwright/test';
 import { registerUser } from '../helpers/auth';
 import { loadFixture } from '../helpers/fixtures';
@@ -110,10 +111,15 @@ test.describe('collections', () => {
 		await uploadFixture(page, context, await loadFixture('a'));
 		const receiptId = await uploadFixture(page, context, await loadFixture('b'));
 		const collectionId = (
-			await context.request.post('/api/v1/collections', { data: { name: 'To Delete' } })
+			await context.request.post('/api/v1/collections', {
+				headers: await accountHeaders(context.request),
+				data: { name: 'To Delete' }
+			})
 		).json() as Promise<{ id: string }>;
 		const { id } = await collectionId;
-		await context.request.post(`/api/v1/collections/${id}/receipts/${receiptId}`);
+		await context.request.post(`/api/v1/collections/${id}/receipts/${receiptId}`, {
+			headers: await accountHeaders(context.request)
+		});
 
 		await page.goto('/collections');
 		await page.getByRole('button', { name: 'Remove' }).click();
@@ -136,11 +142,14 @@ test.describe('collections', () => {
 
 		// Use page.request so the session cookie is available.
 		const collResp = await page.request.post('/api/v1/collections', {
+			headers: await accountHeaders(page.request),
 			data: { name: 'Unassign Coll', color: '#2563EB', start_date: null, end_date: null }
 		});
 		const collBody = (await collResp.json()) as { id: string };
 		const id = collBody.id;
-		await page.request.post(`/api/v1/collections/${id}/receipts/${receiptId}`);
+		await page.request.post(`/api/v1/collections/${id}/receipts/${receiptId}`, {
+			headers: await accountHeaders(page.request)
+		});
 
 		await page.goto(`/collections/${id}`);
 		await expect(page.getByText('Aldi Test').first()).toBeVisible();

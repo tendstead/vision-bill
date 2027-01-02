@@ -1,3 +1,4 @@
+import { accountHeaders } from '../helpers/api';
 import { expect, test } from '@playwright/test';
 import { loginAdmin } from '../helpers/auth';
 import { loadFixture } from '../helpers/fixtures';
@@ -65,6 +66,7 @@ test.describe('admin: benchmarks', () => {
 		await loginAdmin(context);
 		const receiptId = await uploadFixture(page, context, await loadFixture('a'));
 		const run = await context.request.post('/api/v1/benchmarks', {
+			headers: await accountHeaders(context.request),
 			data: { model_ids: ['e2e-vision'], receipt_ids: [receiptId], label: 'first try' }
 		});
 		expect(run.status()).toBe(202);
@@ -95,6 +97,7 @@ test.describe('admin: benchmarks', () => {
 		const receiptId = await uploadFixture(page, context, await loadFixture('b'));
 
 		const run = await context.request.post('/api/v1/benchmarks', {
+			headers: await accountHeaders(context.request),
 			data: { model_ids: ['e2e-vision'], receipt_ids: [receiptId] }
 		});
 		expect(run.status()).toBe(202);
@@ -104,7 +107,13 @@ test.describe('admin: benchmarks', () => {
 		// connection), so the delete is blocked deterministically. Verify at the API
 		// level rather than depending on the receipt appearing in the list, which is
 		// slow and order-dependent under full-suite load.
-		expect((await context.request.delete(`/api/v1/receipts/${receiptId}`)).status()).toBe(409);
+		expect(
+			(
+				await context.request.delete(`/api/v1/receipts/${receiptId}`, {
+					headers: await accountHeaders(context.request)
+				})
+			).status()
+		).toBe(409);
 		// The receipt must still exist (the delete was blocked).
 		expect((await context.request.get(`/api/v1/receipts/${receiptId}`)).status()).toBe(200);
 

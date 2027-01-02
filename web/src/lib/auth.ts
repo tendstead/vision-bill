@@ -25,9 +25,18 @@ export async function initSession(): Promise<void> {
 	}
 }
 
+function notifyTabs() {
+	try {
+		localStorage.setItem('vb-session-change', String(Math.random()));
+	} catch {
+		// Storage can be disabled. The server still checks every binding.
+	}
+}
+
 /** Authenticate with username/password and record the returned user. */
 export async function signIn(username: string, password: string): Promise<User> {
 	const user = await api.login(username, password);
+	notifyTabs();
 	session.set(user);
 	return user;
 }
@@ -35,6 +44,7 @@ export async function signIn(username: string, password: string): Promise<User> 
 /** Create an account and sign in with it. */
 export async function signUp(username: string, password: string): Promise<User> {
 	const user = await api.register(username, password);
+	notifyTabs();
 	session.set(user);
 	return user;
 }
@@ -46,6 +56,7 @@ session is cleared regardless and the caller redirects to the login page. */
 export async function signOut(): Promise<void> {
 	try {
 		await api.logout();
+		notifyTabs();
 	} catch {
 		// Ignore: clearing the local session is what actually signs the user out.
 	} finally {
@@ -53,13 +64,11 @@ export async function signOut(): Promise<void> {
 	}
 }
 
-// A 401 from a protected endpoint means the session is gone: forget the user
-// locally and return to the login page. Registered here (not in the layout) so
-// the handler is active for every request, including background refetches.
+// Invalidate the displayed user even when a background refetch detects the switch.
 onUnauthorized(() => {
 	const current = get(session);
 	if (current !== null && current !== 'loading') {
 		session.set(null);
 	}
-	void goto(resolve('/login'));
+	if (get(session) !== 'loading') void goto(resolve('/login'));
 });

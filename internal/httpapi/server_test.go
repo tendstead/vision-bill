@@ -121,6 +121,7 @@ func (e *testEnv) do(method, path string, body any, cookies ...*http.Cookie) res
 	}
 	for _, c := range cookies {
 		req.AddCookie(c)
+		req.Header.Set("X-Expected-Account", strings.SplitN(c.Value, ".", 2)[0])
 	}
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { accountFetch } from '#lib/api/account.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
@@ -44,17 +45,17 @@
 		window.sessionStorage.removeItem('benchmark-reuse-scoring');
 		const reuse = new URLSearchParams(window.location.search).get('reuse');
 		if (reuse) {
-			const previous = await fetch(`/api/v1/benchmarks/${encodeURIComponent(reuse)}`);
+			const previous = await accountFetch(`/api/v1/benchmarks/${encodeURIComponent(reuse)}`);
 			if (previous.ok) {
 				const data = await previous.json();
 				receiptIds = data.run.receipt_ids.join(',');
 				scoring = data.run.experiment?.options?.scoring ?? {};
 			}
 		}
-		const available = await fetch('/api/v1/benchmarks/capabilities').catch(() => null);
+		const available = await accountFetch('/api/v1/benchmarks/capabilities').catch(() => null);
 		if (available?.ok) capabilities = await available.json();
 		try {
-			const response = await fetch('/api/v1/llm/models');
+			const response = await accountFetch('/api/v1/llm/models');
 			if (!response.ok) throw new Error();
 			models = (await response.json()) as Model[];
 			selected = models.map((model) => model.id);
@@ -86,7 +87,7 @@
 		if (absolute !== undefined) body.council_absolute_threshold = absolute;
 		if (relative !== undefined) body.council_relative_threshold = relative;
 		try {
-			const response = await fetch('/api/v1/benchmarks', {
+			const response = await accountFetch('/api/v1/benchmarks', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(body)

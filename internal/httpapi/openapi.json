@@ -2,6 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Vision Bill API",
+  "description": "Authenticated mutations require X-Expected-Account with the user id from /auth/me. Reads may supply it too. Missing required or mismatched values return 412 before dispatch.",
   "version": "0.1.0"
  },
  "paths": {

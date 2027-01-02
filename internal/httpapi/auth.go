@@ -192,6 +192,11 @@ func (s *Server) authed(h func(http.ResponseWriter, *http.Request, userView)) ht
 			writeError(w, http.StatusUnauthorized, "Not authenticated")
 			return
 		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		if !accountMatches(r, u.ID) {
+			writeError(w, http.StatusPreconditionFailed, "Expected account missing or changed")
+			return
+		}
 		h(w, r, userView{ID: u.ID, Username: u.Username, IsAdmin: u.IsAdmin, CanSeeAll: u.IsAdmin && c.Auth.AdminCanSeeAll})
 	}
 }

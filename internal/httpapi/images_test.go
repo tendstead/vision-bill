@@ -125,6 +125,7 @@ func (e *testEnv) upload(t *testing.T, a actor, query string, files ...[]byte) r
 	req := httptest.NewRequest("POST", "/api/v1/images"+query, body)
 	req.Header.Set("Content-Type", ctype)
 	req.AddCookie(a.cookie)
+	req.Header.Set("X-Expected-Account", strings.SplitN(a.cookie.Value, ".", 2)[0])
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)
 	return resp{rec}
@@ -340,6 +341,7 @@ func TestUploadValidation(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/images", strings.NewReader("{}"))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(alice.cookie)
+	req.Header.Set("X-Expected-Account", strings.SplitN(alice.cookie.Value, ".", 2)[0])
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)
 	if rec.Code != 422 || !strings.Contains(rec.Body.String(), `"missing"`) {
