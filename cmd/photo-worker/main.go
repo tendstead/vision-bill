@@ -4,12 +4,15 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"os"
 	"strconv"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tendstead/vision-bill/internal/preprocessing"
@@ -55,30 +58,30 @@ func handler(models preprocessing.Models) http.Handler {
 }
 
 func run() error {
-	library := flag.String("runtime", "/opt/libonnxruntime.so", "ONNX Runtime shared library")
-	folder := flag.String("models", "/models", "directory with pinned model weights")
-	addr := flag.String("listen", ":8090", "private listen address")
-	health := flag.Bool("healthcheck", false, "check the running service")
-	flag.Parse()
-	if *health {
-		client := http.Client{Timeout: 3 * time.Second}
-		res, err := client.Get("http://127.0.0.1:8090/")
-		if err != nil {
-			return err
-		}
-		res.Body.Close()
-		if res.StatusCode != 200 {
-			return fmt.Errorf("health: %s", res.Status)
-		}
-		return nil
+	// nice is applied before exec so every native inference thread inherits it.
+	if n, err := syscall.Getpriority(syscall.PRIO_PROCESS, 0); err != nil || n != 1 {
+		return fmt.Errorf("expected Linux nice 19")
 	}
-	models, err := preprocessing.Open(*library, *folder)
+	const oom = "/proc/self/oom_score_adj"
+	if err := os.WriteFile(oom, []byte("1000"), 0); err != nil {
+		return err
+	}
+	if b, err := os.ReadFile(oom); err != nil || strings.TrimSpace(string(b)) != "1000" {
+		return fmt.Errorf("cannot verify OOM priority")
+	}
+	models, err := preprocessing.Open("/opt/libonnxruntime.so", "/models")
 	if err != nil {
 		return err
 	}
 	defer models.Close()
-	server := http.Server{Addr: *addr, Handler: handler(models), ReadTimeout: 20 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 30 * time.Second}
-	return server.ListenAndServe()
+	file := os.NewFile(3, "photo-listener")
+	listener, err := net.FileListener(file)
+	file.Close()
+	if err != nil {
+		return err
+	}
+	server := http.Server{Handler: handler(models), ReadTimeout: 20 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 30 * time.Second}
+	return server.Serve(listener)
 }
 func main() {
 	if err := run(); err != nil {

@@ -155,8 +155,18 @@ export interface User {
 	can_see_all: boolean;
 }
 
+export interface PhotoWorkerStatus {
+	mode: 'disabled' | 'on_demand' | 'always';
+	state: 'disabled' | 'idle' | 'running' | 'memory' | 'failed';
+	enabled: boolean;
+	rss_mib: number;
+	peak_mib: number;
+	exits: number;
+}
+
 /** Safe server-side defaults that affect browser workflow. */
 export interface UiConfig {
+	photo_worker_paused?: boolean;
 	photo_worker?: boolean;
 	bypass_review_default: boolean;
 	registration_open: boolean;

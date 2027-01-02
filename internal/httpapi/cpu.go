@@ -1,24 +1,52 @@
 package httpapi
 
 import (
-	"bytes"
 	"io"
 	"net/http"
-	"os"
-	"time"
+
+	"github.com/tendstead/vision-bill/internal/config"
 )
 
-func photoWorkerEnabled() bool { return os.Getenv("VB_PHOTO_WORKER") == "1" }
-
-// Never forward private images through HTTP_PROXY or follow redirects.
-var photoClient = &http.Client{
-	Timeout:       45 * time.Second,
-	Transport:     &http.Transport{DisableKeepAlives: true},
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+func (s *Server) photoSettings(w http.ResponseWriter, r *http.Request, _ userView) {
+	if r.Method == http.MethodPut {
+		var body struct {
+			Mode string `json:"mode"`
+		}
+		if !decodeJSON(w, r, &body) {
+			return
+		}
+		switch body.Mode {
+		case "disabled", "on_demand", "always":
+		default:
+			writeError(w, 422, "Invalid photo worker mode")
+			return
+		}
+		s.settingsMu.Lock()
+		defer s.settingsMu.Unlock()
+		if s.opts.Photos == nil {
+			writeError(w, 503, "Correction unavailable")
+			return
+		}
+		if body.Mode != s.cfg().Images.PhotoWorker {
+			if config.EditableSources(s.opts.ConfigSources)["images.photo_worker"] == "environment" {
+				writeError(w, 409, "Photo worker mode is controlled by the environment")
+				return
+			}
+			if err := s.opts.Config.Update(func(c *config.Config) error {
+				c.Images.PhotoWorker = body.Mode
+				return config.Write(s.opts.ConfigSources.YAMLPath, c)
+			}); err != nil {
+				writeError(w, 503, "Could not write application config")
+				return
+			}
+		}
+		s.opts.Photos.Configure(body.Mode)
+	}
+	writeJSON(w, 200, s.opts.Photos.Status())
 }
 
 func (s *Server) cpuCorrect(w http.ResponseWriter, r *http.Request, _ userView) {
-	if !photoWorkerEnabled() {
+	if !s.opts.Photos.Status().Enabled {
 		writeError(w, 503, "Correction unavailable")
 		return
 	}
@@ -53,12 +81,7 @@ func (s *Server) cpuCorrect(w http.ResponseWriter, r *http.Request, _ userView) 
 		writeError(w, 415, "JPEG or PNG required")
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), "POST", "http://photo-worker:8090/"+flags, bytes.NewReader(data))
-	if err != nil {
-		writeError(w, 400, "Invalid request")
-		return
-	}
-	res, err := photoClient.Do(req)
+	res, err := s.opts.Photos.Correct(r.Context(), flags, data)
 	if err != nil {
 		writeError(w, 503, "Correction unavailable")
 		return

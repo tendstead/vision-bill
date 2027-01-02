@@ -28,11 +28,14 @@ Sign in at `http://localhost:8080`. By default, self-service registration is ope
 
 ### Photo processing
 
-Compose builds a private CPU worker using [Go and ONNX Runtime](internal/preprocessing/README.md).
-The build downloads and verifies the pinned PP-LCNet and UVDoc weights. At runtime the
-worker has no published port, internet access or receipt storage. The Go app forwards
-authenticated previews on the internal network. Allow up to two CPU cores and 1.5 GiB RAM.
+The Vision Bill image includes the [CPU photo worker](internal/preprocessing/README.md),
+both models and ONNX Runtime. No extra service, open port or runtime download is needed.
+In **Settings → Photo worker**, an administrator can choose **On demand** (start on
+first use and stop after ten idle minutes), **Start** (keep running) or **Stop**
+(disabled by default). This applies to everyone and survives restarts.
+Set `IMAGES__PHOTO_WORKER` to `disabled`, `on_demand` or `always` to lock the mode.
 
+With the worker enabled, previews stay inside Vision Bill.
 When you select a JPEG or PNG, the browser sends it for automatic rotation and
 straightening before upload. Open **Edit photo → Photo processing settings** to
 change the defaults on this device. Unwarping is off by default because it can
@@ -40,9 +43,13 @@ clip the edges of long receipts. Review the result or restore the original befor
 uploading. Only the chosen version is saved. Other formats, oversized images
 and worker failures leave the original available for upload.
 
-For standalone installations, enable `VB_PHOTO_WORKER=1` only with the private
-`photo-worker:8090` service on the same isolated network. Without this flag,
-the existing optional model-based rotation and crop suggestions remain available.
+With the worker off, optional model-based rotation and crop suggestions use the
+configured inference endpoint. Manual editing is always available.
+
+Allow at least 1.5 GiB for the worker plus 256 MiB free beyond existing use.
+The worker shares the app's memory limit. Linux priority and sampled memory checks
+reduce risk but cannot guarantee that the server survives an out-of-memory event.
+After a memory stop or repeated failures, check available memory and use **Retry**.
 
 ### ⚙️ Configuration
 The application persists its resolved settings in `/app/config/config.yaml`,

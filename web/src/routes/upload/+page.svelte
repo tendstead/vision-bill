@@ -104,7 +104,8 @@
 		() => ({
 			queryKey: queryKeys.uiConfig(),
 			queryFn: () => api.getUiConfig(),
-			staleTime: Infinity
+			staleTime: 0,
+			refetchInterval: 30000
 		}),
 		() => queryClient
 	);
@@ -142,7 +143,10 @@
 		const flags = uiConfig.data?.photo_worker ? stages() : '';
 		if (
 			flags ||
-			(uiConfig.data && !uiConfig.data.photo_worker && getPreference('autoAdjustPhotos'))
+			(uiConfig.data &&
+				!uiConfig.data.photo_worker &&
+				!uiConfig.data.photo_worker_paused &&
+				getPreference('autoAdjustPhotos'))
 		)
 			photos.slice(photos.length - next.length).forEach((photo) => adjust(photo, flags));
 		queued = null;
@@ -274,10 +278,14 @@
 				start={photo.base ?? photo.original}
 				initialSummary={photo.summary ?? ''}
 				cpu={!!uiConfig.data?.photo_worker}
+				paused={!!uiConfig.data?.photo_worker_paused}
 				cancel={() => (editing = undefined)}
 				apply={(file, edit, base, summary) => applyEdit(photo, file, edit, base, summary)}
 			/>
 		{/if}
+		{#if uiConfig.data?.photo_worker_paused}<p role="status" class="my-3 text-sm">
+				{$t('photoWorker.paused')}
+			</p>{/if}
 		<!-- Dropzone / preview -->
 		{#each photos as photo, index (photo.url)}
 			<div

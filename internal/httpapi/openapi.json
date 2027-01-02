@@ -2739,6 +2739,84 @@
     }
    }
   },
+  "/api/v1/system/photo-worker": {
+   "get": {
+    "tags": [
+     "System"
+    ],
+    "summary": "Get photo worker status (admin)",
+    "operationId": "get_photo_worker",
+    "responses": {
+     "200": {
+      "description": "Photo worker status",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoWorkerStatus"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Admin required"
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "System"
+    ],
+    "summary": "Save the photo worker mode or reapply it to restart or recover (admin)",
+    "operationId": "configure_photo_worker",
+    "responses": {
+     "200": {
+      "description": "Photo worker status",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoWorkerStatus"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Admin required"
+     },
+     "409": {
+      "description": "Environment controlled"
+     },
+     "422": {
+      "description": "Invalid mode"
+     },
+     "503": {
+      "description": "Unavailable"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "mode": {
+          "type": "string",
+          "enum": [
+           "disabled",
+           "on_demand",
+           "always"
+          ]
+         }
+        },
+        "required": [
+         "mode"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/system/ui-config": {
    "get": {
     "tags": [
@@ -3081,6 +3159,49 @@
  },
  "components": {
   "schemas": {
+   "PhotoWorkerStatus": {
+    "type": "object",
+    "properties": {
+     "mode": {
+      "type": "string",
+      "enum": [
+       "disabled",
+       "on_demand",
+       "always"
+      ]
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "disabled",
+       "idle",
+       "running",
+       "failed",
+       "memory"
+      ]
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "rss_mib": {
+      "type": "integer"
+     },
+     "peak_mib": {
+      "type": "integer"
+     },
+     "exits": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "mode",
+     "state",
+     "enabled",
+     "rss_mib",
+     "peak_mib",
+     "exits"
+    ]
+   },
    "BenchmarkCreate": {
     "properties": {
      "experiment": {

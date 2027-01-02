@@ -8,6 +8,7 @@
 	import { queryKeys } from '#lib/query/keys.ts';
 	import PhotoPreferences from '#lib/ui/PhotoPreferences.svelte';
 	import DevicePreference from '#lib/ui/DevicePreference.svelte';
+	import PhotoWorker from './PhotoWorker.svelte';
 	import ReceiptTour from './ReceiptTour.svelte';
 	import { RECOMMENDED_CONTEXT } from '#lib/model-context.ts';
 	import type { EditableLlmSettings, LlmCatalogResult, SettingsUpdate } from '#lib/types.ts';
@@ -18,7 +19,8 @@
 		() => ({
 			queryKey: queryKeys.uiConfig(),
 			queryFn: () => api.getUiConfig(),
-			staleTime: Infinity
+			staleTime: 0,
+			refetchInterval: 30000
 		}),
 		() => queryClient
 	);
@@ -164,7 +166,9 @@
 		<legend class="px-1 font-semibold">{$t('settings.device.title')}</legend>
 		<div class="mt-2 space-y-4">
 			<DevicePreference name="autoLineTotals" />
-			{#if uiConfig.data}<PhotoPreferences cpu={!!uiConfig.data.photo_worker} />{/if}
+			{#if uiConfig.data?.photo_worker_paused}<p class="text-sm">
+					{$t('photoWorker.paused')}
+				</p>{:else if uiConfig.data}<PhotoPreferences cpu={!!uiConfig.data.photo_worker} />{/if}
 		</div>
 	</fieldset>
 
@@ -173,6 +177,7 @@
 	{:else if !personalOnly && settings.error}
 		<p class="mt-6 text-sm text-error" role="alert">{$t('settings.loadError')}</p>
 	{:else if !personalOnly && settings.data}
+		<PhotoWorker locked={isLocked('images.photo_worker')} />
 		<form
 			class="mt-6 max-w-2xl space-y-6"
 			onsubmit={(event) => {

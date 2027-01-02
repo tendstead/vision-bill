@@ -559,6 +559,26 @@
 		"activateFailed": "Aufnahme konnte nicht gestartet werden.",
 		"deactivateFailed": "Aufnahme konnte nicht gestoppt werden."
 	},
+	"photoWorker": {
+		"paused": "Die automatische Fotokorrektur ist nicht verfügbar. Du kannst Fotos weiterhin bearbeiten und hochladen.",
+		"title": "Fotodienst",
+		"hint": "Läuft lokal für alle. Bei Bedarf startet der Dienst zur ersten Korrektur und stoppt nach 10 Minuten ohne Aktivität. Starten hält ihn aktiv. Stoppen deaktiviert ihn.",
+		"memoryHint": "Plane 1,5 GiB für den Dienst und mindestens 256 MiB freien Speicher ein.",
+		"start": "Starten",
+		"stop": "Stoppen",
+		"onDemand": "Bei Bedarf",
+		"restart": "Neu starten",
+		"retry": "Erneut versuchen",
+		"idle": "Inaktiv",
+		"disabled": "Deaktiviert",
+		"running": "Aktiv",
+		"memory": "Wegen Speichermangel pausiert. Gib Speicher frei und versuche es erneut.",
+		"failed": "Dienst nicht verfügbar. Prüfe die Serverprotokolle und versuche es erneut.",
+		"stats": "Speicher {rss} MiB · Spitze {peak} MiB · Unerwartete Abbrüche {exits}",
+		"locked": "Die Umgebung legt den Modus fest.",
+		"error": "Fotodienst konnte nicht aktualisiert werden.",
+		"load": "Status des Fotodiensts konnte nicht geladen werden."
+	},
 	"settings": {
 		"description": "Persönliche Optionen und für Administratoren sichere Laufzeiteinstellungen. Zugangsdaten und Geheimnisse werden hier nie angezeigt.",
 		"device": {

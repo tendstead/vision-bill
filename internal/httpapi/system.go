@@ -29,6 +29,8 @@ type settingsView struct {
 }
 
 func (s *Server) systemRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/system/photo-worker", s.admin(s.photoSettings))
+	mux.HandleFunc("PUT /api/v1/system/photo-worker", s.admin(s.photoSettings))
 	mux.HandleFunc("GET /api/v1/system/ui-config", s.uiConfig)
 	mux.HandleFunc("GET /api/v1/system/model-context", s.authed(s.modelContext))
 	mux.HandleFunc("GET /api/v1/system/reading-quality", s.admin(s.readingQuality))
@@ -76,10 +78,12 @@ func (s *Server) testLLMConnection(w http.ResponseWriter, r *http.Request, _ use
 // uiConfig is public and available even while the database is down.
 func (s *Server) uiConfig(w http.ResponseWriter, _ *http.Request) {
 	c := s.cfg()
+	worker := s.opts.Photos.Status()
 	out := map[string]bool{
 		"bypass_review_default": c.Images.BypassReviewDefault,
 		"registration_open":     c.Auth.AllowRegistration,
-		"photo_worker":          photoWorkerEnabled(),
+		"photo_worker":          worker.Enabled,
+		"photo_worker_paused":   worker.Mode != "disabled" && !worker.Enabled,
 	}
 	if s.opts.Files != nil {
 		out["heic_supported"] = s.opts.Files.HEICSupported()
@@ -200,6 +204,8 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, _ userVi
 		return
 	}
 
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	sources := config.EditableSources(s.opts.ConfigSources)
 	cur := s.cfg()
 	type change struct {

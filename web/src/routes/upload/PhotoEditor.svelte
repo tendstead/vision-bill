@@ -23,11 +23,13 @@
 		original,
 		start,
 		initialSummary,
+		paused,
 		cpu,
 		initial,
 		cancel,
 		apply
 	}: {
+		paused: boolean;
 		cpu: boolean;
 		original: File;
 		start: File;
@@ -293,32 +295,34 @@
 		bind:open={settingsOpen}
 		returnFocus={trigger}
 	>
-		<PhotoPreferences {cpu} />
-		<div class="my-4 border-y border-outline-variant py-4">
-			<p class="text-sm text-on-surface-variant" id="suggest-hint">
-				{$t(cpu ? 'photoEditor.cpuHint' : 'photoEditor.applyHint')}
-			</p>
-			<button
-				class="mt-3 min-h-11 rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
-				type="button"
-				aria-describedby="suggest-hint"
-				disabled={!ready || suggesting}
-				onclick={suggest}
+		{#if paused}<p role="status">{$t('photoWorker.paused')}</p>{:else}
+			<PhotoPreferences {cpu} />
+			<div class="my-4 border-y border-outline-variant py-4">
+				<p class="text-sm text-on-surface-variant" id="suggest-hint">
+					{$t(cpu ? 'photoEditor.cpuHint' : 'photoEditor.applyHint')}
+				</p>
+				<button
+					class="mt-3 min-h-11 rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
+					type="button"
+					aria-describedby="suggest-hint"
+					disabled={!ready || suggesting}
+					onclick={suggest}
+				>
+					{suggesting ? $t('photoEditor.autoRunning') : $t('photoEditor.applyNow')}
+				</button>
+				{#if failed}<p class="mt-2 text-sm text-error" role="alert">
+						{$t('photoEditor.autoFailed')}
+					</p>{/if}
+			</div>
+			<a
+				class="inline-flex min-h-11 items-center gap-2 text-sm text-primary hover:underline"
+				href={cpu ? resolve('/settings#photo-processing') : resolve('/settings#autoAdjustPhotos')}
+				target="_blank"
+				rel="noopener"
 			>
-				{suggesting ? $t('photoEditor.autoRunning') : $t('photoEditor.applyNow')}
-			</button>
-			{#if failed}<p class="mt-2 text-sm text-error" role="alert">
-					{$t('photoEditor.autoFailed')}
-				</p>{/if}
-		</div>
-		<a
-			class="inline-flex min-h-11 items-center gap-2 text-sm text-primary hover:underline"
-			href={cpu ? resolve('/settings#photo-processing') : resolve('/settings#autoAdjustPhotos')}
-			target="_blank"
-			rel="noopener"
-		>
-			<ExternalLink size={16} aria-hidden="true" />{$t('photoEditor.allSettings')}
-		</a>
+				<ExternalLink size={16} aria-hidden="true" />{$t('photoEditor.allSettings')}
+			</a>
+		{/if}
 	</Modal>
 </div>
 

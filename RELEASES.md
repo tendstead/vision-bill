@@ -82,20 +82,9 @@ publishing through the shared Action.
 
 ## Photo processing on TrueNAS
 
-The release job builds and health-checks the Linux AMD64 worker before
-publishing it to the same GHCR package under `photo-worker-<full commit SHA>`.
-The shared release action publishes the versioned app. Use a completed
-release and take both references from its workflow summary. A worker tag
-alone does not indicate a successful app release.
-
-For an image-based Compose stack with a `vision_bill` service and explicit
-networks, apply `docker-compose.photos.yml` after your existing file.
-Set `VB_IMAGE_TAG` to the app version without the v prefix and `VB_RELEASE_SHA`
-to the full release commit. Check the merged configuration before starting it.
-
-For the TrueNAS single YAML editor, merge the service and network entries
-into the existing stack and replace the image expressions with the published
-references. Keep all existing app networks, including `default` if previously
-implicit, so the app still reaches PostgreSQL and the inference endpoint.
-Preserve existing data mounts, database settings, secrets and ports.
-Only the app and worker should join the internal photos network.
+Update the Vision Bill image as usual. The same image contains the worker,
+ONNX Runtime and model weights. Existing app networks, ports and mounts stay
+unchanged. For installations testing the earlier PR, remove the photo-worker
+service, private photos network and VB_PHOTO_WORKER override. Enable the
+worker from Settings after reviewing the shared memory budget in README.md.
+Rolling back the image restores the matching runtime and model versions.
