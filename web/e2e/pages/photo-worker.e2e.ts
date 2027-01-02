@@ -48,3 +48,28 @@ test('admin manages the bundled photo worker and processes a local preview', asy
 		expect((await context.request.put(path, { data: { mode: previous.mode } })).ok()).toBeTruthy();
 	}
 });
+
+test('admin sees which resources limit automatic correction', async ({ page, context }) => {
+	await loginAdmin(context);
+	await page.route('**/system/photo-worker', (route) =>
+		route.fulfill({
+			json: {
+				mode: 'on_demand',
+				state: 'waiting',
+				enabled: false,
+				available_mib: 1024,
+				required_mib: 1792,
+				cpu_cores: 0.5,
+				rss_mib: 0,
+				peak_mib: 0,
+				exits: 0
+			}
+		})
+	);
+	await page.goto('/settings');
+	const group = page.getByRole('group', { name: 'Photo worker' });
+	await expect(group.getByText(/Free another 768 MiB/)).toBeVisible();
+	await expect(group.getByText(/fewer than 2 cores/)).toBeVisible();
+	await expect(group.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
+	await expect(group.getByRole('button', { name: 'Stop' })).toBeEnabled();
+});

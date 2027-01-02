@@ -3,6 +3,8 @@ package photoworker
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -71,15 +73,103 @@ func resident(pid int) int64 { return kib(fmt.Sprintf("/proc/%d/status", pid), "
 // not a reservation or a separate cgroup for the worker.
 func headroom() int64 {
 	free := kib("/proc/meminfo", "MemAvailable:")
-	for _, pair := range [][2]string{{"memory.max", "memory.current"}, {"memory/memory.limit_in_bytes", "memory/memory.usage_in_bytes"}} {
-		const root = "/sys/fs/cgroup/"
-		if limit, ok := number(root + pair[0]); ok {
-			used, ok := number(root + pair[1])
-			if !ok {
-				return 0
-			}
-			free = min(free, limit-used)
+	if free <= 0 {
+		return -1
+	}
+	return memoryAvailable(cgroupDirs("memory"), free)
+}
+
+// Docker normally exposes the container at the mount root. In a shared
+// namespace also check the process cgroup and each visible ancestor.
+func cgroupDirs(controller string) []string {
+	data, _ := os.ReadFile("/proc/self/cgroup")
+	const root = "/sys/fs/cgroup"
+	for line := range strings.SplitSeq(string(data), "\n") {
+		fields := strings.SplitN(line, ":", 3)
+		if len(fields) != 3 {
+			continue
 		}
+		base := root
+		if fields[1] != "" {
+			if !strings.Contains(","+fields[1]+",", ","+controller+",") {
+				continue
+			}
+			base = filepath.Join(root, controller)
+		}
+		dir := filepath.Join(base, filepath.Clean("/"+fields[2]))
+		var dirs []string
+		for ; dir != base; dir = filepath.Dir(dir) {
+			dirs = append(dirs, dir)
+		}
+		if len(dirs) == 0 || base != root {
+			dirs = append(dirs, base)
+		}
+		return dirs
+	}
+	return nil
+}
+
+func memoryAvailable(dirs []string, free int64) int64 {
+	if len(dirs) == 0 {
+		return -1
+	}
+	for _, dir := range dirs {
+		maxFile, usedFile := "memory.max", "memory.current"
+		b, err := os.ReadFile(filepath.Join(dir, maxFile))
+		if os.IsNotExist(err) {
+			b, err = os.ReadFile(filepath.Join(dir, "memory.limit_in_bytes"))
+			usedFile = "memory.usage_in_bytes"
+		}
+		if err != nil {
+			return -1
+		}
+		value := strings.TrimSpace(string(b))
+		if value == "max" {
+			continue
+		}
+		limit, err := strconv.ParseInt(value, 10, 64)
+		used, ok := number(filepath.Join(dir, usedFile))
+		if err != nil || limit < 0 || !ok || used < 0 {
+			return -1
+		}
+		free = min(free, max(0, limit-used))
 	}
 	return free
+}
+
+func cpuCapacity() float64 {
+	return cpuLimit(cgroupDirs("cpu"), float64(runtime.NumCPU()))
+}
+
+func cpuLimit(dirs []string, cores float64) float64 {
+	if len(dirs) == 0 {
+		return -1
+	}
+	for _, dir := range dirs {
+		var quota, period int64
+		b, err := os.ReadFile(filepath.Join(dir, "cpu.max"))
+		if os.IsNotExist(err) {
+			var ok bool
+			quota, ok = number(filepath.Join(dir, "cpu.cfs_quota_us"))
+			if !ok {
+				return -1
+			}
+			if quota == -1 {
+				continue
+			}
+			period, _ = number(filepath.Join(dir, "cpu.cfs_period_us"))
+		} else {
+			if strings.HasPrefix(string(b), "max ") {
+				continue
+			}
+			if _, err := fmt.Sscan(string(b), &quota, &period); err != nil {
+				return -1
+			}
+		}
+		if quota <= 0 || period <= 0 {
+			return -1
+		}
+		cores = min(cores, float64(quota)/float64(period))
+	}
+	return cores
 }

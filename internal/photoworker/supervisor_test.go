@@ -219,3 +219,27 @@ func TestStartupFailure(t *testing.T) {
 		t.Fatal(s.Status())
 	}
 }
+
+func TestIdleAdmission(t *testing.T) {
+	s := New("/nonexistent")
+	defer s.Close()
+	var free int64 = budget + reserve - 1
+	s.available = func() int64 { return free }
+	s.Configure("on_demand")
+	if got := s.Status(); got.Enabled || got.State != "waiting" {
+		t.Fatal(got)
+	}
+	free++
+	if got := s.Status(); !got.Enabled || got.State != "idle" {
+		t.Fatal(got)
+	}
+	free = -1
+	if s.Status().Enabled {
+		t.Fatal("unknown memory must block admission")
+	}
+	s.Configure("disabled")
+	free = 4 << 30
+	if s.Status().Enabled {
+		t.Fatal("overrode explicit stop")
+	}
+}

@@ -3175,6 +3175,7 @@
       "enum": [
        "disabled",
        "idle",
+       "waiting",
        "running",
        "failed",
        "memory",
@@ -3183,6 +3184,18 @@
      },
      "enabled": {
       "type": "boolean"
+     },
+     "available_mib": {
+      "type": "integer",
+      "description": "Free memory in MiB, or -1 if unknown"
+     },
+     "required_mib": {
+      "type": "integer",
+      "description": "Free memory needed to start or keep running"
+     },
+     "cpu_cores": {
+      "type": "number",
+      "description": "CPU capacity in cores, or -1 if unknown"
      },
      "rss_mib": {
       "type": "integer"
@@ -3198,6 +3211,9 @@
      "mode",
      "state",
      "enabled",
+     "available_mib",
+     "required_mib",
+     "cpu_cores",
      "rss_mib",
      "peak_mib",
      "exits"

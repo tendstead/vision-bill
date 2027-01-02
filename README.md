@@ -32,7 +32,11 @@ The Vision Bill image includes the [CPU photo worker](internal/preprocessing/REA
 both models and ONNX Runtime. No extra service, open port or runtime download is needed.
 In **Settings → Photo worker**, an administrator can choose **On demand** (start on
 first use and stop after ten idle minutes), **Start** (keep running) or **Stop**
-(disabled by default). This applies to everyone and survives restarts.
+(disable correction by the worker). The default is **On demand**. An explicit
+choice applies to everyone and survives restarts. On demand waits for at least
+1,792 MiB of free memory before the first correction and checks again automatically.
+If memory limits cannot be read, it waits until they can be verified. Settings
+shows available memory and CPU capacity. Fewer than two cores may slow processing.
 Set `IMAGES__PHOTO_WORKER` to `disabled`, `on_demand` or `always` to lock the mode.
 
 With the worker enabled, previews stay inside Vision Bill.

@@ -47,18 +47,44 @@
 		<p role="alert" class="text-sm text-error">{$t('photoWorker.load')}</p>
 	{:else if status}
 		<p
-			class="font-medium"
-			class:text-error={status.state === 'oom'}
+			class={['font-medium', { 'text-error': status.state === 'oom' }]}
 			role={status.state === 'oom' ? 'alert' : 'status'}
 		>
 			{$t('photoWorker.' + status.state)}
 		</p>
-		<p class="mt-1 text-sm text-on-surface-variant">
+		<p class="mt-1 text-sm text-balance text-on-surface-variant">
 			{$t('photoWorker.stats', {
 				values: { rss: status.rss_mib, peak: status.peak_mib, exits: status.exits }
 			})}
 		</p>
-		<p class="mt-3 text-sm">{$t('photoWorker.hint')} {$t('photoWorker.memoryHint')}</p>
+		{const low = $derived(status.available_mib < status.required_mib)}
+		<div class="my-3 space-y-1 border-y border-outline-variant py-3 text-sm">
+			<p class={{ 'text-error font-medium': low }}>
+				{#if status.available_mib < 0}
+					{$t('photoWorker.unknown')}
+				{:else}
+					{$t(status.state === 'running' ? 'photoWorker.reserve' : 'photoWorker.free', {
+						values: { free: status.available_mib, required: status.required_mib }
+					})}
+					{#if low}
+						<span class="block">
+							{$t('photoWorker.short', {
+								values: { amount: status.required_mib - status.available_mib }
+							})}
+						</span>
+					{/if}
+				{/if}
+			</p>
+			<p class={{ 'font-medium': status.cpu_cores < 2 }}>
+				{#if status.cpu_cores < 0}
+					{$t('photoWorker.cpuUnknown')}
+				{:else}
+					{$t('photoWorker.cpu', { values: { cores: status.cpu_cores } })}
+					{#if status.cpu_cores < 2}<span class="block">{$t('photoWorker.slow')}</span>{/if}
+				{/if}
+			</p>
+		</div>
+		<p class="text-sm">{$t('photoWorker.hint')}</p>
 		{#if locked}<p class="mt-2 text-sm">{$t('photoWorker.locked')}</p>{/if}
 		<div class="mt-4 flex flex-wrap gap-2">
 			{#each ['on_demand', 'always', 'disabled'] as const as mode (mode)}
@@ -66,7 +92,7 @@
 					type="button"
 					class="min-h-11 rounded-full border border-outline px-4 text-sm font-medium aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-60"
 					aria-pressed={status.mode === mode}
-					disabled={locked || status.mode === mode}
+					disabled={locked || status.mode === mode || (mode === 'always' && low)}
 					onclick={() => change(mode)}
 				>
 					{$t(
@@ -75,10 +101,11 @@
 					)}
 				</button>
 			{/each}
-			{#if status.mode !== 'disabled' && status.state !== 'idle'}
+			{#if status.mode !== 'disabled' && status.state !== 'idle' && status.state !== 'waiting'}
 				<button
 					type="button"
 					class="min-h-11 rounded-full px-4 text-sm font-medium text-primary"
+					disabled={low}
 					onclick={() => change(status.mode)}
 				>
 					{$t(status.enabled ? 'photoWorker.restart' : 'photoWorker.retry')}

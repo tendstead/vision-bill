@@ -21,12 +21,15 @@ const budget = 1536 << 20
 const reserve = 256 << 20
 
 type Status struct {
-	Mode    string `json:"mode"`
-	State   string `json:"state"`
-	Enabled bool   `json:"enabled"`
-	RSS     int64  `json:"rss_mib"`
-	Peak    int64  `json:"peak_mib"`
-	Exits   int    `json:"exits"`
+	Mode      string  `json:"mode"`
+	State     string  `json:"state"`
+	Enabled   bool    `json:"enabled"`
+	Available int64   `json:"available_mib"`
+	Required  int64   `json:"required_mib"`
+	CPU       float64 `json:"cpu_cores"`
+	RSS       int64   `json:"rss_mib"`
+	Peak      int64   `json:"peak_mib"`
+	Exits     int     `json:"exits"`
 }
 
 type child struct {
@@ -66,7 +69,18 @@ func (s *Supervisor) Status() Status {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.status
+	out := s.status
+	out.Available = s.available() >> 20
+	out.Required = (budget + reserve) >> 20
+	out.CPU = cpuCapacity()
+	if out.State == "running" {
+		out.Required = reserve >> 20
+	} else if out.State == "idle" && out.Available < out.Required {
+		// Recheck on each query without latching a suspension before first use.
+		out.State = "waiting"
+		out.Enabled = false
+	}
+	return out
 }
 
 // Configure explicitly clears a previous suspension. Reapplying always restarts the worker.
@@ -113,6 +127,9 @@ func (s *Supervisor) stopLocked(state string) {
 
 func (s *Supervisor) startLocked() {
 	if s.available() < budget+reserve {
+		if s.status.Mode == "on_demand" {
+			return
+		}
 		s.stopLocked("memory")
 		return
 	}

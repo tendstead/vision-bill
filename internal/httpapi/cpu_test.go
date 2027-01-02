@@ -25,6 +25,9 @@ func TestPhotoCorrectionGuards(t *testing.T) {
 	if r := e.do("PUT", control, map[string]string{"mode": "invalid"}, admin.cookie); r.Code != 422 {
 		t.Fatalf("mode status %d", r.Code)
 	}
+	if r := e.do("PUT", control, map[string]string{"mode": "disabled"}, admin.cookie); r.Code != 200 || e.cfg.Get().Images.PhotoWorker != "disabled" {
+		t.Fatalf("stop: %d %s", r.Code, r.Body)
+	}
 	if r := e.do("POST", path, "", a.cookie); r.Code != 503 {
 		t.Fatalf("disabled status %d", r.Code)
 	}
