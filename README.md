@@ -26,6 +26,46 @@ docker compose up -d
 
 Sign in at `http://localhost:8080`. By default, self-service registration is open; alternatively set `AUTH__BOOTSTRAP_USERNAME` / `AUTH__BOOTSTRAP_PASSWORD` in `.env` to have the first admin created on an empty database.
 
+### Photo processing
+
+The Vision Bill image includes the [CPU photo worker](internal/preprocessing/README.md),
+both models and ONNX Runtime. No extra service, open port or runtime download is needed.
+In **Settings → Photo worker**, an administrator can choose **On demand** (start on
+first use and stop after ten idle minutes), **Start** (keep running) or **Stop**
+(disable correction by the worker). The default is **On demand**. An explicit
+choice applies to everyone and survives restarts. On demand waits for at least
+1,792 MiB of free memory before the first correction and checks again automatically.
+If memory limits cannot be read, it waits until they can be verified. Settings
+shows available memory and CPU capacity. Fewer than two cores may slow processing.
+Set `IMAGES__PHOTO_WORKER` to `disabled`, `on_demand` or `always` to lock the mode.
+
+With the worker enabled, previews stay inside Vision Bill.
+When you select a JPEG or PNG, the browser sends it for automatic rotation and
+straightening before upload. Open **Edit photo → Photo processing settings** to
+change the defaults on this device. Unwarping is off by default because it can
+clip the edges of long receipts. Review the result or restore the original before
+uploading. Only the chosen version is saved. Other formats, oversized images
+and worker failures leave the original available for upload.
+
+With the worker off, optional model-based rotation and crop suggestions use the
+configured inference endpoint. Manual editing is always available.
+
+Allow at least 1.5 GiB for the worker plus 256 MiB free beyond existing use.
+The worker shares the app's memory limit. Linux priority and sampled memory checks
+reduce risk but cannot guarantee that the server survives an out-of-memory event.
+Size the container for peak use during login, processing and uploads. Idle usage
+alone can substantially underestimate what the server needs.
+
+When Linux likely killed the worker for lack of memory, both operating modes
+pause immediately. Users can edit and upload the originals. Administrators
+see a warning in **Settings → Photo worker** and can free memory and select
+**Retry**. Restarting Vision Bill also clears the pause and loads the saved mode.
+
+For external monitoring, watch Docker's `oom` events and the host kernel journal.
+Vision Bill emits a warning with `event=photo_worker_oom` when it detects the
+kill. A worker can die while the container stays healthy, so restart alerts
+alone can miss this. Vision Bill sends no external notifications.
+
 ### ⚙️ Configuration
 The application persists its resolved settings in `/app/config/config.yaml`,
 which Docker stores on the host at `./server_data/config`. The file is created

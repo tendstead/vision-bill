@@ -16,6 +16,7 @@ import (
 	"github.com/tendstead/vision-bill/internal/benchmark"
 	"github.com/tendstead/vision-bill/internal/config"
 	"github.com/tendstead/vision-bill/internal/files"
+	"github.com/tendstead/vision-bill/internal/photoworker"
 	"github.com/tendstead/vision-bill/internal/store"
 	"github.com/tendstead/vision-bill/internal/testdb"
 )
@@ -69,7 +70,9 @@ func newEnv(t *testing.T, withDB bool) *testEnv {
 		t.Fatal(err)
 	}
 	e := &testEnv{cfg: holder, provider: &fakeProvider{}, files: fileSvc, dir: dir}
-	opts := Options{
+	photos := photoworker.New("/nonexistent")
+	t.Cleanup(photos.Close)
+	opts := Options{Photos: photos,
 		Config: holder, ConfigSources: src, Files: fileSvc, Provider: e.provider,
 		Static: fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}, "_app/main.js": {Data: []byte("js")}},
 	}

@@ -32,7 +32,7 @@ func TestDefaultsAndRequired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.API.Port != 8080 || c.PG.DB != "vision_bill" || c.Worker.CheckIntervalSeconds != 300 ||
+	if c.Images.PhotoWorker != "on_demand" || c.API.Port != 8080 || c.PG.DB != "vision_bill" || c.Worker.CheckIntervalSeconds != 300 ||
 		!c.Auth.AllowRegistration || c.Auth.SessionCookieName != "vb_session" || c.LLM.Provider != "ollama" {
 		t.Fatalf("defaults: %+v", c)
 	}

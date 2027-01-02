@@ -13,6 +13,7 @@ export const queryKeys = {
 	collections: () => ['collections'] as const,
 	collection: (id: string) => ['collections', id] as const,
 	collectionsActive: () => ['collections', 'active'] as const,
+	photoWorker: () => ['system', 'photo-worker'] as const,
 	uiConfig: () => ['system', 'ui-config'] as const,
 	readingQuality: () => ['system', 'reading-quality'] as const,
 	modelContext: () => ['system', 'model-context'] as const,

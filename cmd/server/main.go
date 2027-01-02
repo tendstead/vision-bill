@@ -24,6 +24,7 @@ import (
 	"github.com/tendstead/vision-bill/internal/files"
 	"github.com/tendstead/vision-bill/internal/httpapi"
 	"github.com/tendstead/vision-bill/internal/llm"
+	"github.com/tendstead/vision-bill/internal/photoworker"
 )
 
 // defaultMemoryLimit is the soft heap target of the server process.
@@ -106,10 +107,13 @@ func run() error {
 	case <-ctx.Done():
 	}
 
+	photos := photoworker.New("/app/photo-worker")
+	defer photos.Close()
+	photos.Configure(cfg.Images.PhotoWorker)
 	srv := &http.Server{
 		Addr: listenAddr(),
 		Handler: httpapi.New(httpapi.Options{
-			Config: holder, Store: db.Get, Static: static, Logger: log, ConfigSources: src,
+			Photos: photos, Config: holder, Store: db.Get, Static: static, Logger: log, ConfigSources: src,
 			Files: fileSvc, Provider: provider, Analysis: analysisSvc, Scheduler: scheduler, Benchmarks: benchmarks,
 			OnSettingsChanged: func(c config.Config) {
 				provider.SetTemperature(c.LLM.Temperature)

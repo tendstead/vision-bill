@@ -13,6 +13,7 @@ import type {
 	ImageRow,
 	ItemSpendingStatistics,
 	LlmCatalogResult,
+	PhotoWorkerStatus,
 	ProcessingStep,
 	ProductSearchResponse,
 	ReceiptListFilters,
@@ -247,6 +248,17 @@ export const api = {
 
 	searchProducts(query: string): Promise<ProductSearchResponse> {
 		return request<ProductSearchResponse>(`/search${toQueryString({ query })}`);
+	},
+
+	getPhotoWorker(): Promise<PhotoWorkerStatus> {
+		return request<PhotoWorkerStatus>('/system/photo-worker');
+	},
+	setPhotoWorker(mode: PhotoWorkerStatus['mode']): Promise<PhotoWorkerStatus> {
+		return request<PhotoWorkerStatus>('/system/photo-worker', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ mode })
+		});
 	},
 
 	getSettings(): Promise<SettingsView> {

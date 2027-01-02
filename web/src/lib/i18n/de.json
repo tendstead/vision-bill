@@ -198,7 +198,13 @@
 		"restoreAndUse": "Wiederherstellen und verwenden"
 	},
 	"photoEditor": {
-		"autoRunning": "Drehung und Zuschnitt werden ermittelt…",
+		"settings": "Einstellungen zur Fotobearbeitung",
+		"back": "Zurück zum Editor",
+		"allSettings": "Zu den Einstellungen (neuer Tab)",
+		"applyNow": "Auf aktuelles Foto anwenden",
+		"applyHint": "Eine Vorschau des Originals an das konfigurierte Modell senden. Prüfe Drehung und Zuschnitt vor dem Speichern.",
+		"undoSuggestion": "Vorschlag zurücknehmen",
+		"autoRunning": "Foto wird angepasst…",
 		"autoFailed": "Kein zuverlässiger Vorschlag. Das Foto ist unverändert, du kannst es selbst bearbeiten.",
 		"autoUncropped": "Keine klaren Papierränder gefunden, zum Beispiel bei weißem Papier auf weißem Tisch. Das Foto ist nicht zugeschnitten; du kannst es selbst zuschneiden.",
 		"edit": "Foto bearbeiten",
@@ -211,7 +217,9 @@
 		"tr": "Oben rechts",
 		"bl": "Unten links",
 		"br": "Unten rechts",
-		"error": "Dieses Bild lässt sich hier nicht bearbeiten. Du kannst das Original hochladen."
+		"error": "Dieses Bild lässt sich hier nicht bearbeiten. Du kannst das Original hochladen.",
+		"original": "Original",
+		"cpuHint": "Bearbeitet das Original neu. Prüfe das Ergebnis vor dem Speichern."
 	},
 	"submission": {
 		"captureHint": "Langer Beleg? Füge bis zu 10 scharfe Nahaufnahmen desselben Belegs hinzu. Ordne sie von oben nach unten mit einigen überlappenden Zeilen an. Kopf und Gesamtbetrag müssen enthalten sein.",
@@ -551,6 +559,34 @@
 		"activateFailed": "Aufnahme konnte nicht gestartet werden.",
 		"deactivateFailed": "Aufnahme konnte nicht gestoppt werden."
 	},
+	"photoWorker": {
+		"paused": "Die automatische Fotokorrektur ist nicht verfügbar. Du kannst Fotos weiterhin bearbeiten und hochladen.",
+		"title": "Fotodienst",
+		"hint": "Läuft lokal für alle. Bei Bedarf startet der Dienst zur ersten Korrektur und stoppt nach 10 Minuten ohne Aktivität. Starten hält ihn aktiv. Stoppen deaktiviert ihn.",
+		"waiting": "Warten auf Speicher. Die Korrektur wird automatisch fortgesetzt, sobald genug Speicher frei ist.",
+		"free": "{free} MiB verfügbar · {required} MiB zum Start erforderlich",
+		"reserve": "{free} MiB verfügbar · {required} MiB Reserve erforderlich",
+		"short": "Gib weitere {amount} MiB frei oder erhöhe das Speicherlimit des Containers.",
+		"unknown": "Freier Speicher unbekannt. Prüfe den Zugriff auf die Speicherlimits des Containers.",
+		"cpu": "CPU-Kapazität · {cores} Kerne",
+		"slow": "Mit weniger als 2 Kernen kann die Korrektur länger dauern.",
+		"cpuUnknown": "CPU-Kapazität unbekannt. Wir empfehlen 2 Kerne.",
+		"start": "Starten",
+		"stop": "Stoppen",
+		"onDemand": "Bei Bedarf",
+		"restart": "Neu starten",
+		"retry": "Erneut versuchen",
+		"idle": "Inaktiv",
+		"disabled": "Deaktiviert",
+		"running": "Aktiv",
+		"oom": "Das System hat den Fotodienst vermutlich wegen Speichermangels beendet. Die automatische Korrektur pausiert. Gib Speicher frei und versuche es erneut.",
+		"memory": "Wegen Speichermangel pausiert. Gib Speicher frei und versuche es erneut.",
+		"failed": "Dienst nicht verfügbar. Prüfe die Serverprotokolle und versuche es erneut.",
+		"stats": "Speicher {rss} MiB · Spitze {peak} MiB · Unerwartete Abbrüche {exits}",
+		"locked": "Die Umgebung legt den Modus fest.",
+		"error": "Fotodienst konnte nicht aktualisiert werden.",
+		"load": "Status des Fotodiensts konnte nicht geladen werden."
+	},
 	"settings": {
 		"description": "Persönliche Optionen und für Administratoren sichere Laufzeiteinstellungen. Zugangsdaten und Geheimnisse werden hier nie angezeigt.",
 		"device": {
@@ -558,7 +594,13 @@
 			"autoLineTotals": "Zeilensummen automatisch berechnen",
 			"autoLineTotalsHint": "Eine Änderung von Menge, Einzelpreis oder Pfand aktualisiert die Summe der Position.",
 			"autoAdjustPhotos": "Fotos automatisch drehen und zuschneiden",
-			"autoAdjustPhotosHint": "Das eingestellte Modell schlägt für jedes neue Foto Drehung und Zuschnitt vor. Prüfe die Vorschau vor dem Hochladen."
+			"autoAdjustPhotosHint": "Das eingestellte Modell schlägt für jedes neue Foto Drehung und Zuschnitt vor. Prüfe die Vorschau vor dem Hochladen.",
+			"autoRotate": "Automatisch drehen",
+			"autoRotateHint": "Um 90°, 180° oder 270° drehen.",
+			"deskew": "Gerade richten",
+			"deskewHint": "Textzeilen bis 15° ausrichten.",
+			"unwarp": "Entzerren",
+			"unwarpHint": "Perspektive und Wölbung korrigieren. Ränder prüfen."
 		},
 		"loadError": "Einstellungen konnten nicht geladen werden.",
 		"saveError": "Einstellungen konnten nicht gespeichert werden.",

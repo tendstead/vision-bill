@@ -750,6 +750,109 @@
     }
    }
   },
+  "/api/v1/images/correct": {
+   "post": {
+    "tags": [
+     "Images"
+    ],
+    "summary": "Correct a receipt photo",
+    "description": "Run selected local CPU stages before upload. No photo is stored. Rotation and deskew headers are counterclockwise degrees.",
+    "operationId": "correctPhoto",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "image/jpeg": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      },
+      "image/png": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Corrected photo",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      },
+      "headers": {
+       "X-Rotation": {
+        "schema": {
+         "type": "number"
+        }
+       },
+       "X-Deskew": {
+        "schema": {
+         "type": "number"
+        }
+       }
+      }
+     },
+     "204": {
+      "description": "No correction"
+     },
+     "400": {
+      "description": "Invalid request"
+     },
+     "401": {
+      "description": "Authentication required"
+     },
+     "413": {
+      "description": "Too large"
+     },
+     "415": {
+      "description": "Unsupported photo"
+     },
+     "422": {
+      "description": "Correction failed"
+     },
+     "503": {
+      "description": "Worker unavailable"
+     }
+    },
+    "parameters": [
+     {
+      "in": "query",
+      "name": "stages",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "r",
+        "d",
+        "u",
+        "rd",
+        "ru",
+        "du",
+        "rdu"
+       ]
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Photo-Preview",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      }
+     }
+    ]
+   }
+  },
   "/api/v1/images/suggest-edit": {
    "post": {
     "tags": [
@@ -2636,6 +2739,84 @@
     }
    }
   },
+  "/api/v1/system/photo-worker": {
+   "get": {
+    "tags": [
+     "System"
+    ],
+    "summary": "Get photo worker status (admin)",
+    "operationId": "get_photo_worker",
+    "responses": {
+     "200": {
+      "description": "Photo worker status",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoWorkerStatus"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Admin required"
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "System"
+    ],
+    "summary": "Save the photo worker mode or reapply it to restart or recover (admin)",
+    "operationId": "configure_photo_worker",
+    "responses": {
+     "200": {
+      "description": "Photo worker status",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoWorkerStatus"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Admin required"
+     },
+     "409": {
+      "description": "Environment controlled"
+     },
+     "422": {
+      "description": "Invalid mode"
+     },
+     "503": {
+      "description": "Unavailable"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "mode": {
+          "type": "string",
+          "enum": [
+           "disabled",
+           "on_demand",
+           "always"
+          ]
+         }
+        },
+        "required": [
+         "mode"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/system/ui-config": {
    "get": {
     "tags": [
@@ -2978,6 +3159,66 @@
  },
  "components": {
   "schemas": {
+   "PhotoWorkerStatus": {
+    "type": "object",
+    "properties": {
+     "mode": {
+      "type": "string",
+      "enum": [
+       "disabled",
+       "on_demand",
+       "always"
+      ]
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "disabled",
+       "idle",
+       "waiting",
+       "running",
+       "failed",
+       "memory",
+       "oom"
+      ]
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "available_mib": {
+      "type": "integer",
+      "description": "Free memory in MiB, or -1 if unknown"
+     },
+     "required_mib": {
+      "type": "integer",
+      "description": "Free memory needed to start or keep running"
+     },
+     "cpu_cores": {
+      "type": "number",
+      "description": "CPU capacity in cores, or -1 if unknown"
+     },
+     "rss_mib": {
+      "type": "integer"
+     },
+     "peak_mib": {
+      "type": "integer"
+     },
+     "exits": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "mode",
+     "state",
+     "enabled",
+     "available_mib",
+     "required_mib",
+     "cpu_cores",
+     "rss_mib",
+     "peak_mib",
+     "exits"
+    ]
+   },
    "BenchmarkCreate": {
     "properties": {
      "experiment": {

@@ -198,7 +198,13 @@
 		"restoreAndUse": "Restore and use"
 	},
 	"photoEditor": {
-		"autoRunning": "Finding rotation and crop…",
+		"settings": "Photo processing settings",
+		"back": "Return to editor",
+		"allSettings": "Go to settings (new tab)",
+		"applyNow": "Apply to current photo",
+		"applyHint": "Send a preview of the original to the configured model. Review the suggested rotation and crop before saving.",
+		"undoSuggestion": "Undo suggestion",
+		"autoRunning": "Adjusting photo…",
 		"autoFailed": "No reliable suggestion. The photo is unchanged; you can edit it yourself.",
 		"autoUncropped": "No clear paper edges found, for example with white paper on a white table. The photo is not cropped; you can crop it yourself.",
 		"edit": "Edit photo",
@@ -211,7 +217,9 @@
 		"tr": "Top right",
 		"bl": "Bottom left",
 		"br": "Bottom right",
-		"error": "Cannot edit this image here. You can still upload the original."
+		"error": "Cannot edit this image here. You can still upload the original.",
+		"original": "Original",
+		"cpuHint": "Starts from the original. Review the result before saving."
 	},
 	"submission": {
 		"captureHint": "Long receipt? Add up to 10 clear close-up photos of the same receipt. Arrange them from top to bottom, with a few overlapping rows. Include the header and total.",
@@ -551,6 +559,34 @@
 		"activateFailed": "Could not start capturing.",
 		"deactivateFailed": "Could not stop capturing."
 	},
+	"photoWorker": {
+		"paused": "Automatic photo correction is unavailable. You can still edit and upload photos.",
+		"title": "Photo worker",
+		"hint": "Runs locally for everyone. On demand starts with the first correction and stops after 10 idle minutes. Start keeps the worker running. Stop disables it.",
+		"waiting": "Waiting for memory. Correction will resume automatically when enough is available.",
+		"free": "{free} MiB available · {required} MiB required to start",
+		"reserve": "{free} MiB available · {required} MiB reserve required",
+		"short": "Free another {amount} MiB or raise the container memory limit.",
+		"unknown": "Cannot check available memory. Check access to the container memory limits.",
+		"cpu": "CPU capacity · {cores} cores",
+		"slow": "Correction may be slower with fewer than 2 cores.",
+		"cpuUnknown": "CPU capacity unknown. We recommend 2 cores.",
+		"start": "Start",
+		"stop": "Stop",
+		"onDemand": "On demand",
+		"restart": "Restart",
+		"retry": "Retry",
+		"idle": "Idle",
+		"disabled": "Disabled",
+		"running": "Running",
+		"oom": "The system likely stopped the photo worker because it ran out of memory. Automatic correction is paused. Free up memory before retrying.",
+		"memory": "Paused to protect available memory. Free up memory and retry.",
+		"failed": "Worker unavailable. Check the server logs and retry.",
+		"stats": "Memory {rss} MiB · Peak {peak} MiB · Unexpected exits {exits}",
+		"locked": "The environment controls this mode.",
+		"error": "Could not update the photo worker.",
+		"load": "Could not load photo worker status."
+	},
 	"settings": {
 		"description": "Personal options and, for administrators, safe runtime settings. Credentials and secrets are never displayed here.",
 		"device": {
@@ -558,7 +594,13 @@
 			"autoLineTotals": "Calculate line totals automatically",
 			"autoLineTotalsHint": "Changing the quantity, unit price or deposit of an item updates its total.",
 			"autoAdjustPhotos": "Rotate and crop photos automatically",
-			"autoAdjustPhotosHint": "The configured model suggests a rotation and crop for each new photo. Check the preview before uploading."
+			"autoAdjustPhotosHint": "The configured model suggests a rotation and crop for each new photo. Check the preview before uploading.",
+			"autoRotate": "Auto-rotate",
+			"autoRotateHint": "Correct 90°, 180° and 270° turns.",
+			"deskew": "Straighten",
+			"deskewHint": "Align printed text up to 15°.",
+			"unwarp": "Unwarp",
+			"unwarpHint": "Correct perspective and curves. Check for missing edges."
 		},
 		"loadError": "Could not load settings.",
 		"saveError": "Could not save settings.",

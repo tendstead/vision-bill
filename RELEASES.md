@@ -79,3 +79,12 @@ The shared Action's CI covers version allocation, retries, reruns, and registry
 verification. Vision Bill still runs its complete application CI workflow against
 the release commit. A manual release from the default branch verifies live
 publishing through the shared Action.
+
+## Photo processing on TrueNAS
+
+Update the Vision Bill image as usual. The same image contains the worker,
+ONNX Runtime and model weights. Existing app networks, ports and mounts stay
+unchanged. For installations testing the earlier PR, remove the photo-worker
+service, private photos network and VB_PHOTO_WORKER override. Enable the
+worker from Settings after reviewing the shared memory budget in README.md.
+Rolling back the image restores the matching runtime and model versions.

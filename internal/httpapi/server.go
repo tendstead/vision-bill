@@ -21,11 +21,13 @@ import (
 	"github.com/tendstead/vision-bill/internal/config"
 	"github.com/tendstead/vision-bill/internal/files"
 	"github.com/tendstead/vision-bill/internal/llm"
+	"github.com/tendstead/vision-bill/internal/photoworker"
 	"github.com/tendstead/vision-bill/internal/store"
 )
 
 // Options are the dependencies of the HTTP server.
 type Options struct {
+	Photos *photoworker.Supervisor
 	Config *config.Holder
 	// Store returns the live store, or nil while the database is unavailable.
 	Store  func() *store.Store
@@ -45,11 +47,12 @@ type Options struct {
 
 // Server holds the dependencies shared by handlers.
 type Server struct {
-	opts      Options
-	hashSem   chan struct{} // bounds concurrent Argon2 work (64 MiB each)
-	uploadSem chan struct{} // bounds concurrent uploads
-	habitJobs sync.Map      // active requests keyed by account
-	lastFree  atomic.Int64  // unix nanos of the last memory release
+	settingsMu sync.Mutex // serialize YAML changes across admin endpoints
+	opts       Options
+	hashSem    chan struct{} // bounds concurrent Argon2 work (64 MiB each)
+	uploadSem  chan struct{} // bounds concurrent uploads
+	habitJobs  sync.Map      // active requests keyed by account
+	lastFree   atomic.Int64  // unix nanos of the last memory release
 }
 
 // New returns the application handler.

@@ -9,5 +9,8 @@
 # Note: PUT /api/v1/system/settings rewrites this file (the settings e2e test
 # changes the temperature), so restore it with `git checkout -- e2e/config`
 # after a run if you care about a clean tree.
+# Keep model-based editor tests independent of the host memory budget.
+images:
+  photo_worker: disabled
 llm:
   temperature: 0.0

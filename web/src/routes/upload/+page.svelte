@@ -10,7 +10,14 @@
 	import { queryKeys } from '#lib/query/keys.ts';
 	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { decodePhoto, previewPhoto, renderEdit, type PhotoEdit } from '#lib/photo-edit.ts';
+	import { correct, stages } from '#lib/cpu.ts';
+	import {
+		FULL_PHOTO,
+		decodePhoto,
+		previewPhoto,
+		renderEdit,
+		type PhotoEdit
+	} from '#lib/photo-edit.ts';
 	import { contextNeed, suggestedContext } from '#lib/model-context.ts';
 	import { getPreference } from '#lib/preferences.ts';
 	import PhotoEditor from './PhotoEditor.svelte';
@@ -29,6 +36,8 @@
 
 	type Photo = {
 		original: File;
+		base?: File;
+		summary?: string;
 		file: File;
 		url: string;
 		edit?: PhotoEdit;
@@ -37,26 +46,42 @@
 	let photos = $state<Photo[]>([]);
 	let editing = $state<Photo>();
 
-	function applyEdit(photo: Photo, file: File, edit: PhotoEdit) {
+	function applyEdit(
+		photo: Photo,
+		file: File,
+		edit: PhotoEdit,
+		base = photo.original,
+		summary = ''
+	) {
+		photo.base = base;
+		photo.summary = summary;
 		const url = URL.createObjectURL(file);
 		URL.revokeObjectURL(photo.url);
 		photo.file = file;
 		photo.url = url;
 		photo.edit = edit;
 		photo.adjusting = undefined;
-		editing = undefined;
+		if (editing === photo) editing = undefined;
 	}
 
-	const autoAdjust = getPreference('autoAdjustPhotos');
 	let adjusting = $derived(photos.some((photo) => photo.adjusting === 'waiting'));
 	let adjustQueue = Promise.resolve();
 
-	function adjust(photo: Photo) {
+	function adjust(photo: Photo, flags: string) {
 		photo.adjusting = 'waiting';
 		// One photo at a time: the model server also has to serve analyses.
 		adjustQueue = adjustQueue.then(async () => {
 			if (!photos.includes(photo)) return;
+			if (uiConfig.data?.photo_worker_paused) {
+				photo.adjusting = undefined;
+				return;
+			}
 			try {
+				if (flags) {
+					const { file, summary } = await correct(photo.original, flags);
+					if (photos.includes(photo)) applyEdit(photo, file, FULL_PHOTO, file, summary);
+					return;
+				}
 				const image = await decodePhoto(photo.original);
 				const edit = await api.suggestPhotoEdit(await previewPhoto(image));
 				const file = await renderEdit(photo.original, image, edit);
@@ -64,7 +89,7 @@
 				applyEdit(photo, file, edit);
 				if (edit.l <= 0 && edit.t <= 0 && edit.r >= 1 && edit.b >= 1) photo.adjusting = 'uncropped';
 			} catch {
-				photo.adjusting = 'failed';
+				photo.adjusting = uiConfig.data?.photo_worker_paused ? undefined : 'failed';
 			}
 		});
 	}
@@ -83,7 +108,8 @@
 		() => ({
 			queryKey: queryKeys.uiConfig(),
 			queryFn: () => api.getUiConfig(),
-			staleTime: Infinity
+			staleTime: 0,
+			refetchInterval: 30000
 		}),
 		() => queryClient
 	);
@@ -118,7 +144,15 @@
 			...photos,
 			...next.map((file) => ({ original: file, file, url: URL.createObjectURL(file) }))
 		];
-		if (autoAdjust) photos.slice(photos.length - next.length).forEach(adjust);
+		const flags = uiConfig.data?.photo_worker ? stages() : '';
+		if (
+			flags ||
+			(uiConfig.data &&
+				!uiConfig.data.photo_worker &&
+				!uiConfig.data.photo_worker_paused &&
+				getPreference('autoAdjustPhotos'))
+		)
+			photos.slice(photos.length - next.length).forEach((photo) => adjust(photo, flags));
 		queued = null;
 		uploadError = '';
 	}
@@ -245,10 +279,17 @@
 			<PhotoEditor
 				original={photo.original}
 				initial={photo.edit}
+				start={photo.base ?? photo.original}
+				initialSummary={photo.summary ?? ''}
+				cpu={!!uiConfig.data?.photo_worker}
+				paused={!!uiConfig.data?.photo_worker_paused}
 				cancel={() => (editing = undefined)}
-				apply={(file, edit) => applyEdit(photo, file, edit)}
+				apply={(file, edit, base, summary) => applyEdit(photo, file, edit, base, summary)}
 			/>
 		{/if}
+		{#if uiConfig.data?.photo_worker_paused}<p role="status" class="my-3 text-sm">
+				{$t('photoWorker.paused')}
+			</p>{/if}
 		<!-- Dropzone / preview -->
 		{#each photos as photo, index (photo.url)}
 			<div
@@ -263,6 +304,9 @@
 					<div class="min-w-0 w-full sm:w-auto sm:flex-1">
 						<p class="truncate text-sm font-medium">{index + 1}. {photo.file.name}</p>
 						<p class="text-xs text-on-surface-variant">{formatSize(photo.file.size)}</p>
+						{#if photo.summary}<p class="text-sm font-semibold text-primary">
+								{photo.summary}
+							</p>{/if}
 						{#if photo.adjusting}
 							<p
 								class="text-xs {photo.adjusting === 'failed'

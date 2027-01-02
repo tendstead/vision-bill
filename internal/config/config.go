@@ -24,6 +24,7 @@ const (
 
 // EditableKeys maps admin-editable settings to their environment variables.
 var EditableKeys = map[string]string{
+	"images.photo_worker":     "IMAGES__PHOTO_WORKER",
 	"llm.provider":            "LLM__PROVIDER",
 	"llm.host":                "LLM__HOST",
 	"llm.model_name":          "LLM__MODEL_NAME",
@@ -48,6 +49,7 @@ type API struct {
 }
 
 type Images struct {
+	PhotoWorker         string `yaml:"photo_worker"`
 	SaveDir             string `yaml:"save_dir"`
 	TmpDir              string `yaml:"tmp_dir"`
 	BypassReviewDefault bool   `yaml:"bypass_review_default"`
@@ -274,6 +276,7 @@ func Load(s Sources) (*Config, error) {
 	c := &Config{}
 	c.API.Port = r.intv("api.port", 8080, 1, 65535)
 	c.API.LogLevel = r.str("api.log_level", "INFO")
+	c.Images.PhotoWorker = r.enum("images.photo_worker", "on_demand", "disabled", "on_demand", "always")
 	c.Images.SaveDir = r.str("images.save_dir", "/app/uploads/")
 	c.Images.TmpDir = r.str("images.tmp_dir", "/app/uploads_tmp/")
 	c.Images.BypassReviewDefault = r.boolv("images.bypass_review_default", false)
