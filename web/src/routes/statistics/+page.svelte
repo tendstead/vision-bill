@@ -1,12 +1,13 @@
 <script lang="ts">
+	import SpendingHabits from '#lib/ui/SpendingHabits.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { t } from '$lib/i18n';
-	import { api } from '$lib/api/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { queryClient } from '$lib/query/client';
-	import CollectionPicker from '$lib/ui/CollectionPicker.svelte';
-	import StatisticsCharts from '$lib/ui/StatisticsCharts.svelte';
-	import ItemSpendingCharts from '$lib/ui/ItemSpendingCharts.svelte';
+	import { t } from '#lib/i18n/index.ts';
+	import { api } from '#lib/api/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import CollectionPicker from '#lib/ui/CollectionPicker.svelte';
+	import StatisticsCharts from '#lib/ui/StatisticsCharts.svelte';
+	import ItemSpendingCharts from '#lib/ui/ItemSpendingCharts.svelte';
 
 	let collectionId = $state('');
 	let months = $state(12);
@@ -41,6 +42,7 @@
 <section class="mx-auto max-w-5xl">
 	<h1 class="text-2xl font-semibold">{$t('pages.statistics.title')}</h1>
 	<p class="mt-1 text-sm text-on-surface-variant">{$t('dashboard.verifiedOnly')}</p>
+	<SpendingHabits collections={collections.data ?? []} />
 
 	<div class="mt-4 max-w-xs">
 		<span class="block text-sm text-on-surface-variant">{$t('statistics.collectionFilter')}</span>
@@ -52,15 +54,15 @@
 			onchange={(v) => (collectionId = v as string)}
 		/>
 		{#if collections.isSuccess && (collections.data ?? []).length === 0}
-			<span class="mt-1 block text-xs text-on-surface-variant"
-				>{$t('statistics.collectionEmpty')}</span
-			>
+			<span class="mt-1 block text-xs text-on-surface-variant">
+				{$t('statistics.collectionEmpty')}
+			</span>
 		{/if}
 	</div>
 	<div class="mt-6">
-		<label class="block text-sm text-on-surface-variant" for="spending-months"
-			>{$t('statistics.months')}</label
-		>
+		<label class="block text-sm text-on-surface-variant" for="spending-months">
+			{$t('statistics.months')}
+		</label>
 		<select
 			id="spending-months"
 			class="mt-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"

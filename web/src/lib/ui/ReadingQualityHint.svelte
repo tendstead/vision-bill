@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { resolve } from '$app/paths';
-	import { api } from '$lib/api/client';
-	import { session } from '$lib/auth';
-	import { t, translate } from '$lib/i18n';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { session } from '#lib/auth.ts';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
 
 	const isAdmin = $derived($session !== 'loading' && $session?.is_admin === true);
 	const quality = createQuery(
@@ -50,8 +50,10 @@
 				class="font-medium underline disabled:opacity-60"
 				title={$t('readingHint.dismissHint')}
 				disabled={dismissing}
-				onclick={dismiss}>{$t('readingHint.dismiss')}</button
+				onclick={dismiss}
 			>
+				{$t('readingHint.dismiss')}
+			</button>
 		</div>
 	</div>
 {/if}

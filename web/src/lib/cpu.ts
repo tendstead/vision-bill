@@ -1,4 +1,4 @@
-import { getPreference } from './preferences';
+import { getPreference } from './preferences.ts';
 
 export function stages() {
 	return (

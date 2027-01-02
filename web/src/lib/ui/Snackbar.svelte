@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { snackbar } from './snackbar.svelte.ts';
-	import { t } from '$lib/i18n';
+	import { t } from '#lib/i18n/index.ts';
 	import Icon from './Icon.svelte';
 </script>
 

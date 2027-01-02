@@ -19,14 +19,14 @@
 		FlaskConical,
 		Settings
 	} from '@lucide/svelte';
-	import { api } from '$lib/api/client';
-	import { initSession, session, signOut } from '$lib/auth';
-	import { LOCALES, locale, setLocale, t } from '$lib/i18n';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { colorToStyle } from '$lib/collection-colors';
-	import Snackbar from '$lib/ui/Snackbar.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { initSession, session, signOut } from '#lib/auth.ts';
+	import { LOCALES, locale, setLocale, t } from '#lib/i18n/index.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { colorToStyle } from '#lib/collection-colors.ts';
+	import Snackbar from '#lib/ui/Snackbar.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -165,7 +165,7 @@
 			pathname={activePath}
 			{destinations}
 			mobilePrimaryIds={['dashboard', 'upload', 'receipts']}
-			locale={$locale ?? 'en'}
+			locale={$locale ?? undefined}
 		>
 			{#snippet pageActions()}
 				{#if activeCollection}
@@ -190,9 +190,9 @@
 			{/snippet}
 			{#snippet account()}
 				<div class="flex flex-col gap-3 text-sm">
-					<span class="break-words text-on-surface-variant"
-						>{$t('nav.signedInAs', { values: { name: currentUser.username } })}</span
-					>
+					<span class="break-words text-on-surface-variant">
+						{$t('nav.signedInAs', { values: { name: currentUser.username } })}
+					</span>
 					<div class="flex flex-wrap items-center gap-2">
 						<label class="sr-only" for="locale-select">{$t('language.label')}</label>
 						<select
@@ -201,8 +201,9 @@
 							value={$locale}
 							onchange={onLocaleChange}
 						>
-							{#each LOCALES as code (code)}<option value={code}>{code.toUpperCase()}</option
-								>{/each}
+							{#each LOCALES as code (code)}<option value={code}>
+									{code.toUpperCase()}
+								</option>{/each}
 						</select>
 						<button
 							type="button"
@@ -216,8 +217,10 @@
 						<button
 							type="button"
 							class="rounded-lg border border-outline-variant px-3 py-2 text-sm font-medium hover:bg-surface-container-high"
-							onclick={handleSignOut}>{$t('nav.signOut')}</button
+							onclick={handleSignOut}
 						>
+							{$t('nav.signOut')}
+						</button>
 					</div>
 				</div>
 			{/snippet}

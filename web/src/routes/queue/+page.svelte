@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { resolve } from '$app/paths';
-	import { t, translate } from '$lib/i18n';
-	import { api, ApiError } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { formatRelativeTime } from '$lib/ui/time';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
-	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
-	import ReceiptImage from '$lib/ui/ReceiptImage.svelte';
-	import type { ImageRow, ImageStatus } from '$lib/types';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { api, ApiError } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { formatRelativeTime } from '#lib/ui/time.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import ReceiptImage from '#lib/ui/ReceiptImage.svelte';
+	import type { ImageRow, ImageStatus } from '#lib/types.ts';
 
 	const statuses: ImageStatus[] = ['pending', 'processing', 'failed', 'timed_out', 'unreadable'];
 
@@ -151,9 +151,9 @@
 					/>
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-sm font-medium">
-							<a class="text-primary underline" href={resolve(`/upload?job=${image.id}`)}
-								>{image.original_filename ?? `#${image.id}`}</a
-							>
+							<a class="text-primary underline" href={resolve(`/upload?job=${image.id}`)}>
+								{image.original_filename ?? `#${image.id}`}
+							</a>
 						</p>
 						<p class="text-xs text-on-surface-variant">
 							{#if image.created_at}

@@ -1,4 +1,4 @@
-import type { PhotoEdit } from '$lib/photo-edit';
+import type { PhotoEdit } from '#lib/photo-edit.ts';
 import type {
 	AnalyzeResponse,
 	CategorySuggestion,
@@ -25,13 +25,13 @@ import type {
 	SpendingCategory,
 	User,
 	UiConfig
-} from '$lib/types';
+} from '#lib/types.ts';
 
 const API_BASE = (import.meta.env.VITE_API_BASE ?? '/api/v1').replace(/\/$/, '');
 
 /**
  * Handler invoked on any 401 from a protected (non-`/auth/`) endpoint. Wired up
- * by `$lib/auth` to drop the session and redirect to the login page. Kept as a
+ * by `#lib/auth` to drop the session and redirect to the login page. Kept as a
  * swappable callback so this module never imports the session store (no cycle).
  */
 let unauthorizedHandler: (() => void) | null = null;
@@ -113,6 +113,73 @@ function toQueryString(params: Record<string, string | number | undefined>): str
 	return parts.length > 0 ? `?${parts.join('&')}` : '';
 }
 
+export interface HabitProduct {
+	merchant: string;
+	description: string;
+}
+
+export interface HabitsFilter {
+	weeks?: number;
+	months?: number;
+	receipts?: number;
+	date_from?: string;
+	date_to?: string;
+	merchants?: string[];
+	collection_id?: string;
+	category?: string;
+	products?: HabitProduct[];
+	group_products?: boolean;
+	min_total?: string;
+	max_total?: string;
+	receipt_ids?: string[];
+	mode:
+		| 'habits'
+		| 'savings'
+		| 'recurring'
+		| 'period'
+		| 'stores'
+		| 'frequency'
+		| 'unusual'
+		| 'prices'
+		| 'question';
+	question?: string;
+	locale: 'en' | 'de';
+}
+
+interface HabitMetric {
+	group: string;
+	currency: string;
+	label?: string;
+	receipts: number;
+	distinct_days?: number;
+	history?: {
+		up: number;
+		down: number;
+		flat: number;
+		percent: string;
+		points: { date: string; price: string; store: string }[];
+	};
+	amount: string;
+}
+
+export interface HabitsPreview {
+	products: HabitProduct[];
+	count: number;
+	totals: { currency: string; amount: string }[];
+	merchants: string[];
+	categories: string[];
+	receipts: { id: string; merchant: string; date: string; currency: string; total: string }[];
+}
+
+function habitsRequest(filter: HabitsFilter, signal: AbortSignal) {
+	return {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(filter),
+		signal
+	};
+}
+
 export const api = {
 	/**
 	 * Upload a receipt image. With `bypassReview` the receipt is persisted
@@ -153,6 +220,17 @@ export const api = {
 
 	resetReadingQuality(): Promise<void> {
 		return request('/system/reading-quality', { method: 'DELETE' });
+	},
+
+	previewHabits(filter: HabitsFilter & { product_search?: string }, signal: AbortSignal) {
+		return request<HabitsPreview>('/statistics/habits/preview', habitsRequest(filter, signal));
+	},
+
+	analyseHabits(filter: HabitsFilter, signal: AbortSignal) {
+		return request<{ count: number; reduced: boolean; verdict: string; metrics?: HabitMetric[] }>(
+			'/statistics/habits',
+			habitsRequest(filter, signal)
+		);
 	},
 
 	getStatistics(weeks = 12, collectionId?: string): Promise<ReceiptStatistics> {

@@ -1,8 +1,8 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import { stepChanges } from '$lib/processing-steps';
-import { queryClient } from '$lib/query/client';
-import type { ProcessingStep } from '$lib/types';
+import { stepChanges } from '#lib/processing-steps.ts';
+import { queryClient } from '#lib/query/client.ts';
+import type { ProcessingStep } from '#lib/types.ts';
 import ProcessingSteps from './ProcessingSteps.svelte';
 
 const milk = {

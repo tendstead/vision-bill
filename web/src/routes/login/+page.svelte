@@ -2,11 +2,11 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api } from '$lib/api/client';
-	import { signIn, signUp } from '$lib/auth';
-	import { t, translate } from '$lib/i18n';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
+	import { api } from '#lib/api/client.ts';
+	import { signIn, signUp } from '#lib/auth.ts';
+	import { t, translate } from '#lib/i18n/index.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
 
 	type Mode = 'login' | 'register';
 

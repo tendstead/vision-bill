@@ -3,11 +3,11 @@
 	import { RotateCcw, RotateCw, Settings, ExternalLink } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { Modal } from '@tendstead/ui';
-	import PhotoPreferences from '$lib/ui/PhotoPreferences.svelte';
-	import { api } from '$lib/api/client';
+	import PhotoPreferences from '#lib/ui/PhotoPreferences.svelte';
+	import { api } from '#lib/api/client.ts';
 
-	import { correct } from '$lib/cpu';
-	import { t } from '$lib/i18n';
+	import { correct } from '#lib/cpu.ts';
+	import { t } from '#lib/i18n/index.ts';
 	import {
 		decodePhoto,
 		drawTurned,
@@ -17,7 +17,7 @@
 		renderEdit,
 		turnedSize,
 		type PhotoEdit
-	} from '$lib/photo-edit';
+	} from '#lib/photo-edit.ts';
 
 	let {
 		original,
@@ -245,8 +245,10 @@
 				image = decoded;
 				edit = { ...FULL_PHOTO };
 				summary = '';
-			}}>{$t('photoEditor.original')}</button
-		>{/if}
+			}}
+		>
+			{$t('photoEditor.original')}
+		</button>{/if}
 	{#if previousEdit}
 		<button
 			class="block mx-auto min-h-11 text-primary"

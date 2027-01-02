@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Shape } from '$lib/benchmark-compare';
+	import type { Shape } from '#lib/benchmark-compare.ts';
 	let {
 		x,
 		y,

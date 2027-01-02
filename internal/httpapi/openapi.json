@@ -1273,6 +1273,220 @@
     }
    }
   },
+  "/api/v1/statistics/habits": {
+   "post": {
+    "tags": [
+     "Statistics"
+    ],
+    "summary": "Analyse spending habits",
+    "description": "Analyse your own verified receipts. Send a JSON selection or use the legacy query parameters (weeks or receipts, plus optional locale). Combining both forms is invalid. The default period is four weeks. An empty selection returns count zero without inference.",
+    "parameters": [
+     {
+      "name": "weeks",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 52
+      }
+     },
+     {
+      "name": "receipts",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200
+      }
+     },
+     {
+      "name": "locale",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "en",
+        "de"
+       ],
+       "default": "en"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HabitSelection"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Subjective model opinion",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "count",
+          "reduced",
+          "verdict"
+         ],
+         "properties": {
+          "count": {
+           "type": "integer"
+          },
+          "reduced": {
+           "type": "boolean"
+          },
+          "verdict": {
+           "type": "string"
+          },
+          "metrics": {
+           "type": "array",
+           "description": "Calculated comparison figures, independent of the model interpretation. mean_gap_days amounts are in days.",
+           "items": {
+            "type": "object",
+            "required": [
+             "currency",
+             "group",
+             "receipts",
+             "amount"
+            ],
+            "properties": {
+             "currency": {
+              "type": "string"
+             },
+             "group": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             },
+             "receipts": {
+              "type": "integer"
+             },
+             "amount": {
+              "type": "string"
+             },
+             "history": {
+              "type": "object",
+              "description": "Quantity-weighted daily unit prices. Counts cover every consecutive pair. Beyond twelve dates only the first and last six are listed.",
+              "required": [
+               "up",
+               "down",
+               "flat",
+               "percent",
+               "points"
+              ],
+              "properties": {
+               "up": {
+                "type": "integer"
+               },
+               "down": {
+                "type": "integer"
+               },
+               "flat": {
+                "type": "integer"
+               },
+               "percent": {
+                "type": "string"
+               },
+               "points": {
+                "type": "array",
+                "maxItems": 12,
+                "items": {
+                 "type": "object",
+                 "required": [
+                  "date",
+                  "price",
+                  "store"
+                 ],
+                 "properties": {
+                  "date": {
+                   "type": "string",
+                   "format": "date"
+                  },
+                  "price": {
+                   "type": "string"
+                  },
+                  "store": {
+                   "type": "string"
+                  }
+                 }
+                }
+               }
+              }
+             },
+             "distinct_days": {
+              "type": "integer"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Already running"
+     },
+     "413": {
+      "description": "Context too small"
+     },
+     "422": {
+      "description": "Invalid selection or mixed query and JSON body"
+     },
+     "502": {
+      "description": "Inference failed"
+     },
+     "503": {
+      "description": "Unavailable"
+     },
+     "504": {
+      "description": "Timeout"
+     }
+    }
+   }
+  },
+  "/api/v1/statistics/habits/preview": {
+   "post": {
+    "tags": [
+     "Statistics"
+    ],
+    "summary": "Preview spending selection",
+    "description": "Preview your own verified receipts and totals by currency without calling the model. Merchant and category options are independent of the current selection.",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HabitSelection"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Selection and available filters",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HabitPreview"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Invalid selection"
+     },
+     "503": {
+      "description": "Unavailable"
+     }
+    }
+   }
+  },
   "/api/v1/statistics/items": {
    "get": {
     "tags": [
@@ -3980,6 +4194,275 @@
      "direct_vision"
     ],
     "title": "ExtractionPipeline"
+   },
+   "HabitProduct": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["merchant", "description"],
+    "properties": {
+     "merchant": {"type": "string", "minLength": 1, "maxLength": 255},
+     "description": {"type": "string", "minLength": 1, "maxLength": 255}
+    }
+   },
+   "HabitSelection": {
+    "type": "object",
+    "description": "Choose one period or omit it for the last four weeks. Custom dates are inclusive. The minimum total cannot exceed the maximum total.",
+    "additionalProperties": false,
+    "properties": {
+     "weeks": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 52
+     },
+     "months": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 24
+     },
+     "receipts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "Use the last N matching receipts."
+     },
+     "date_from": {
+      "type": "string",
+      "format": "date"
+     },
+     "date_to": {
+      "type": "string",
+      "format": "date"
+     },
+     "merchants": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 50
+     },
+     "collection_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "category": {
+      "type": "string"
+     },
+     "min_total": {
+      "$ref": "#/components/schemas/HabitTotalFilter"
+     },
+     "max_total": {
+      "$ref": "#/components/schemas/HabitTotalFilter"
+     },
+     "products": {
+      "type": "array",
+      "description": "Exact merchant and item pairs. Ignore case and extra spacing in descriptions. Only selected lines contribute to totals.",
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {"$ref": "#/components/schemas/HabitProduct"}
+     },
+     "product_search": {
+      "type": "string",
+      "description": "Preview only. Narrow product suggestions without changing the selection.",
+      "maxLength": 255
+     },
+     "group_products": {
+      "type": "boolean",
+      "description": "Group two or more selected entries under the first name for this request."
+     },
+     "product": {
+      "deprecated": true,
+      "description": "Legacy receipt substring filter. Cannot be combined with products.",
+      "type": "string",
+      "maxLength": 255
+     },
+     "receipt_ids": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 200,
+      "description": "Restrict the selection to these matching receipts."
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "habits",
+       "savings",
+       "recurring",
+       "period",
+       "stores",
+       "frequency",
+       "unusual",
+       "prices",
+       "question"
+      ],
+      "default": "habits"
+     },
+     "question": {
+      "type": "string",
+      "description": "Required only for analysis in question mode. Omit from previews and all other modes.",
+      "minLength": 1,
+      "maxLength": 500
+     },
+     "locale": {
+      "type": "string",
+      "enum": [
+       "en",
+       "de"
+      ],
+      "default": "en"
+     }
+    },
+    "dependentRequired": {
+     "date_from": [
+      "date_to"
+     ],
+     "date_to": [
+      "date_from"
+     ]
+    },
+    "oneOf": [
+     {
+      "required": [
+       "weeks"
+      ]
+     },
+     {
+      "required": [
+       "months"
+      ]
+     },
+     {
+      "required": [
+       "receipts"
+      ]
+     },
+     {
+      "required": [
+       "date_from"
+      ]
+     },
+     {
+      "not": {
+       "anyOf": [
+        {
+         "required": [
+          "weeks"
+         ]
+        },
+        {
+         "required": [
+          "months"
+         ]
+        },
+        {
+         "required": [
+          "receipts"
+         ]
+        },
+        {
+         "required": [
+          "date_from"
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "HabitTotalFilter": {
+    "type": "string",
+    "pattern": "^[0-9]{1,12}(\\.[0-9]{1,2})?$"
+   },
+   "HabitPreview": {
+    "type": "object",
+    "required": [
+     "products",
+     "count",
+     "totals",
+     "merchants",
+     "categories",
+     "receipts"
+    ],
+    "properties": {
+     "products": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {"$ref": "#/components/schemas/HabitProduct"}
+     },
+     "count": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "totals": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "currency",
+        "amount"
+       ],
+       "properties": {
+        "currency": {
+         "type": "string"
+        },
+        "amount": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "merchants": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "categories": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "receipts": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "merchant",
+        "date",
+        "currency",
+        "total"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "merchant": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "format": "date"
+        },
+        "currency": {
+         "type": "string"
+        },
+        "total": {
+         "type": "string"
+        }
+       }
+      },
+      "maxItems": 200,
+      "description": "Up to 200 matching receipts before applying receipt_ids."
+     }
+    }
    },
    "HTTPValidationError": {
     "properties": {

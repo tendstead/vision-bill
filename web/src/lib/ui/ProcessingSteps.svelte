@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { api } from '$lib/api/client';
-	import { locale, t } from '$lib/i18n';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { stepChanges, stepContent } from '$lib/processing-steps';
+	import { api } from '#lib/api/client.ts';
+	import { locale, t } from '#lib/i18n/index.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { stepChanges, stepContent } from '#lib/processing-steps.ts';
 
 	let { imageId }: { imageId: string } = $props();
 
@@ -29,14 +29,14 @@
 		<p class="mt-2 text-sm text-on-surface-variant">{$t('steps.hint')}</p>
 		<ol class="mt-3 space-y-2">
 			{#each steps as step, index (index)}
-				{@const changes = stepChanges(steps, index)}
-				{@const content = stepContent(step)}
+				{const changes = $derived(stepChanges(steps, index))}
+				{const content = $derived(stepContent(step))}
 				<li>
 					<details class="rounded-lg border border-outline-variant bg-surface p-3 text-sm">
 						<summary class="cursor-pointer">
-							<span class="font-medium"
-								>{index + 1}. {$t(`steps.names.${step.name}`, { default: step.name })}</span
-							>
+							<span class="font-medium">
+								{index + 1}. {$t(`steps.names.${step.name}`, { default: step.name })}
+							</span>
 							{#if changes}
 								<span class="ml-2 text-xs text-on-surface-variant">
 									{changes.before.length + changes.after.length === 0
@@ -46,9 +46,9 @@
 											})}
 								</span>
 							{/if}
-							<span class="ml-2 text-xs text-on-surface-variant"
-								>{time.format(new Date(step.created_at))}</span
-							>
+							<span class="ml-2 text-xs text-on-surface-variant">
+								{time.format(new Date(step.created_at))}
+							</span>
 						</summary>
 						{#if changes && changes.before.length + changes.after.length > 0}
 							<p class="mt-3 text-xs text-on-surface-variant">

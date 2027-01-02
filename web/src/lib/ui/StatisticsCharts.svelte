@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
-	import { weeklySeries, type WeeklyPoint } from '$lib/receipt-stats';
-	import { formatMoney } from '$lib/ui/money';
-	import type { ReceiptStatistics } from '$lib/types';
+	import { t } from '#lib/i18n/index.ts';
+	import { weeklySeries, type WeeklyPoint } from '#lib/receipt-stats.ts';
+	import { formatMoney } from '#lib/ui/money.ts';
+	import type { ReceiptStatistics } from '#lib/types.ts';
 
 	let { stats }: { stats: ReceiptStatistics } = $props();
 
@@ -90,12 +90,9 @@
 						<span class="min-w-0 truncate">{item.name} · {item.receipt_count}</span>
 						<span class="shrink-0 text-right font-medium">
 							{formatMoney(Number(item.total), item.currency)}
-							<span class="block text-xs font-normal text-on-surface-variant"
-								>{$t('statistics.average')}: {formatMoney(
-									Number(item.average),
-									item.currency
-								)}</span
-							>
+							<span class="block text-xs font-normal text-on-surface-variant">
+								{$t('statistics.average')}: {formatMoney(Number(item.average), item.currency)}
+							</span>
 						</span>
 					</li>
 				{/each}

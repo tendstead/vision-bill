@@ -9,7 +9,7 @@
 		type CompareCell,
 		type Comparison,
 		type Series
-	} from '$lib/benchmark-compare';
+	} from '#lib/benchmark-compare.ts';
 	import ChartMarker from './ChartMarker.svelte';
 	import { previewProps } from './receipt-preview.svelte';
 
@@ -57,11 +57,11 @@
 		role="group"
 		aria-labelledby="{uid}-t {uid}-d"
 	>
-		<desc id="{uid}-d"
-			>Strip plot: one row per receipt, one marker per model and run, positioned by total latency.
+		<desc id="{uid}-d">
+			Strip plot: one row per receipt, one marker per model and run, positioned by total latency.
 			Where the server reports it, a pale bar shows model load time and a coloured bar the prompt
-			and generation time. Markers link to their receipt.</desc
-		>
+			and generation time. Markers link to their receipt.
+		</desc>
 		{#each ticks as tick (tick)}
 			<line
 				x1={x(tick)}
@@ -76,14 +76,18 @@
 				y={height - bottom + 18}
 				text-anchor="middle"
 				font-size="11"
-				fill="currentColor">{formatMs(tick)}</text
+				fill="currentColor"
 			>
+				{formatMs(tick)}
+			</text>
 		{/each}
 		{#each comparison.receipts as receipt, ri (receipt.receipt_id)}
-			{@const cy = top + ri * rowH + rowH / 2}
+			{const cy = $derived(top + ri * rowH + rowH / 2)}
 			<svelte:element
 				this={receipt.exists ? 'a' : 'g'}
-				href={receipt.exists ? resolve(`/receipts/${receipt.receipt_id}`) : undefined}
+				href={receipt.exists
+					? resolve('/receipts/[id]', { id: String(receipt.receipt_id) })
+					: undefined}
 				tabindex={receipt.exists ? -1 : undefined}
 				{...previewProps(receipt.image_id)}
 			>
@@ -94,13 +98,15 @@
 					font-size="11"
 					font-family="monospace"
 					text-decoration={receipt.exists ? 'underline' : 'line-through'}
-					fill="currentColor">{shortId(receipt.receipt_id)}</text
+					fill="currentColor"
 				>
+					{shortId(receipt.receipt_id)}
+				</text>
 			</svelte:element>
 			{#each series as s, si (s.key)}
-				{@const cell = cellFor(receipt, s.runId, s.modelId)}
+				{const cell = $derived(cellFor(receipt, s.runId, s.modelId))}
 				{#if cell?.latency_ms != null}
-					{@const y = cy + dy(si)}
+					{const y = $derived(cy + dy(si))}
 					{#if cell.load_ms != null}
 						<line
 							x1={x(0)}
@@ -125,7 +131,9 @@
 					{/if}
 					<svelte:element
 						this={receipt.exists ? 'a' : 'g'}
-						href={receipt.exists ? resolve(`/receipts/${receipt.receipt_id}`) : undefined}
+						href={receipt.exists
+							? resolve('/receipts/[id]', { id: String(receipt.receipt_id) })
+							: undefined}
 						{...previewProps(receipt.image_id)}
 						aria-label="Receipt {shortId(receipt.receipt_id)}, {s.label}: {formatMs(
 							cell.latency_ms

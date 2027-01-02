@@ -3,19 +3,19 @@
 	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { locale, t, translate } from '$lib/i18n';
-	import { reviewReceiptAmounts } from '$lib/receipt-financial-review';
-	import { combineLines, identicalLines, sum } from '$lib/combine-lines';
-	import { lineTotal, depositPerUnit, stepQuantity } from '$lib/line-amounts';
-	import { getPreference } from '$lib/preferences';
-	import { api } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { queryKeys } from '$lib/query/keys';
-	import { formatMoney, isPlainDecimal, isSignedDecimal } from '$lib/ui/money';
-	import { snackbar } from '$lib/ui/snackbar.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
-	import TagEditor from '$lib/ui/TagEditor.svelte';
-	import CollectionPicker from '$lib/ui/CollectionPicker.svelte';
+	import { locale, t, translate } from '#lib/i18n/index.ts';
+	import { reviewReceiptAmounts } from '#lib/receipt-financial-review.ts';
+	import { combineLines, identicalLines, sum } from '#lib/combine-lines.ts';
+	import { lineTotal, depositPerUnit, stepQuantity } from '#lib/line-amounts.ts';
+	import { getPreference } from '#lib/preferences.ts';
+	import { api } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryKeys } from '#lib/query/keys.ts';
+	import { formatMoney, isPlainDecimal, isSignedDecimal } from '#lib/ui/money.ts';
+	import { snackbar } from '#lib/ui/snackbar.svelte.ts';
+	import Icon from '#lib/ui/Icon.svelte';
+	import TagEditor from '#lib/ui/TagEditor.svelte';
+	import CollectionPicker from '#lib/ui/CollectionPicker.svelte';
 	import type {
 		Category,
 		LineItemRow,
@@ -23,7 +23,7 @@
 		ReceiptRow,
 		ReceiptWrite,
 		TaxLineRow
-	} from '$lib/types';
+	} from '#lib/types.ts';
 
 	const CATEGORIES: Category[] = [
 		'grocery',
@@ -543,9 +543,9 @@
 	<div class="rounded-xl border border-outline-variant bg-surface-container-low p-4">
 		<h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-on-surface-variant">
 			{$t('editor.details')} -
-			<label class={labelClass} for="re-confidence"
-				>{$t('editor.confidence')}: {form.confidence}</label
-			>
+			<label class={labelClass} for="re-confidence">
+				{$t('editor.confidence')}: {form.confidence}
+			</label>
 		</h2>
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			<div class="sm:col-span-2">
@@ -680,7 +680,7 @@
 		</div>
 		<div aria-live="polite">
 			{#if financialReview.summary.kind === 'mismatch'}
-				{@const summary = financialReview.summary}
+				{const summary = $derived(financialReview.summary)}
 				<p
 					class="mt-3 rounded-lg border border-error bg-error-container p-3 text-sm font-semibold text-on-error-container"
 				>
@@ -694,15 +694,15 @@
 						}
 					})}
 					{#each summary.alternatives as alternative, index (index)}
-						<span class="block"
-							>{$t('editor.financial.adjustmentBasis', {
+						<span class="block">
+							{$t('editor.financial.adjustmentBasis', {
 								values: {
 									offset: money(alternative.offset),
 									expected: money(alternative.expected),
 									difference: money(alternative.difference)
 								}
-							})}</span
-						>
+							})}
+						</span>
 					{/each}
 				</p>
 			{:else if financialReview.summary.kind !== 'matches'}
@@ -715,7 +715,7 @@
 				</p>
 			{/if}
 			{#if financialReview.taxes.kind === 'mismatch'}
-				{@const taxes = financialReview.taxes}
+				{const taxes = $derived(financialReview.taxes)}
 				<p
 					class="mt-3 rounded-lg border border-error bg-error-container p-3 text-sm font-semibold text-on-error-container"
 				>
@@ -803,42 +803,46 @@
 						<p class="text-on-surface-variant">{$t('editor.combine.hint')}</p>
 						<ul class="mt-2 space-y-1">
 							{#each identical as group (group[0])}
-								{@const first = form.lines[group[0]]}
+								{const first = $derived(form.lines[group[0]])}
 								<li class="flex items-center justify-between gap-2">
-									<span class="min-w-0 break-words"
-										>{group.length} × {first.description} · {money(first.unit_price)}</span
-									>
+									<span class="min-w-0 break-words">
+										{group.length} × {first.description} · {money(first.unit_price)}
+									</span>
 									<button
 										type="button"
 										class="shrink-0 rounded-lg border border-outline-variant px-3 py-2 text-xs hover:bg-surface-container-high"
 										aria-label={$t('editor.combine.one', {
 											values: { name: first.description }
 										})}
-										onclick={() => combine([group])}>{$t('editor.combine.action')}</button
+										onclick={() => combine([group])}
 									>
+										{$t('editor.combine.action')}
+									</button>
 								</li>
 							{/each}
 						</ul>
 					{/if}
 					<div class="mt-2 flex flex-wrap justify-end gap-2 empty:hidden">
 						{#if canUndoCombining}
-							<button type="button" class="px-3 py-2 text-primary" onclick={undoCombining}
-								>{$t('editor.combine.undo')}</button
-							>
+							<button type="button" class="px-3 py-2 text-primary" onclick={undoCombining}>
+								{$t('editor.combine.undo')}
+							</button>
 						{/if}
 						{#if identical.length > 1}
 							<button
 								type="button"
 								class="rounded-lg bg-secondary-container px-3 py-2 font-medium text-on-secondary-container hover:opacity-90"
-								onclick={() => combine(identical)}>{$t('editor.combine.all')}</button
+								onclick={() => combine(identical)}
 							>
+								{$t('editor.combine.all')}
+							</button>
 						{/if}
 					</div>
 				</div>
 			{/if}
 			<div class="space-y-3">
 				{#each form.lines as line, index (line)}
-					{@const finding = financialReview.lines[index]}
+					{const finding = $derived(financialReview.lines[index])}
 					<div
 						class="rounded-lg border bg-surface-container-lowest p-3 {finding.kind === 'mismatch'
 							? 'border-error'
@@ -877,8 +881,10 @@
 										class={stepClass}
 										aria-label={$t('editor.quantityDown')}
 										disabled={!(Number(line.quantity) > 1)}
-										onclick={() => changeQuantity(line, stepQuantity(line.quantity, -1))}>−</button
+										onclick={() => changeQuantity(line, stepQuantity(line.quantity, -1))}
 									>
+										−
+									</button>
 									<input
 										id="li-{index}-qty"
 										inputmode="decimal"
@@ -891,8 +897,10 @@
 										type="button"
 										class={stepClass}
 										aria-label={$t('editor.quantityUp')}
-										onclick={() => changeQuantity(line, stepQuantity(line.quantity, 1))}>+</button
+										onclick={() => changeQuantity(line, stepQuantity(line.quantity, 1))}
 									>
+										+
+									</button>
 								</div>
 							</div>
 							<div>
@@ -909,8 +917,9 @@
 								/>
 							</div>
 							<div>
-								<label class={labelClass} for="li-{index}-deposit">{$t('editor.depositUnit')}</label
-								>
+								<label class={labelClass} for="li-{index}-deposit">
+									{$t('editor.depositUnit')}
+								</label>
 								<input
 									id="li-{index}-deposit"
 									inputmode="decimal"
@@ -923,11 +932,9 @@
 								/>
 							</div>
 							<div>
-								<label class={labelClass} for="li-{index}-total"
-									>{$t(
-										Number(line.deposit) ? 'editor.totalWithDeposit' : 'editor.totalPrice'
-									)}</label
-								>
+								<label class={labelClass} for="li-{index}-total">
+									{$t(Number(line.deposit) ? 'editor.totalWithDeposit' : 'editor.totalPrice')}
+								</label>
 								<input
 									id="li-{index}-total"
 									aria-describedby={finding.kind === 'matches'
@@ -944,10 +951,11 @@
 									type="button"
 									class="col-span-2 rounded-lg border border-outline-variant px-3 py-2 text-xs hover:bg-surface-container-high sm:col-span-4"
 									onclick={() => attachDeposit(index)}
-									>{$t('editor.attachDeposit', {
-										values: { name: form.lines[index - 1].description }
-									})}</button
 								>
+									{$t('editor.attachDeposit', {
+										values: { name: form.lines[index - 1].description }
+									})}
+								</button>
 							{/if}
 							<div class="col-span-2 sm:col-span-4 empty:hidden" aria-live="polite">
 								{#if finding.kind === 'mismatch'}
@@ -987,9 +995,9 @@
 								{/if}
 							</div>
 							<div class="col-span-2 sm:col-span-4">
-								<label class={labelClass} for="li-{index}-category"
-									>{$t('editor.spendingCategory')}</label
-								>
+								<label class={labelClass} for="li-{index}-category">
+									{$t('editor.spendingCategory')}
+								</label>
 								<div class="flex flex-wrap items-center gap-2">
 									<select
 										id="li-{index}-category"
@@ -999,9 +1007,9 @@
 											selectCategory(line, (e.currentTarget as HTMLSelectElement).value)}
 									>
 										{#if !spendingCategories.some((option) => option.code === line.spending_category)}
-											<option value={line.spending_category}
-												>{$t(`spendingCategories.${line.spending_category}`)}</option
-											>
+											<option value={line.spending_category}>
+												{$t(`spendingCategories.${line.spending_category}`)}
+											</option>
 										{/if}
 										{#each spendingCategories as option (option.code)}
 											<option value={option.code}>{$t(`spendingCategories.${option.code}`)}</option>
@@ -1012,8 +1020,9 @@
 										class="rounded-lg border border-outline-variant px-3 py-2 text-xs hover:bg-surface-container-high"
 										disabled={line.spending_category === 'unknown' || line.remember_category}
 										onclick={() => selectCategory(line, line.spending_category)}
-										>{$t('editor.rememberCategory')}</button
 									>
+										{$t('editor.rememberCategory')}
+									</button>
 								</div>
 								<p class="mt-1 text-xs text-on-surface-variant">
 									{$t(`editor.categorySource.${line.category_source}`)}
@@ -1032,9 +1041,9 @@
 							</div>
 							<div class="col-span-2 sm:col-span-4">
 								<details>
-									<summary class="cursor-pointer text-xs text-on-surface-variant"
-										>{$t('editor.optionalTags')}</summary
-									>
+									<summary class="cursor-pointer text-xs text-on-surface-variant">
+										{$t('editor.optionalTags')}
+									</summary>
 									<div class="mt-2">
 										<TagEditor value={line.tags} {tagOptions} id={`li-${index}`} />
 									</div>
@@ -1082,9 +1091,9 @@
 								>
 									<option value="registered">{$t('vat.prefix')}</option>
 									<option value="other">{$t('vat.other')}</option>
-									{#if tax.kind === 'exception'}<option value="exception"
-											>{$t('vat.exception')}</option
-										>{/if}
+									{#if tax.kind === 'exception'}<option value="exception">
+											{$t('vat.exception')}
+										</option>{/if}
 								</select>
 							{/if}
 						</div>
@@ -1116,16 +1125,14 @@
 									{#if tax.kind === 'exception'}
 										<option disabled value="exception">{$t('vat.exception')}</option>
 									{:else if tax.rate && !knownRates.some((o) => o.rate === tax.rate)}
-										<option disabled value={tax.rate}
-											>{vatLabel(tax.rate, $locale, $t('vat.prefix'))} ({$t(
-												'vat.archivedRates'
-											)})</option
-										>
+										<option disabled value={tax.rate}>
+											{vatLabel(tax.rate, $locale, $t('vat.prefix'))} ({$t('vat.archivedRates')})
+										</option>
 									{/if}
 									{#each knownRates as option (option.rate)}
-										<option value={option.rate}
-											>{vatLabel(option.rate, $locale, $t('vat.prefix'))}</option
-										>
+										<option value={option.rate}>
+											{vatLabel(option.rate, $locale, $t('vat.prefix'))}
+										</option>
 									{/each}
 								</select>
 							</div>

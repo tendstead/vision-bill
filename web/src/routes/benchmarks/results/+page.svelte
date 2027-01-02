@@ -2,25 +2,25 @@
 	import { goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
-	import { session } from '$lib/auth';
-	import ReceiptLink from '$lib/ui/ReceiptLink.svelte';
-	import ReceiptPreview from '$lib/ui/ReceiptPreview.svelte';
-	import BenchmarkResultDetails from '$lib/ui/BenchmarkResultDetails.svelte';
-	import BenchmarkScoreLines from '$lib/ui/BenchmarkScoreLines.svelte';
-	import BenchmarkSummaryBars from '$lib/ui/BenchmarkSummaryBars.svelte';
-	import BenchmarkDumbbell from '$lib/ui/BenchmarkDumbbell.svelte';
-	import BenchmarkLatencyStrip from '$lib/ui/BenchmarkLatencyStrip.svelte';
-	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
-	import BenchmarkEntries from '$lib/ui/BenchmarkEntries.svelte';
-	import BenchmarkAddModel from '$lib/ui/BenchmarkAddModel.svelte';
-	import type { IndividualResult } from '$lib/benchmark-experiments';
-	import BenchmarkScoringControls from '$lib/ui/BenchmarkScoringControls.svelte';
+	import { session } from '#lib/auth.ts';
+	import ReceiptLink from '#lib/ui/ReceiptLink.svelte';
+	import ReceiptPreview from '#lib/ui/ReceiptPreview.svelte';
+	import BenchmarkResultDetails from '#lib/ui/BenchmarkResultDetails.svelte';
+	import BenchmarkScoreLines from '#lib/ui/BenchmarkScoreLines.svelte';
+	import BenchmarkSummaryBars from '#lib/ui/BenchmarkSummaryBars.svelte';
+	import BenchmarkDumbbell from '#lib/ui/BenchmarkDumbbell.svelte';
+	import BenchmarkLatencyStrip from '#lib/ui/BenchmarkLatencyStrip.svelte';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import BenchmarkEntries from '#lib/ui/BenchmarkEntries.svelte';
+	import BenchmarkAddModel from '#lib/ui/BenchmarkAddModel.svelte';
+	import type { IndividualResult } from '#lib/benchmark-experiments.ts';
+	import BenchmarkScoringControls from '#lib/ui/BenchmarkScoringControls.svelte';
 	import {
 		checksSomething,
 		sameScoring,
 		scoringSummary,
 		type ScoringOptions
-	} from '$lib/benchmark-scoring';
+	} from '#lib/benchmark-scoring.ts';
 	import {
 		benchmarkOptionLabel,
 		buildSeries,
@@ -50,7 +50,7 @@
 		type Comparison,
 		type Issue,
 		type ScoreMetric
-	} from '$lib/benchmark-compare';
+	} from '#lib/benchmark-compare.ts';
 
 	type Run = CompareRunInfo & {
 		scoring_version: string;
@@ -201,7 +201,6 @@
 		const query = main ? `?run=${main}${others.length ? `&with=${others.join(',')}` : ''}` : '';
 		if (query === window.location.search) return;
 		// resolve() is applied to the route; only the query string is appended.
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		replaceState(`${resolve('/benchmarks/results')}${query}`, {});
 	}
 	function setOthers(ids: string[]) {
@@ -570,8 +569,10 @@
 		</div>
 		<a
 			class="rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-on-error"
-			href={resolve('/benchmarks')}>Create benchmark</a
+			href={resolve('/benchmarks')}
 		>
+			Create benchmark
+		</a>
 	</div>
 	{#if error}<p class="mt-4 text-sm text-error" role="alert">{error}</p>{/if}
 	{#if loaded && runs.length === 0}<div
@@ -582,17 +583,18 @@
 
 	{#if main}
 		<div class="mt-6 rounded-xl border border-outline-variant p-4" data-testid="run-picker">
-			<label class="block max-w-2xl text-sm font-medium"
-				>Benchmark
+			<label class="block max-w-2xl text-sm font-medium">
+				Benchmark
 				<select
 					class="mt-1 block w-full rounded-lg border border-outline-variant bg-surface p-2"
 					value={activeBenchmark?.benchmarkId ?? ''}
 					onchange={(event) => chooseBenchmark(event.currentTarget.value)}
-					>{#each benchmarks as group (group.benchmarkId)}<option value={group.benchmarkId}
-							>{benchmarkOptionLabel(group)}</option
-						>{/each}</select
-				></label
-			>
+				>
+					{#each benchmarks as group (group.benchmarkId)}<option value={group.benchmarkId}>
+							{benchmarkOptionLabel(group)}
+						</option>{/each}
+				</select>
+			</label>
 			{#if activeRun}
 				<p class="mt-2 text-xs text-on-surface-variant">{activeRun.model_ids.join(', ')}</p>
 			{/if}
@@ -612,12 +614,13 @@
 				</div>
 			{/if}
 			{#snippet comparisonRun(run: Run, selected: boolean)}
-				{@const c = candidates[run.id]}
-				{@const blocked = !c?.selectable}
-				{@const disabled = !selected && (blocked || others.length === maxOtherRuns)}
-				{@const differentModels =
+				{const c = $derived(candidates[run.id])}
+				{const blocked = $derived(!c?.selectable)}
+				{const disabled = $derived(!selected && (blocked || others.length === maxOtherRuns))}
+				{const differentModels = $derived(
 					run.model_ids.length !== activeRun?.model_ids.length ||
-					run.model_ids.some((model) => !activeRun?.model_ids.includes(model))}
+						run.model_ids.some((model) => !activeRun?.model_ids.includes(model))
+				)}
 				<label
 					class="flex items-start gap-2 text-sm {disabled ? 'opacity-60' : ''}"
 					title={c && c.reasons.length ? candidateTooltip(c) : ''}
@@ -651,9 +654,9 @@
 			{/if}
 			{#if availableRuns.length || selectedRuns.length}
 				<details class="mt-4">
-					<summary class="cursor-pointer text-sm font-medium"
-						>Compare with another benchmark</summary
-					>
+					<summary class="cursor-pointer text-sm font-medium">
+						Compare with another benchmark
+					</summary>
 					<label class="mt-2 block max-w-sm text-sm">
 						<span class="sr-only">Search runs</span>
 						<input
@@ -681,9 +684,9 @@
 	{/if}
 
 	{#if status}
-		{@const numbersOnly = status.run.experiment?.options?.numbers_only === true}
-		{@const run = status.run}
-		{@const active = run.status === 'queued' || run.status === 'running'}
+		{const numbersOnly = $derived(status.run.experiment?.options?.numbers_only === true)}
+		{const run = $derived(status.run)}
+		{const active = $derived(run.status === 'queued' || run.status === 'running')}
 		<div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Benchmark controls">
 			{#if active || run.status === 'paused'}
 				<button
@@ -691,21 +694,26 @@
 					class="rounded-lg border border-outline-variant px-3 py-2 text-sm disabled:opacity-50"
 					disabled={controlling}
 					onclick={() => controlRun(run.id, active ? 'pause' : 'resume')}
-					>{active ? 'Pause entry' : 'Resume entry'}</button
 				>
+					{active ? 'Pause entry' : 'Resume entry'}
+				</button>
 				<button
 					type="button"
 					class="rounded-lg border border-outline-variant px-3 py-2 text-sm disabled:opacity-50"
 					disabled={controlling}
-					onclick={() => (confirmation = { action: 'stop', id: run.id })}>Stop entry</button
+					onclick={() => (confirmation = { action: 'stop', id: run.id })}
 				>
+					Stop entry
+				</button>
 			{/if}
 			<button
 				type="button"
 				class="rounded-lg border border-outline-variant px-3 py-2 text-sm text-error disabled:opacity-50"
 				disabled={controlling}
-				onclick={() => (confirmation = { action: 'delete', id: run.id })}>Delete entry</button
+				onclick={() => (confirmation = { action: 'delete', id: run.id })}
 			>
+				Delete entry
+			</button>
 		</div>
 		{#if controlError}<p class="mt-2 text-sm text-error" role="alert">{controlError}</p>{/if}
 		<div class="mt-4 rounded-xl bg-surface-container p-4 text-sm">
@@ -741,8 +749,10 @@
 							JSON.stringify(appliedScoring ?? ownScoring)
 						);
 						void goto(resolve('/benchmarks'));
-					}}>Reuse these receipts and checked fields</a
+					}}
 				>
+					Reuse these receipts and checked fields
+				</a>
 			</div>
 			{#if rerunNotice}<p class="mt-2 text-xs" role="status">{rerunNotice}</p>{/if}
 			{#if rerunError}<p class="mt-2 text-xs text-error" role="alert">{rerunError}</p>{/if}
@@ -830,8 +840,10 @@
 			</p>
 		{/if}
 		{#if activeRun?.experiment}
-			{@const liveSummaries = metricComparison.runs.flatMap((r) =>
-				r.summaries.map((summary) => ({ run: r.run, summary }))
+			{const liveSummaries = $derived(
+				metricComparison.runs.flatMap((r) =>
+					r.summaries.map((summary) => ({ run: r.run, summary }))
+				)
 			)}
 			<details class="mt-5 rounded-xl border border-outline-variant p-4" data-testid="live-scoring">
 				<summary class="cursor-pointer text-sm font-medium">Try other fields to check</summary>
@@ -845,18 +857,19 @@
 				>
 					<span>{scoreLabels[scoreMetric]}:</span>
 					{#each liveSummaries as { run: liveRun, summary } (liveRun.id + summary.model_id)}
-						{@const duplicate =
-							liveSummaries.filter((item) => item.summary.model_id === summary.model_id).length > 1}
+						{const duplicate = $derived(
+							liveSummaries.filter((item) => item.summary.model_id === summary.model_id).length > 1
+						)}
 						<span>
 							{#if liveSummaries.length > 1}{summary.model_id}{#if duplicate}
 									· {liveRun.label ?? runDate(liveRun)}{/if}{/if}
-							<strong>{formatPercent(summary.average_score)}</strong></span
-						>
+							<strong>{formatPercent(summary.average_score)}</strong>
+						</span>
 					{/each}
 					{#if shownScoring}
-						<button class="underline" type="button" onclick={() => showScoring(null)}
-							>Back to the entry's own fields</button
-						>
+						<button class="underline" type="button" onclick={() => showScoring(null)}>
+							Back to the entry's own fields
+						</button>
 					{/if}
 				</div>
 				<div class="mt-3">
@@ -901,24 +914,25 @@
 		{#if comparison.varied.length}
 			<div class="mt-4 overflow-x-auto rounded-xl border border-outline-variant">
 				<table class="w-full text-left text-sm" data-testid="varied-settings">
-					<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant"
-						>Settings that differ between the runs</caption
-					>
-					<thead class="text-xs text-on-surface-variant"
-						><tr
-							><th class="p-2">Setting</th>{#each comparison.runs as r (r.run.id)}<th class="p-2"
-									>{runName(r.run)}</th
-								>{/each}</tr
-						></thead
-					>
+					<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant">
+						Settings that differ between the runs
+					</caption>
+					<thead class="text-xs text-on-surface-variant">
+						<tr>
+							<th class="p-2">Setting</th>{#each comparison.runs as r (r.run.id)}<th class="p-2">
+									{runName(r.run)}
+								</th>{/each}
+						</tr>
+					</thead>
 					<tbody>
 						{#each comparison.varied as v (v.field)}
-							<tr class="border-t border-outline-variant"
-								><td class="p-2 font-medium">{v.field}</td
-								>{#each comparison.runs as r (r.run.id)}<td class="p-2 font-mono text-xs"
-										>{show(v.values[r.run.id])}</td
-									>{/each}</tr
-							>
+							<tr class="border-t border-outline-variant">
+								<td class="p-2 font-medium">{v.field}</td>{#each comparison.runs as r (r.run.id)}<td
+										class="p-2 font-mono text-xs"
+									>
+										{show(v.values[r.run.id])}
+									</td>{/each}
+							</tr>
 						{/each}
 					</tbody>
 				</table>
@@ -950,23 +964,26 @@
 
 		<div class="mt-5 overflow-x-auto rounded-xl border border-outline-variant">
 			<table class="w-full text-left text-sm" data-testid="summary-table">
-				<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant"
-					>Totals{comparison.runs.length > 1
+				<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant">
+					Totals{comparison.runs.length > 1
 						? '; differences are against the baseline run (score in percentage points)'
-						: ''}</caption
-				>
-				<thead class="text-xs text-on-surface-variant"
-					><tr
-						><th class="p-2">Run</th><th class="p-2">Digest</th><th class="p-2"
-							>{scoreLabels[scoreMetric]}</th
-						>{#if comparison.runs.length > 1}<th class="p-2">Δ</th>{/if}<th class="p-2"
-							>Confidence</th
-						><th class="p-2">Latency</th>{#if comparison.runs.length > 1}<th class="p-2">Δ</th
-							>{/if}<th class="p-2">Success / failed</th>{#if comparison.runs.length > 1}<th
-								class="p-2">Δ</th
-							>{/if}<th class="p-2">Council</th></tr
-					></thead
-				>
+						: ''}
+				</caption>
+				<thead class="text-xs text-on-surface-variant">
+					<tr>
+						<th class="p-2">Run</th><th class="p-2">Digest</th><th class="p-2">
+							{scoreLabels[scoreMetric]}
+						</th>{#if comparison.runs.length > 1}<th class="p-2">Δ</th>{/if}<th class="p-2">
+							Confidence
+						</th><th class="p-2">Latency</th>{#if comparison.runs.length > 1}<th class="p-2">
+								Δ
+							</th>{/if}<th class="p-2">Success / failed</th>{#if comparison.runs.length > 1}<th
+								class="p-2"
+							>
+								Δ
+							</th>{/if}<th class="p-2">Council</th>
+					</tr>
+				</thead>
 				{#each modelGroups as [model, modelSeries] (model)}
 					<tbody>
 						<tr class="bg-surface-container">
@@ -975,9 +992,9 @@
 							</th>
 						</tr>
 						{#each modelSeries as s (s.key)}
-							{@const run = metricComparison.runs.find((r) => r.run.id === s.runId)}
-							{@const sum = run?.summaries.find((m) => m.model_id === s.modelId)}
-							{@const d = delta(s.runId, s.modelId)}
+							{const run = $derived(metricComparison.runs.find((r) => r.run.id === s.runId))}
+							{const sum = $derived(run?.summaries.find((m) => m.model_id === s.modelId))}
+							{const d = $derived(delta(s.runId, s.modelId))}
 							<tr class="border-t border-outline-variant">
 								<th scope="row" class="p-2 font-medium">
 									{run ? runName(run.run) : s.label}
@@ -985,39 +1002,43 @@
 										<span class="ml-1 text-xs font-normal text-on-surface-variant">Baseline</span>
 									{/if}
 									{#if run}
-										<span class="block text-xs font-normal text-on-surface-variant"
-											>{runDate(run.run)}</span
-										>
+										<span class="block text-xs font-normal text-on-surface-variant">
+											{runDate(run.run)}
+										</span>
 									{/if}
 								</th>
-								<td class="p-2 font-mono text-xs"
-									>{run?.model_digests[s.modelId]?.slice(0, 12) ?? '—'}</td
-								>
+								<td class="p-2 font-mono text-xs">
+									{run?.model_digests[s.modelId]?.slice(0, 12) ?? '—'}
+								</td>
 								<td class="p-2">{formatPercent(sum?.average_score)}</td>
 								{#if comparison.runs.length > 1}<td
 										class="p-2 {tone[deltaTone(d?.average_score, true)]}"
-										>{formatPoints(d?.average_score)}</td
-									>{/if}
-								<td class="p-2"
-									>{sum?.average_confidence == null ? '—' : `${fmt(sum.average_confidence)}%`}</td
-								>
+									>
+										{formatPoints(d?.average_score)}
+									</td>{/if}
+								<td class="p-2">
+									{sum?.average_confidence == null ? '—' : `${fmt(sum.average_confidence)}%`}
+								</td>
 								<td class="p-2">{formatMs(sum?.average_latency_ms)}</td>
 								{#if comparison.runs.length > 1}<td
 										class="p-2 {tone[deltaTone(d?.average_latency_ms, false)]}"
-										>{formatSignedMs(d?.average_latency_ms)}</td
-									>{/if}
+									>
+										{formatSignedMs(d?.average_latency_ms)}
+									</td>{/if}
 								<td class="p-2">
 									{sum ? `${sum.succeeded} / ${sum.failed}` : '—'}
 									{#if sum?.missing}
 										<span
 											class="block text-xs text-on-surface-variant"
-											title={failureHelp('missing')}>Missing ({sum.missing})</span
+											title={failureHelp('missing')}
 										>
+											Missing ({sum.missing})
+										</span>
 									{/if}
 								</td>
-								{#if comparison.runs.length > 1}<td class="p-2 {tone[deltaTone(d?.failed, false)]}"
-										>{d?.failed == null ? '—' : d.failed > 0 ? `+${d.failed}` : d.failed}</td
-									>{/if}
+								{#if comparison.runs.length > 1}<td class="p-2 {tone[deltaTone(d?.failed, false)]}">
+										{d?.failed == null ? '—' : d.failed > 0 ? `+${d.failed}` : d.failed}
+									</td>{/if}
 								<td class="p-2">{sum?.council_findings ?? 0} findings</td>
 							</tr>
 						{/each}
@@ -1043,32 +1064,34 @@
 		{#if failures.length}
 			<div class="mt-6 overflow-x-auto rounded-xl border border-outline-variant">
 				<table class="w-full text-left text-sm" data-testid="failure-table">
-					<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant"
-						>Failed and skipped tasks</caption
-					>
-					<thead class="text-xs text-on-surface-variant"
-						><tr
-							><th class="p-2">Receipt</th><th class="p-2">Model / run</th><th class="p-2">Kind</th
-							><th class="p-2">Reason</th><th class="p-2">Time</th><th class="p-2">Attempts</th></tr
-						></thead
-					>
+					<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant">
+						Failed and skipped tasks
+					</caption>
+					<thead class="text-xs text-on-surface-variant">
+						<tr>
+							<th class="p-2">Receipt</th><th class="p-2">Model / run</th><th class="p-2">
+								Kind
+							</th><th class="p-2">Reason</th><th class="p-2">Time</th><th class="p-2">Attempts</th>
+						</tr>
+					</thead>
 					<tbody>
 						{#each failures as f (`${f.cell.run_id}:${f.cell.model_id}:${f.receiptId}`)}
 							<tr class="border-t border-outline-variant align-top">
-								<td class="p-2"
-									><ReceiptLink
+								<td class="p-2">
+									<ReceiptLink
 										receiptId={f.receiptId}
 										imageId={receiptInfo(f.receiptId)?.image_id ?? null}
 										exists={receiptInfo(f.receiptId)?.exists ?? true}
-									/></td
-								>
+									/>
+								</td>
 								<td class="p-2">{f.series?.label ?? f.cell.model_id}</td>
-								<td class="p-2" title={failureHelp(f.cell.error_kind)}
-									><span
+								<td class="p-2" title={failureHelp(f.cell.error_kind)}>
+									<span
 										class="whitespace-nowrap rounded bg-surface-container px-1.5 py-0.5 text-xs text-error"
-										>{failureLabel(f.cell.error_kind)}</span
-									></td
-								>
+									>
+										{failureLabel(f.cell.error_kind)}
+									</span>
+								</td>
 								<td class="p-2 text-xs">{failureReason(f.cell)}</td>
 								<td class="whitespace-nowrap p-2">{formatMs(f.cell.latency_ms)}</td>
 								<td class="p-2">{f.cell.attempts}</td>
@@ -1081,9 +1104,9 @@
 
 		<div class="mt-6 overflow-x-auto rounded-xl border border-outline-variant">
 			<table class="w-full text-left text-sm" data-testid="receipt-table">
-				<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant"
-					>{scoreLabels[scoreMetric]} per receipt</caption
-				>
+				<caption class="bg-surface-container p-2 text-left text-xs text-on-surface-variant">
+					{scoreLabels[scoreMetric]} per receipt
+				</caption>
 				<colgroup span="1"></colgroup>
 				{#each modelGroups as [model, entries] (model)}
 					<colgroup span={entries.length}></colgroup>
@@ -1117,18 +1140,19 @@
 								/>
 							</td>
 							{#each seriesByModel as s (s.key)}
-								{@const cell = cellFor(receipt, s.runId, s.modelId)}
+								{const cell = $derived(cellFor(receipt, s.runId, s.modelId))}
 								<td class="p-2">
 									{#if !cell}—{:else if !cell.success}<span
 											class="text-error"
 											title={failureReason(cell)}
-											>{failureLabel(cell.error_kind).toLowerCase()}</span
-										>{:else}{formatPercent(
+										>
+											{failureLabel(cell.error_kind).toLowerCase()}
+										</span>{:else}{formatPercent(
 											cell.score
 										)}{#if cell.score_delta != null && Math.abs(cell.score_delta) > 1e-9}
-											<span class="ml-1 text-xs {tone[deltaTone(cell.score_delta, true)]}"
-												>{formatPoints(cell.score_delta)}</span
-											>{/if}{/if}
+											<span class="ml-1 text-xs {tone[deltaTone(cell.score_delta, true)]}">
+												{formatPoints(cell.score_delta)}
+											</span>{/if}{/if}
 								</td>
 							{/each}
 						</tr>
@@ -1142,33 +1166,40 @@
 				<h2 class="text-lg font-semibold">Entry details</h2>
 				<div class="mt-2 flex flex-wrap items-center gap-3">
 					{#if selection.length > 1}
-						<label class="text-sm"
-							>Entry
+						<label class="text-sm">
+							Entry
 							<select
 								class="ml-1 rounded-lg border border-outline-variant bg-surface p-1.5"
 								value={detailsRun}
 								onchange={(event) => selectDetailsRun(event.currentTarget.value)}
-								>{#each comparison.runs as r (r.run.id)}<option value={r.run.id}
-										>{runName(r.run)}</option
-									>{/each}</select
-							></label
-						>
+							>
+								{#each comparison.runs as r (r.run.id)}<option value={r.run.id}>
+										{runName(r.run)}
+									</option>{/each}
+							</select>
+						</label>
 					{/if}
 					<button
 						class="rounded-lg border border-outline-variant px-3 py-2 text-sm"
 						disabled={loadingDetails}
-						onclick={() => loadDetails(detailsOffset)}>Load individual results</button
+						onclick={() => loadDetails(detailsOffset)}
 					>
+						Load individual results
+					</button>
 					<button
 						class="text-sm underline"
 						disabled={loadingDetails || detailsOffset === 0}
-						onclick={() => loadDetails(Math.max(0, detailsOffset - 50))}>Previous 50</button
+						onclick={() => loadDetails(Math.max(0, detailsOffset - 50))}
 					>
+						Previous 50
+					</button>
 					<button
 						class="text-sm underline"
 						disabled={loadingDetails || details.length < 50}
-						onclick={() => loadDetails(detailsOffset + 50)}>Next 50</button
+						onclick={() => loadDetails(detailsOffset + 50)}
 					>
+						Next 50
+					</button>
 				</div>
 				{#if detailsError}<p class="mt-2 text-sm text-error" role="alert">{detailsError}</p>{/if}
 				<BenchmarkResultDetails results={details} />
@@ -1178,8 +1209,8 @@
 </section>
 
 {#if confirmation}
-	{@const pending = confirmation}
-	{@const deleting = pending.action === 'delete'}
+	{const pending = $derived(confirmation)}
+	{const deleting = $derived(pending.action === 'delete')}
 	<ConfirmDialog
 		open
 		title={deleting ? 'Delete entry?' : 'Stop entry?'}

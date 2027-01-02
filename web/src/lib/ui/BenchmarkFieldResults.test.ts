@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it } from 'vitest';
-import type { FieldResult } from '$lib/benchmark-scoring';
+import type { FieldResult } from '#lib/benchmark-scoring.ts';
 import BenchmarkFieldResults from './BenchmarkFieldResults.svelte';
 
 afterEach(cleanup);

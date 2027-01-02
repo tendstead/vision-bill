@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { session } from '$lib/auth';
+	import { session } from '#lib/auth.ts';
 	import ReceiptDetail from './ReceiptDetail.svelte';
 
 	let id = $derived(page.params.id ?? '');

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
-	import { getPreference, setPreference, type Preference } from '$lib/preferences';
+	import { t } from '#lib/i18n/index.ts';
+	import { getPreference, setPreference, type Preference } from '#lib/preferences.ts';
 
 	let { name }: { name: Preference } = $props();
 	let enabled = $derived(getPreference(name));

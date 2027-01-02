@@ -76,13 +76,11 @@
 		node.addEventListener('pointerdown', down);
 		node.addEventListener('pointermove', move);
 		node.addEventListener('lostpointercapture', end);
-		return {
-			destroy() {
-				node.removeEventListener('wheel', wheel);
-				node.removeEventListener('pointerdown', down);
-				node.removeEventListener('pointermove', move);
-				node.removeEventListener('lostpointercapture', end);
-			}
+		return () => {
+			node.removeEventListener('wheel', wheel);
+			node.removeEventListener('pointerdown', down);
+			node.removeEventListener('pointermove', move);
+			node.removeEventListener('lostpointercapture', end);
 		};
 	}
 
@@ -136,21 +134,19 @@
 		node.addEventListener('touchmove', move, { passive: false });
 		node.addEventListener('touchend', end);
 		node.addEventListener('touchcancel', end);
-		return {
-			destroy() {
-				node.removeEventListener('touchstart', start);
-				node.removeEventListener('touchmove', move);
-				node.removeEventListener('touchend', end);
-				node.removeEventListener('touchcancel', end);
-			}
+		return () => {
+			node.removeEventListener('touchstart', start);
+			node.removeEventListener('touchmove', move);
+			node.removeEventListener('touchend', end);
+			node.removeEventListener('touchcancel', end);
 		};
 	}
 </script>
 
 <div
 	bind:this={viewport}
-	use:touchGestures
-	use:mouseGestures
+	{@attach touchGestures}
+	{@attach mouseGestures}
 	class="overflow-clip rounded-xl border border-outline-variant bg-surface-container"
 	style:cursor={scale === 1 ? 'zoom-in' : dragging ? 'grabbing' : 'grab'}
 	style:touch-action={scale > 1 ? 'none' : 'pan-y'}

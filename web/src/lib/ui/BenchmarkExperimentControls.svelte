@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ExperimentSettings } from '$lib/benchmark-experiments';
+	import type { ExperimentSettings } from '#lib/benchmark-experiments.ts';
 	let {
 		settings = $bindable(),
 		thinkingControl = false
@@ -9,8 +9,8 @@
 <fieldset class="rounded-xl border border-outline-variant p-4">
 	<legend class="px-1 font-medium">Extraction experiment</legend>
 	<div class="grid gap-3 sm:grid-cols-2">
-		<label class="text-sm"
-			>Pipeline
+		<label class="text-sm">
+			Pipeline
 			<select
 				class="mt-1 block w-full rounded-lg border border-outline-variant p-2"
 				bind:value={settings.pipeline}
@@ -19,8 +19,8 @@
 				<option value="direct_vision">Direct vision model</option>
 			</select>
 		</label>
-		<label class="text-sm"
-			>Temperature
+		<label class="text-sm">
+			Temperature
 			<input
 				class="mt-1 block w-full rounded-lg border border-outline-variant p-2"
 				type="number"
@@ -31,8 +31,8 @@
 				bind:value={settings.temperature}
 			/>
 		</label>
-		<label class="text-sm"
-			>Thinking
+		<label class="text-sm">
+			Thinking
 			<select
 				class="mt-1 block w-full rounded-lg border border-outline-variant p-2"
 				bind:value={settings.thinking}

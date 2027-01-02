@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { locale, t } from '$lib/i18n';
-	import { formatMoney } from '$lib/ui/money';
-	import type { ItemSpendingStatistics } from '$lib/types';
+	import { locale, t } from '#lib/i18n/index.ts';
+	import { formatMoney } from '#lib/ui/money.ts';
+	import type { ItemSpendingStatistics } from '#lib/types.ts';
 
 	let { stats }: { stats: ItemSpendingStatistics } = $props();
 	let selectedCurrency = $state('');
@@ -60,11 +60,10 @@
 					{#each categories as row (row.category)}
 						<li class="flex items-center justify-between gap-2 py-2 text-sm">
 							<span>{$t(`spendingCategories.${row.category}`)}</span>
-							<span class="text-right tabular-nums"
-								>{formatMoney(row.total, currency)}
-								<span class="block text-xs text-on-surface-variant">{shareLabel(row.share)}</span
-								></span
-							>
+							<span class="text-right tabular-nums">
+								{formatMoney(row.total, currency)}
+								<span class="block text-xs text-on-surface-variant">{shareLabel(row.share)}</span>
+							</span>
 						</li>
 					{/each}
 				</ul>
@@ -74,43 +73,44 @@
 			</div>
 			<div>
 				<h3 class="font-medium">{$t('statistics.categoryTrend')}</h3>
-				<label class="mt-2 block text-xs text-on-surface-variant" for="item-trend-category"
-					>{$t('statistics.selectCategory')}</label
-				>
+				<label class="mt-2 block text-xs text-on-surface-variant" for="item-trend-category">
+					{$t('statistics.selectCategory')}
+				</label>
 				<select
 					id="item-trend-category"
 					class="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm"
 					value={category}
 					onchange={(event) => (selectedCategory = event.currentTarget.value)}
 				>
-					{#each categories as row (row.category)}<option value={row.category}
-							>{$t(`spendingCategories.${row.category}`)}</option
-						>{/each}
+					{#each categories as row (row.category)}<option value={row.category}>
+							{$t(`spendingCategories.${row.category}`)}
+						</option>{/each}
 				</select>
 				<table class="mt-3 w-full text-sm">
-					<caption class="sr-only"
-						>{$t('statistics.categoryTrend')} · {$t(`spendingCategories.${category}`)} · {currency}</caption
-					>
-					<thead class="sr-only"
-						><tr
-							><th scope="col">{$t('statistics.months')}</th><th scope="col"
-								>{$t('statistics.itemSpend')}</th
-							><th scope="col">{$t('statistics.share')}</th></tr
-						></thead
-					>
+					<caption class="sr-only">
+						{$t('statistics.categoryTrend')} · {$t(`spendingCategories.${category}`)} · {currency}
+					</caption>
+					<thead class="sr-only">
+						<tr>
+							<th scope="col">{$t('statistics.months')}</th><th scope="col">
+								{$t('statistics.itemSpend')}
+							</th><th scope="col">{$t('statistics.share')}</th>
+						</tr>
+					</thead>
 					<tbody>
 						{#each months as row (row.month)}
 							<tr class="border-b border-outline-variant">
-								<th scope="row" class="py-2 pr-2 text-left font-normal whitespace-nowrap"
-									>{monthLabel(
+								<th scope="row" class="py-2 pr-2 text-left font-normal whitespace-nowrap">
+									{monthLabel(
 										row.month
 									)}{#if row.month.slice(0, 7) === stats.date_to.slice(0, 7)}<span
 											class="ml-1 text-xs text-on-surface-variant"
-											>({$t('statistics.partial')})</span
-										>{/if}</th
-								>
-								<td class="w-full py-2"
-									><div
+										>
+											({$t('statistics.partial')})
+										</span>{/if}
+								</th>
+								<td class="w-full py-2">
+									<div
 										class="h-3 rounded bg-surface-container-high"
 										role="img"
 										aria-label={formatMoney(row.total, currency)}
@@ -119,13 +119,15 @@
 											class="h-3 rounded {Number(row.total) < 0 ? 'bg-error' : 'bg-primary'}"
 											style:width={`${Math.min(100, (Math.abs(Number(row.total)) / maximum) * 100)}%`}
 										></div>
-									</div></td
-								>
-								<td class="py-2 pl-2 text-right tabular-nums whitespace-nowrap"
-									>{formatMoney(row.total, currency)}<span
-										class="block text-xs text-on-surface-variant">{shareLabel(row.share)}</span
-									></td
-								>
+									</div>
+								</td>
+								<td class="py-2 pl-2 text-right tabular-nums whitespace-nowrap">
+									{formatMoney(row.total, currency)}<span
+										class="block text-xs text-on-surface-variant"
+									>
+										{shareLabel(row.share)}
+									</span>
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -135,9 +137,9 @@
 	{/if}
 	{#if reconciliation}
 		<details class="mt-5 border-t border-outline-variant pt-3">
-			<summary class="cursor-pointer text-sm font-medium"
-				>{$t('statistics.itemReconciliation')} · {currency}</summary
-			>
+			<summary class="cursor-pointer text-sm font-medium">
+				{$t('statistics.itemReconciliation')} · {currency}
+			</summary>
 			<p class="mt-2 text-xs text-on-surface-variant">{$t('statistics.reconciliationHelp')}</p>
 			<dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
 				<dt>{$t('statistics.receiptTotal')}</dt>
