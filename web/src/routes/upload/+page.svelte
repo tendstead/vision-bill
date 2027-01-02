@@ -72,6 +72,10 @@
 		// One photo at a time: the model server also has to serve analyses.
 		adjustQueue = adjustQueue.then(async () => {
 			if (!photos.includes(photo)) return;
+			if (uiConfig.data?.photo_worker_paused) {
+				photo.adjusting = undefined;
+				return;
+			}
 			try {
 				if (flags) {
 					const { file, summary } = await correct(photo.original, flags);
@@ -85,7 +89,7 @@
 				applyEdit(photo, file, edit);
 				if (edit.l <= 0 && edit.t <= 0 && edit.r >= 1 && edit.b >= 1) photo.adjusting = 'uncropped';
 			} catch {
-				photo.adjusting = 'failed';
+				photo.adjusting = uiConfig.data?.photo_worker_paused ? undefined : 'failed';
 			}
 		});
 	}

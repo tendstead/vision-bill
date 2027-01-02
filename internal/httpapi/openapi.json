@@ -3177,7 +3177,8 @@
        "idle",
        "running",
        "failed",
-       "memory"
+       "memory",
+       "oom"
       ]
      },
      "enabled": {

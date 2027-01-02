@@ -5,7 +5,44 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 )
+
+// The root of a private Docker cgroup namespace is the container. Prefer
+// local events so a nested cgroup does not count towards this worker.
+func oomReader() func() int64 {
+	for _, path := range []string{"/sys/fs/cgroup/memory.events.local", "/sys/fs/cgroup/memory.events", "/sys/fs/cgroup/memory/memory.oom_control"} {
+		read := func() int64 {
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return -1
+			}
+			return parseOOMKills(b)
+		}
+		if read() >= 0 {
+			return read
+		}
+	}
+	return func() int64 { return -1 }
+}
+
+func parseOOMKills(data []byte) int64 {
+	for line := range strings.SplitSeq(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[0] == "oom_kill" {
+			n, err := strconv.ParseInt(fields[1], 10, 64)
+			if err == nil && n >= 0 {
+				return n
+			}
+		}
+	}
+	return -1
+}
+
+// Counters identify the cgroup, not the victim. Require both pieces of evidence.
+func likelyOOM(before, after int64, signal syscall.Signal) bool {
+	return signal == syscall.SIGKILL && before >= 0 && after > before
+}
 
 func number(path string) (int64, bool) {
 	b, err := os.ReadFile(path)

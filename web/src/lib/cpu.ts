@@ -1,3 +1,5 @@
+import { queryClient } from '#lib/query/client.ts';
+import { queryKeys } from '#lib/query/keys.ts';
 import { getPreference } from './preferences.ts';
 
 export function stages() {
@@ -10,6 +12,15 @@ export function stages() {
 
 export async function correct(original: File, flags = stages()) {
 	if (!flags) return { file: original, summary: '' };
+	try {
+		return await requestCorrection(original, flags);
+	} catch (error) {
+		// Refresh the capability immediately for both the editor and queued photos.
+		await queryClient.invalidateQueries({ queryKey: queryKeys.uiConfig() });
+		throw error;
+	}
+}
+async function requestCorrection(original: File, flags: string) {
 	const response = await fetch(
 		(import.meta.env.VITE_API_BASE ?? '/api/v1').replace(/\/$/, '') +
 			'/images/correct?stages=' +

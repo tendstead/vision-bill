@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -105,6 +107,106 @@ func TestCrashSuspension(t *testing.T) {
 	s.Configure("always")
 	if s.Status().State != "running" || s.Status().RSS == 0 {
 		t.Fatal(s.Status())
+	}
+}
+
+func TestOOMSuspension(t *testing.T) {
+	for _, mode := range []string{"always", "on_demand"} {
+		t.Run(mode, func(t *testing.T) {
+			exe, _ := os.Executable()
+			s := New(exe)
+			defer s.Close()
+			s.env = append(s.env, "PHOTO_HELPER=1")
+			s.available = func() int64 { return 4 << 30 }
+			var kills atomic.Int64
+			kills.Store(7)
+			s.oomKills = kills.Load
+			s.Configure(mode)
+			res, err := s.Correct(context.Background(), "rd", []byte("sample"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			s.mu.Lock()
+			p := s.child
+			kills.Add(1)
+			err = p.cmd.Process.Kill()
+			s.mu.Unlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			<-p.done
+			deadline := time.Now().Add(3 * time.Second)
+			for s.Status().Exits == 0 && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			if got := s.Status(); got.State != "oom" || got.Enabled || got.Exits != 1 {
+				t.Fatal(got)
+			}
+			if _, err := s.Correct(context.Background(), "rd", nil); err == nil {
+				t.Fatal("restarted without admin retry")
+			}
+			s.Configure(mode)
+			if s.Status().State != "running" {
+				t.Fatal(s.Status())
+			}
+		})
+	}
+}
+
+func TestUnrelatedOOMDoesNotPoisonNextExit(t *testing.T) {
+	exe, _ := os.Executable()
+	s := New(exe)
+	defer s.Close()
+	s.env = append(s.env, "PHOTO_HELPER=1")
+	s.available = func() int64 { return 4 << 30 }
+	var kills atomic.Int64
+	s.oomKills = kills.Load
+	s.Configure("always")
+	kills.Add(1)
+	s.check(time.Now())
+	s.mu.Lock()
+	p := s.child
+	s.mu.Unlock()
+	if p == nil {
+		t.Fatal(s.Status())
+	}
+	if err := p.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for s.Status().Exits == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := s.Status(); got.State != "running" || got.Exits != 1 {
+		t.Fatal(got)
+	}
+}
+
+func TestOOMCounter(t *testing.T) {
+	if n := parseOOMKills([]byte("oom 20\noom_kill 4\noom_group_kill 3\n")); n != 4 {
+		t.Fatal(n)
+	}
+	for _, sample := range []string{"", "oom 3", "oom_kill invalid", "oom_kill -1", "oom_group_kill 1"} {
+		if parseOOMKills([]byte(sample)) != -1 {
+			t.Fatal(sample)
+		}
+	}
+	for _, tc := range []struct {
+		before, after int64
+		signal        syscall.Signal
+		want          bool
+	}{
+		{1, 2, syscall.SIGKILL, true},
+		{1, 1, syscall.SIGKILL, false},
+		{-1, 2, syscall.SIGKILL, false},
+		{2, -1, syscall.SIGKILL, false},
+		{2, 1, syscall.SIGKILL, false},
+		{1, 2, syscall.SIGTERM, false},
+	} {
+		if likelyOOM(tc.before, tc.after, tc.signal) != tc.want {
+			t.Fatal(tc)
+		}
 	}
 }
 

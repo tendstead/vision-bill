@@ -207,6 +207,49 @@ test.describe('upload page', () => {
 	});
 });
 
+test('a suspended worker immediately leaves the original ready for upload', async ({
+	page,
+	context
+}) => {
+	await registerUser(context, 'e2e-photo-paused');
+	let paused = false;
+	let calls = 0;
+	await page.route('**/api/v1/system/ui-config', (route) =>
+		route.fulfill({
+			json: {
+				photo_worker: !paused,
+				photo_worker_paused: paused,
+				registration_open: true,
+				bypass_review_default: false
+			}
+		})
+	);
+	await page.route('**/images/correct?*', (route) => {
+		calls++;
+		paused = true;
+		return route.fulfill({ status: 503 });
+	});
+	await page.goto('/upload');
+	const fixture = await loadFixture('a');
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles(
+			['one.png', 'two.png'].map((name) => ({
+				name,
+				mimeType: fixture.mimeType,
+				buffer: fixture.bytes
+			}))
+		);
+	await expect(page.getByText(/Automatic photo correction is unavailable/)).toBeVisible({
+		timeout: 4000
+	});
+	await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeEnabled();
+	await expect(page.getByAltText('one.png')).toBeVisible();
+	await expect(page.getByAltText('two.png')).toBeVisible();
+	expect(calls).toBe(1);
+});
+
 test('CPU photo edits use the selected stages and preserve the original on failure', async ({
 	page,
 	context

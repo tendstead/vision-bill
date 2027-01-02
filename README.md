@@ -49,7 +49,18 @@ configured inference endpoint. Manual editing is always available.
 Allow at least 1.5 GiB for the worker plus 256 MiB free beyond existing use.
 The worker shares the app's memory limit. Linux priority and sampled memory checks
 reduce risk but cannot guarantee that the server survives an out-of-memory event.
-After a memory stop or repeated failures, check available memory and use **Retry**.
+Size the container for peak use during login, processing and uploads. Idle usage
+alone can substantially underestimate what the server needs.
+
+When Linux likely killed the worker for lack of memory, both operating modes
+pause immediately. Users can edit and upload the originals. Administrators
+see a warning in **Settings → Photo worker** and can free memory and select
+**Retry**. Restarting Vision Bill also clears the pause and loads the saved mode.
+
+For external monitoring, watch Docker's `oom` events and the host kernel journal.
+Vision Bill emits a warning with `event=photo_worker_oom` when it detects the
+kill. A worker can die while the container stays healthy, so restart alerts
+alone can miss this. Vision Bill sends no external notifications.
 
 ### ⚙️ Configuration
 The application persists its resolved settings in `/app/config/config.yaml`,

@@ -46,7 +46,13 @@
 	{#if worker.error}
 		<p role="alert" class="text-sm text-error">{$t('photoWorker.load')}</p>
 	{:else if status}
-		<p class="font-medium" role="status">{$t('photoWorker.' + status.state)}</p>
+		<p
+			class="font-medium"
+			class:text-error={status.state === 'oom'}
+			role={status.state === 'oom' ? 'alert' : 'status'}
+		>
+			{$t('photoWorker.' + status.state)}
+		</p>
 		<p class="mt-1 text-sm text-on-surface-variant">
 			{$t('photoWorker.stats', {
 				values: { rss: status.rss_mib, peak: status.peak_mib, exits: status.exits }

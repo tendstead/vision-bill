@@ -30,10 +30,11 @@ type Status struct {
 }
 
 type child struct {
-	cmd    *exec.Cmd
-	done   chan struct{}
-	dir    string
-	client *http.Client
+	baseline int64
+	cmd      *exec.Cmd
+	done     chan struct{}
+	dir      string
+	client   *http.Client
 }
 
 type Supervisor struct {
@@ -41,6 +42,7 @@ type Supervisor struct {
 	binary    string
 	env       []string
 	available func() int64
+	oomKills  func() int64
 	status    Status
 	child     *child
 	last      time.Time
@@ -53,6 +55,7 @@ func New(binary string) *Supervisor {
 		binary:    binary,
 		env:       []string{"GOMEMLIMIT=360MiB", "GOMAXPROCS=2", "OMP_NUM_THREADS=2"},
 		available: headroom,
+		oomKills:  oomReader(),
 		status:    Status{Mode: "disabled", State: "disabled"},
 	}
 }
@@ -115,6 +118,9 @@ func (s *Supervisor) startLocked() {
 	}
 	p, err := s.launch()
 	if err != nil {
+		if p != nil && s.suspendOOMLocked(p) {
+			return
+		}
 		slog.Warn("photo worker startup failed", "err", err)
 		s.stopLocked("failed")
 		return
@@ -158,10 +164,11 @@ func (s *Supervisor) launch() (*child, error) {
 	if os.Geteuid() == 0 {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 65534, Gid: 65534}}
 	}
+	baseline := s.oomKills()
 	if err = cmd.Start(); err != nil {
 		return nil, err
 	}
-	p := &child{cmd: cmd, dir: dir, done: make(chan struct{}), client: &http.Client{
+	p := &child{baseline: baseline, cmd: cmd, dir: dir, done: make(chan struct{}), client: &http.Client{
 		Timeout: 45 * time.Second,
 		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", path)
@@ -180,9 +187,8 @@ func (s *Supervisor) launch() (*child, error) {
 		}
 	}
 	if err != nil {
-		_ = cmd.Process.Kill()
-		<-p.done
-		return nil, err
+		p.reap()
+		return p, err
 	}
 	success = true
 	return p, nil
@@ -206,7 +212,36 @@ func (s *Supervisor) monitor(p *child) {
 	}
 }
 
+// A broken socket may arrive just before Wait reports the signal. Give
+// the kernel time to reap the child before forcing an unresponsive one out.
+func (p *child) reap() {
+	select {
+	case <-p.done:
+	case <-time.After(150 * time.Millisecond):
+		_ = p.cmd.Process.Kill()
+		<-p.done
+		p.baseline = -1 // never label our own kill as an OOM
+	}
+}
+
+// Call only after p.done. An OOM suspends both modes until an explicit retry.
+func (s *Supervisor) suspendOOMLocked(p *child) bool {
+	status, ok := p.cmd.ProcessState.Sys().(syscall.WaitStatus)
+	if !ok || !likelyOOM(p.baseline, s.oomKills(), status.Signal()) {
+		return false
+	}
+	s.status.Exits++
+	s.stopLocked("oom")
+	slog.Warn("Photo worker suspended after probable out-of-memory kill", "event", "photo_worker_oom", "mode", s.status.Mode, "peak_mib", s.status.Peak)
+	return true
+}
+
 func (s *Supervisor) failedLocked() {
+	p := s.child
+	p.reap()
+	if s.suspendOOMLocked(p) {
+		return
+	}
 	s.status.Exits++
 	s.failures++
 	s.stopLocked("idle")
@@ -231,6 +266,18 @@ func (s *Supervisor) check(now time.Time) {
 	defer s.mu.Unlock()
 	if s.child == nil {
 		return
+	}
+	// Discard older kills of unrelated processes once the worker has
+	// survived the event. An OOM counter can advance before Wait completes.
+	p := s.child
+	if n := s.oomKills(); n >= 0 && n != p.baseline {
+		select {
+		case <-p.done:
+			s.failedLocked()
+			return
+		case <-time.After(150 * time.Millisecond):
+			p.baseline = n
+		}
 	}
 	if s.sampleLocked() > budget || s.available() < reserve {
 		s.stopLocked("memory")

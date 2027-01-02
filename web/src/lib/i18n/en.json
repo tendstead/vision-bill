@@ -572,6 +572,7 @@
 		"idle": "Idle",
 		"disabled": "Disabled",
 		"running": "Running",
+		"oom": "The system likely stopped the photo worker because it ran out of memory. Automatic correction is paused. Free up memory before retrying.",
 		"memory": "Paused to protect available memory. Free up memory and retry.",
 		"failed": "Worker unavailable. Check the server logs and retry.",
 		"stats": "Memory {rss} MiB · Peak {peak} MiB · Unexpected exits {exits}",

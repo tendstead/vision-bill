@@ -157,7 +157,7 @@ export interface User {
 
 export interface PhotoWorkerStatus {
 	mode: 'disabled' | 'on_demand' | 'always';
-	state: 'disabled' | 'idle' | 'running' | 'memory' | 'failed';
+	state: 'disabled' | 'idle' | 'running' | 'memory' | 'oom' | 'failed';
 	enabled: boolean;
 	rss_mib: number;
 	peak_mib: number;

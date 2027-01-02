@@ -572,6 +572,7 @@
 		"idle": "Inaktiv",
 		"disabled": "Deaktiviert",
 		"running": "Aktiv",
+		"oom": "Das System hat den Fotodienst vermutlich wegen Speichermangels beendet. Die automatische Korrektur pausiert. Gib Speicher frei und versuche es erneut.",
 		"memory": "Wegen Speichermangel pausiert. Gib Speicher frei und versuche es erneut.",
 		"failed": "Dienst nicht verfügbar. Prüfe die Serverprotokolle und versuche es erneut.",
 		"stats": "Speicher {rss} MiB · Spitze {peak} MiB · Unerwartete Abbrüche {exits}",

@@ -24,9 +24,23 @@ and drops to UID/GID 65534 when running as root. The worker checks nice 19
 and oom_score_adj 1000 before loading models. GOMEMLIMIT is 360 MiB and
 excludes native ONNX allocations. The supervisor samples process RSS and host
 and container headroom every half second. It stops above 1.5 GiB RSS or below
-256 MiB free. Three consecutive unexpected exits suspend processing. An admin
+256 MiB free. Three consecutive ordinary crashes suspend processing. An admin
 can reapply the mode to retry. These are best-effort protections in a shared
 container. The main server can run without the worker executable.
+
+A SIGKILL together with a new Linux cgroup `oom_kill` count suspends the
+worker on the first exit. The supervisor reads `memory.events.local` or
+`memory.events` in a private cgroup v2 namespace, with a fallback to
+`memory.oom_control` where available on v1. The counter covers the cgroup,
+so attribution is probable. Without a readable counter, ordinary crash
+handling applies. The warning log contains no receipt or account data.
+
+Run `go test -race ./internal/photoworker` to exercise real child exits
+with simulated counters. To diagnose a suspected kill, compare
+`docker events --since 1h --filter event=oom --filter container=NAME`
+with `journalctl -k --since "1 hour ago" --grep "Killed process.*photo-worker"`
+on a systemd host. The kernel journal identifies the victim. Docker's event
+alone cannot tell which process died.
 
 Run `go test ./internal/preprocessing` for model-free tests. For migration
 checks, set VB_PHOTO_REFERENCE to the directory containing the legacy
