@@ -1,3 +1,4 @@
+import { accountHeaders } from '../helpers/api';
 import { expect, test } from '@playwright/test';
 import { loginAdmin } from '../helpers/auth';
 import { loadFixture } from '../helpers/fixtures';
@@ -18,6 +19,7 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 
 		const create = async (receipt: string, label: string) => {
 			const r = await context.request.post('/api/v1/benchmarks', {
+				headers: await accountHeaders(context.request),
 				data: { model_ids: ['e2e-vision'], receipt_ids: [receipt], label }
 			});
 			expect(r.status()).toBe(202);
@@ -142,6 +144,7 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await loginAdmin(context);
 		const receipt = await uploadFixture(page, context, await loadFixture('a'));
 		const run = await context.request.post('/api/v1/benchmarks', {
+			headers: await accountHeaders(context.request),
 			data: { model_ids: ['e2e-vision'], receipt_ids: [receipt], label: 'Standard extraction' }
 		});
 		expect(run.status()).toBe(202);
@@ -176,6 +179,7 @@ test.describe('admin: benchmark results, comparison and failures', () => {
 		await setStubMode('unreadable');
 		try {
 			const run = await context.request.post('/api/v1/benchmarks', {
+				headers: await accountHeaders(context.request),
 				data: { model_ids: ['e2e-vision'], receipt_ids: [receipt] }
 			});
 			expect(run.status()).toBe(202);

@@ -1,3 +1,4 @@
+import { accountFetch } from './account';
 import type { PhotoEdit } from '#lib/photo-edit.ts';
 import type {
 	AnalyzeResponse,
@@ -29,16 +30,7 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_BASE ?? '/api/v1').replace(/\/$/, '');
 
-/**
- * Handler invoked on any 401 from a protected (non-`/auth/`) endpoint. Wired up
- * by `#lib/auth` to drop the session and redirect to the login page. Kept as a
- * swappable callback so this module never imports the session store (no cycle).
- */
-let unauthorizedHandler: (() => void) | null = null;
-
-export function onUnauthorized(handler: () => void): void {
-	unauthorizedHandler = handler;
-}
+export { onUnauthorized } from './account';
 
 export class ApiError extends Error {
 	status: number;
@@ -58,21 +50,16 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-	let response: Response;
+	let response: Awaited<ReturnType<typeof accountFetch>>;
 	try {
 		// same-origin so the HttpOnly session cookie is sent automatically.
-		response = await fetch(`${API_BASE}${path}`, { credentials: 'same-origin', ...init });
-	} catch {
+		response = await accountFetch(`${API_BASE}${path}`, { credentials: 'same-origin', ...init });
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 		throw new ApiError(0, 'Network error');
 	}
 
 	if (!response.ok) {
-		// A 401 on a protected endpoint means the session expired: bounce to
-		// login. The /auth/ endpoints 401 for bad credentials, not an expired
-		// session, so they are excluded.
-		if (response.status === 401 && !path.startsWith('/auth/')) {
-			unauthorizedHandler?.();
-		}
 		let detail = `${response.status} ${response.statusText}`;
 		let imageId: string | undefined;
 		try {

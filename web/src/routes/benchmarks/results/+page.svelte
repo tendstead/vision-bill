@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { accountFetch } from '#lib/api/account.ts';
 	import { goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
@@ -178,7 +179,7 @@
 	}
 
 	async function getJson<T>(url: string, what: string): Promise<T> {
-		const response = await fetch(url);
+		const response = await accountFetch(url);
 		if (!response.ok) {
 			const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
 			throw new Error(typeof body?.detail === 'string' ? body.detail : `Unable to load ${what}.`);
@@ -395,7 +396,7 @@
 		rerunError = '';
 		changes = [];
 		try {
-			const response = await fetch(`/api/v1/benchmarks/${sourceId}/rerun`, {
+			const response = await accountFetch(`/api/v1/benchmarks/${sourceId}/rerun`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(body)
@@ -441,7 +442,7 @@
 		controlError = '';
 		const version = mainVersion;
 		try {
-			const response = await fetch(
+			const response = await accountFetch(
 				`/api/v1/benchmarks/${id}`,
 				action === 'delete'
 					? { method: 'DELETE' }

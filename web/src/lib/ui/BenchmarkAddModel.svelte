@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { accountFetch } from '#lib/api/account.ts';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 	import {
@@ -45,7 +46,7 @@
 
 	onMount(async () => {
 		try {
-			const response = await fetch('/api/v1/llm/models');
+			const response = await accountFetch('/api/v1/llm/models');
 			if (!response.ok) throw new Error();
 			models = (await response.json()) as Model[];
 		} catch {

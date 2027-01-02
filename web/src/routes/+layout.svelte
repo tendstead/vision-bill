@@ -19,6 +19,7 @@
 		FlaskConical,
 		Settings
 	} from '@lucide/svelte';
+	import { bindAccount, retireAccount } from '#lib/api/account.ts';
 	import { api } from '#lib/api/client.ts';
 	import { initSession, session, signOut } from '#lib/auth.ts';
 	import { LOCALES, locale, setLocale, t } from '#lib/i18n/index.ts';
@@ -49,7 +50,6 @@
 
 	async function handleSignOut() {
 		await signOut();
-		void goto(resolve('/login'));
 	}
 
 	// Resolved user for rendering; null while loading or signed out.
@@ -63,7 +63,48 @@
 	// Populate the session once on start (the HttpOnly cookie is the source of
 	// truth; this is just the client's view of it).
 	onMount(() => {
+		let viewer: string | undefined;
+		function scopeStorage(id: string) {
+			try {
+				if (!id || sessionStorage.getItem('vb-viewer') !== id) {
+					sessionStorage.removeItem('benchmark-reuse-receipts');
+					sessionStorage.removeItem('benchmark-reuse-scoring');
+					sessionStorage.setItem('vb-viewer', id);
+				}
+			} catch {
+				// Storage may be disabled.
+			}
+		}
+		function reset() {
+			retireAccount();
+			session.set('loading');
+			queryClient.clear();
+			scopeStorage('');
+			window.location.replace(resolve('/login'));
+		}
+		function changed(event: StorageEvent) {
+			if (event.key === 'vb-session-change') reset();
+		}
+		function restored(event: PageTransitionEvent) {
+			if (event.persisted) reset();
+		}
+		const unsubscribe = session.subscribe((user) => {
+			if (user === 'loading') return;
+			if (viewer && viewer !== user?.id) return reset();
+			if (user) {
+				viewer = user.id;
+				scopeStorage(viewer);
+				bindAccount(viewer);
+			}
+		});
+		window.addEventListener('storage', changed);
+		window.addEventListener('pageshow', restored);
 		void initSession();
+		return () => {
+			unsubscribe();
+			window.removeEventListener('storage', changed);
+			window.removeEventListener('pageshow', restored);
+		};
 	});
 
 	// Auth guard: signed out -> the login page; signed in on /login -> home.
@@ -153,10 +194,11 @@
 			<p class="text-sm text-on-surface-variant">{$t('common.loading')}</p>
 		</div>
 	{:else if currentUser === null}
-		<!-- Signed out: only /login reaches here (otherwise the guard redirected). -->
-		<div class="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
-			{@render children()}
-		</div>
+		{#if activePath === '/login'}
+			<div class="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
+				{@render children()}
+			</div>
+		{/if}
 	{:else}
 		<AppShell
 			brand={$t('app.name')}

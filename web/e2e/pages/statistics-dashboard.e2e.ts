@@ -1,3 +1,4 @@
+import { accountHeaders } from '../helpers/api';
 import { expect, test } from '@playwright/test';
 import { registerUser } from '../helpers/auth';
 import { loadFixture } from '../helpers/fixtures';
@@ -96,6 +97,7 @@ test.describe('statistics + dashboard', () => {
 
 		// Use page.request so the session cookie is available.
 		const collResp = await page.request.post('/api/v1/collections', {
+			headers: await accountHeaders(page.request),
 			data: { name: 'Stats Coll', color: '#2563EB', start_date: null, end_date: null }
 		});
 		const collBody = (await collResp.json()) as { id: string };
@@ -112,7 +114,9 @@ test.describe('statistics + dashboard', () => {
 		await expect(page.getByText('No statistics yet')).toBeVisible();
 
 		// Assign the receipt via page.request (has session cookie).
-		await page.request.post(`/api/v1/collections/${collectionId}/receipts/${receiptId}`);
+		await page.request.post(`/api/v1/collections/${collectionId}/receipts/${receiptId}`, {
+			headers: await accountHeaders(page.request)
+		});
 		// Re-navigate to pick up the updated data with the collection filter.
 		await page.goto('/statistics');
 		await picker.click();

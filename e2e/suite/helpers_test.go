@@ -116,6 +116,9 @@ func (c *Client) Raw(method, path string, body io.Reader, headers map[string]str
 	if err != nil {
 		c.t.Fatal(err)
 	}
+	if token := c.cookie("vb_session"); token != "" {
+		req.Header.Set("X-Expected-Account", strings.SplitN(token, ".", 2)[0])
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
